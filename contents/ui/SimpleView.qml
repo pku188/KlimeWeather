@@ -91,16 +91,21 @@ Item {
     // still (a wheel notch, a touchpad scroll, a flick's glide), and the hour under it
     // changes then too.
     property real hoverX: NaN
-    readonly property var hoveredSample: isNaN(hoverX) ? null : sampleAtX(hoverX)
-    function sampleAtX(px) {
-        if (!samples.length || plotW <= 0) return null;
+    readonly property int hoveredIndex: isNaN(hoverX) ? -1 : sampleIndexAtX(hoverX)
+    readonly property var hoveredSample: (hoveredIndex >= 0 && hoveredIndex < samples.length) ? samples[hoveredIndex] : null
+    function sampleIndexAtX(px) {
+        if (!samples.length || plotW <= 0) return -1;
         // inverse of hourX(): x = edgeInset + (g - hourPos + 0.5) * colW
         var g = Math.round((px - edgeInset) / colW - 0.5 + hourPos);
         // the room past the edge hours (edgeInset) reads as those hours
         var first = Math.round(hourPos);
         g = Math.max(first, Math.min(first + pointsVisible - 1, g));
-        if (g < 0 || g >= samples.length) return null;
-        return samples[g];
+        if (g < 0 || g >= samples.length) return -1;
+        return g;
+    }
+    function sampleAtX(px) {
+        var g = sampleIndexAtX(px);
+        return g >= 0 ? samples[g] : null;
     }
 
     // With a day picked that the window can't start at (the last ones at 48 hours), that
@@ -190,8 +195,45 @@ Item {
     readonly property bool showPrecipAmt: !weatherRoot || (weatherRoot.precipLabelMode & 2) !== 0
 
     // ── Graph data & geometry ─────────────────────────────────────────────
-    // Zoom (toolbar + / −): 0 = 12 hours, 1 = 24 hours, 2 = 48 hours.
+    // Zoom (toolbar + / −): 0 = 12 hours, 1 = 24 hours, 2 = 48 hours,
+    // 3 = multi-day High/Low overview across all graphDays.
     readonly property int zoom: weatherRoot ? weatherRoot.graphZoom : 1
+    readonly property bool dailyOverview: zoom === 3
+    property bool _wasDailyOverview: zoom === 3
+    property bool _dailyBuilt: false
+    property int dailyHoveredDay: -1
+    onZoomChanged: {
+        var crossedOverview = (dailyOverview !== _wasDailyOverview);
+        _wasDailyOverview = dailyOverview;
+        posAnim.stop(); cancelDayMorph();
+        hoverX = NaN;
+        dailyHoveredDay = -1;
+        if (dailyOverviewLoader.item) dailyOverviewLoader.item.hoveredDay = -1;
+        if (!dailyOverview && chosenDay >= 0) {
+            var max = Math.max(0, (samples ? samples.length : 0) - pointsVisible);
+            hourPos = Math.max(0, Math.min(max, dayFirstSampleIndex(chosenDay)));
+        }
+        if (crossedOverview && visible && onScreen) revealAnim.restart();
+    }
+    // Representative hourly sample for day `idx` when inspecting a day in the
+    // multi-day overview: current hour for today, midday (or first hour) for later days.
+    function dayRepSample(idx) {
+        if (!samples.length) return null;
+        if (idx <= 0) return (weatherRoot && weatherRoot.currentHourSample) ? weatherRoot.currentHourSample : samples[0];
+        if (!weatherRoot || !weatherRoot.dailyData || !weatherRoot.dailyData[idx]) return samples[0];
+        var date = weatherRoot.dailyData[idx].date, first = -1;
+        for (var i = 0; i < samples.length; ++i) {
+            if (samples[i].date !== date) continue;
+            if (first < 0) first = i;
+            if (String(samples[i].time).substring(11, 13) === "12") return samples[i];
+        }
+        return first >= 0 ? samples[first] : samples[0];
+    }
+    function openDayFromOverview(idx) {
+        chosenDay = clampPos(idx);
+        dailyHoveredDay = -1;
+        if (weatherRoot) weatherRoot.setGraphZoom(1);
+    }
     // The graph is ONE continuous forward timeline (from now) for both detail
     // levels — so it flows across midnight: after tonight's 10 PM comes 12 AM with
     // a correctly-dated "new day" marker, no seam, no overlap, no missing hours.
@@ -382,6 +424,14 @@ Item {
     readonly property real curFrac:   hourPos - hourFloor
     readonly property var  loSamples: windowAt(hourFloor)
     readonly property var  hiSamples: windowAt(hourCeil)
+    // Which of the two frames the readouts follow: the next one from halfway across,
+    // and in a morph (a day pill, a wheel notch or a fling) the target from halfway
+    // through. As flags, which change a few times per hour crossed or per morph, the
+    // readouts' bindings (some 250 of them) don't run on every frame of a scroll or a
+    // morph, as they did comparing curFrac and dayMorphT themselves.
+    readonly property bool morphing:      dayMorphT < 1
+    readonly property bool nearCeil:      curFrac >= 0.5
+    readonly property bool morphPastHalf: dayMorphT >= 0.5
 
     // interpolate two equal-length column arrays (drives the day-tab morph)
     function lerpArr(a, b, t) {
@@ -463,8 +513,8 @@ Item {
     // provider never gave (the old code printed it as a flat "0%"). Nearest-hour, the
     // same rule the other readouts use to decide visibility.
     readonly property var curChanceOn: {
-        if (dayMorphT < 1) return dayMorphT < 0.5 ? morphFromC : morphToC;
-        var arr = curFrac < 0.5 ? loSamples : hiSamples, out = [];
+        if (morphing) return !morphPastHalf ? morphFromC : morphToC;
+        var arr = !nearCeil ? loSamples : hiSamples, out = [];
         for (var i = 0; i < arr.length; ++i)
             out.push(weatherRoot && weatherRoot.hasPrecipChance(arr[i]) ? 1 : 0);
         return out;
@@ -704,9 +754,10 @@ Item {
     }
     readonly property var readoutPlan: {
         // _readoutKey consults these; reading them here too makes the plan rebuild
-        // when the readout setting or the units change, the same belt-and-braces
-        // readoutRowsByHour uses
-        if (!samples || !samples.length || !weatherRoot || !weatherRoot.units) return null;
+        // when the readout setting or the precipitation unit changes, the same
+        // belt-and-braces readoutRowsByHour uses
+        if (!samples || !samples.length || !weatherRoot) return null;
+        var _unit = weatherRoot.precipImperial;
         if (showPrecipAmt === undefined || showPrecipPct === undefined) return null;
         var n = samples.length, shown = [], cand = [], i, j, k;
         for (i = 0; i < n; ++i) shown.push(false);
@@ -776,11 +827,13 @@ Item {
     }
     // …from each hour's own data, for a marker pinned to an hour. Worked out once
     // per data load / zoom rather than per frame: markerLift asks about a dozen
-    // hours every time the graph repaints. Reading `units` here is deliberate —
-    // hasPrecipAmt answers by it, so the list has to be rebuilt when it changes.
+    // hours every time the graph repaints. Reading `precipImperial` here is
+    // deliberate — hasPrecipAmt answers by it (the precipitation unit, apart from the
+    // temperature's), so the list has to be rebuilt when it changes.
     readonly property var readoutRowsByHour: {
         var out = [];
-        if (!weatherRoot || !weatherRoot.units || !samples) return out;
+        if (!weatherRoot || !samples) return out;
+        var _unit = weatherRoot.precipImperial;
         for (var h = 0; h < samples.length; ++h) {
             var s = samples[h];
             out.push(readoutRows(s.precip, snowCm(s), precipMm(s),
@@ -849,34 +902,43 @@ Item {
     readonly property int lblSettleTail: 200
     // sunrise + sunset instants across the forecast days: {ms, rise}. Drives both
     // the warm bloom the temp line picks up at a crossing AND the glyph pinned above
-    // it. Local-time ISO strings parse the same way the sample times do
-    // (timezone=auto), so they share an x-axis.
+    // it. Local-time ISO strings read on the same clock as the sample times
+    // (wallMs), so they share an x-axis.
     readonly property var sunMarkerModel: {
         var out = [], dd = weatherRoot ? weatherRoot.dailyData : null;
         if (!dd) return out;
         for (var i = 0; i < dd.length; ++i) {
-            if (dd[i].sunrise) out.push({ ms: new Date(dd[i].sunrise).getTime(), rise: true });
-            if (dd[i].sunset)  out.push({ ms: new Date(dd[i].sunset).getTime(),  rise: false });
+            if (dd[i].sunrise) out.push({ ms: wallMs(dd[i].sunrise), rise: true });
+            if (dd[i].sunset)  out.push({ ms: wallMs(dd[i].sunset),  rise: false });
         }
         return out;
+    }
+    // A forecast's local time ("2026-10-25T02:00") as ms on a clock with no DST, the
+    // frame the graph places its hours and sun events in. new Date() reads it on the
+    // viewer's clock: on the night the viewer's clock changed, an hour step came out
+    // as 0 h (spring) or 2 h (autumn), which hid the sun markers or put them at half
+    // their place, and across the change they sat an hour out.
+    function wallMs(iso) {
+        var m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(iso || "");
+        return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN;
     }
     // curve-space x for a time instant, matching sunBloomPeaks's mapping so a glyph
     // sits exactly over the bloom: fractional sample index gFrac=(t−s0)/step, then
     // column (gFrac − hourPos) → screen x. NaN until the sample grid exists.
     // sample-grid origin + step (ms), cached per data load — xAtTime / sunMarkerLift /
     // sunBloomPeaks read these instead of re-parsing two Date strings on every call
-    // (each runs per sun marker per frame during a drag). Spacing is uniform (1 h / 2 h).
-    readonly property real sampleT0Ms:   (samples && samples.length)     ? new Date(samples[0].time).getTime() : NaN
-    readonly property real sampleStepMs: (samples && samples.length > 1)
-        ? (new Date(samples[1].time).getTime() - sampleT0Ms) : NaN
+    // (each runs per sun marker per frame during a drag). The samples are an hour
+    // apart (hourlyGrid), on the wallMs clock.
+    readonly property real sampleT0Ms:   (samples && samples.length) ? wallMs(samples[0].time) : NaN
+    readonly property real sampleStepMs: 3600000
     function xAtTime(ms) {
         if (isNaN(sampleT0Ms) || isNaN(sampleStepMs) || sampleStepMs <= 0 || nPts < 1) return NaN;
         return edgeInset + ((ms - sampleT0Ms) / sampleStepMs - hourPos + 0.5) * (innerW / nPts);
     }
     // compact sun-event time, matching the hour axis: "6:18a" / "7:48p" (12h) or
-    // "6:18" / "19:48" (24h)
+    // "6:18" / "19:48" (24h); `ms` on the wallMs clock
     function sunTimeLabel(ms) {
-        var d = new Date(ms), h = d.getHours(), m = d.getMinutes();
+        var d = new Date(ms), h = d.getUTCHours(), m = d.getUTCMinutes();
         var mm = (m < 10 ? "0" + m : m);
         if (weatherRoot && weatherRoot.use24Hour) return h + ":" + mm;
         var h12 = h % 12; if (h12 === 0) h12 = 12;
@@ -1138,7 +1200,17 @@ Item {
     // by OR-ing both endpoint hours (see pctOn), not by a hysteresis release point.
     readonly property int pctLabelMin:  20
 
+    property bool wheelScrolling: false
+    Timer {
+        id: wheelScrollEnd
+        interval: 180
+        onTriggered: simple.wheelScrolling = false
+    }
     readonly property bool scrolling: posAnim.running || flickAnim.running || dragging
+    // Any motion of the hourly graph (drag, wheel notch, flick, curve settle morph,
+    // touchpad slide, or entrance reveal) — suppresses the hover highlight so it stays
+    // steady instead of jittering across moving curves.
+    readonly property bool graphMoving: scrolling || dayMorphT < 1 || wheelScrolling || reveal < 1
 
     // Fixed [min,max] across all configured days so a given temperature maps to
     // the same colour on every tab (honest colours, not per-day relative).
@@ -1175,7 +1247,7 @@ Item {
     // fractional curve-column offset (0 = leftmost column, 1 = rightmost): a sun
     // instant maps to fractional sample index gFrac = (t − s0)/step, and column i
     // tracks global index (hourPos + i), so off = (gFrac − hourPos)/(nPts−1).
-    // `step` is read from the data (1h or 2h modes). Margin = the bloom half-width
+    // `step` is an hour (sampleStepMs). Margin = the bloom half-width
     // so a glow whose centre is just off-screen still bleeds in. Drives drawSunBloom.
     function sunBloomPeaks() {
         var evs = sunMarkerModel;
@@ -1419,6 +1491,8 @@ Item {
         posAnim.stop(); flickAnim.stop();
         hourPos = 0;   // always reopen on today
         chosenDay = -1;
+        dailyHoveredDay = -1;
+        if (dailyOverviewLoader.item) dailyOverviewLoader.item.hoveredDay = -1;
         revealAnim.restart();
         if (!iconsLive) iconsLiveTimer.restart();
     }
@@ -1434,7 +1508,8 @@ Item {
     readonly property bool onScreen: Window.visibility !== Window.Hidden
     // The room beside the Weather Elements (the header row past the hero, which holds
     // a steady width) is too narrow for the day pills even on two rows — or, past five
-    // days, for their sliding window on one: they move under the header. Counted at
+    // days, for their sliding window on one, even with a single day in it: they move
+    // under the header. Counted at
     // that room whether or not the pills are shown there, so where they are shown never
     // changes the answer.
     readonly property bool pillsUnderHeader: !rightBlock.pillsFit
@@ -1448,11 +1523,22 @@ Item {
         Math.max(0, pillsBelowHeroRaw - (pillsUnderHeader ? 0 : rightBlock.pillsSecondLineHeight))
     // kept warm across layout switches now, so replay the curve reveal when the
     // view is shown again rather than relying on recreation
-    onVisibleChanged: if (visible) entranceReveal()
+    function clearHoverState() {
+        hoverX = NaN;
+        dailyHoveredDay = -1;
+        wheelScrollEnd.stop();
+        wheelScrolling = false;
+        if (dailyOverviewLoader.item) dailyOverviewLoader.item.hoveredDay = -1;
+    }
+    onVisibleChanged: {
+        if (visible) entranceReveal();
+        else clearHoverState();
+    }
     Connections {
         target: simple.weatherRoot
         function onExpandedChanged() {
             if (simple.weatherRoot.expanded) simple.entranceReveal();
+            else simple.clearHoverState();
         }
     }
 
@@ -1583,9 +1669,16 @@ Item {
         // Picked, so it stays highlighted even where the window cannot start on it
         // (the last day at 48 hours): the window then goes as far as it can.
         chosenDay = idx;
+        if (dailyOverview) {
+            pendingDay = -1;
+            return;
+        }
         var targetW = Math.round(clampHour(dayFirstSampleIndex(idx)));
         // Already there — nothing to pan or morph, only the highlight moves.
-        if (targetW === Math.round(hourPos) && !posAnim.running && !flickAnim.running) return;
+        if (targetW === Math.round(hourPos) && !posAnim.running && !flickAnim.running) {
+            pendingDay = -1;
+            return;
+        }
         posAnim.stop(); flickAnim.stop(); morphAnim.stop(); flickMorphAnim.stop(); lblMorphAnim.stop();
         _snapMorph(targetW);
         // Pan the strip to the target day...
@@ -1663,12 +1756,16 @@ Item {
                 weatherRoot: simple.weatherRoot
                 toolbar: toolbar
                 metrics: simple.weatherRoot ? simple.weatherRoot.simpleHeaderMetrics : []
-                // the hovered hour's day while the pointer is over the graph, else the
-                // selected one
-                selectedDay: simple.hoveredSample && simple.weatherRoot
-                             ? simple.weatherRoot.dayIndexForDate(simple.hoveredSample.date) : simple.selectedDay
+                // the hovered hour's (or overview day's) day while the pointer is over
+                // the graph, else the selected one
+                selectedDay: simple.dailyOverview
+                             ? (simple.dailyHoveredDay >= 0 ? simple.dailyHoveredDay : simple.selectedDay)
+                             : (simple.hoveredSample && simple.weatherRoot
+                                ? simple.weatherRoot.dayIndexForDate(simple.hoveredSample.date) : simple.selectedDay)
                 // the hour under the pointer, else the one the graph is focused on
-                sample: simple.hoveredSample || simple.focusedSample
+                sample: simple.dailyOverview
+                        ? simple.dayRepSample(simple.dailyHoveredDay >= 0 ? simple.dailyHoveredDay : simple.selectedDay)
+                        : (simple.hoveredSample || simple.focusedSample)
                 // what the header can be handed: any hour of the graph, any day button
                 readingHours: simple.samples
                 readingDays: simple.dayCount
@@ -1754,6 +1851,7 @@ Item {
             // wheel scroll: touchpad pixels = 1:1 slide; mouse notch = discrete jump that morphs
             WheelHandler {
                 id: graphWheel
+                enabled: !simple.dailyOverview
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 // leftover angle delta between notches — a touchpad sends many small
                 // ones, and they must add up to a notch rather than each firing a
@@ -1772,7 +1870,11 @@ Item {
                         posAnim.stop();
                         var hourW = simple.colW;
                         var slid = simple.clampHour(simple.hourPos - pd / hourW);
-                        if (slid !== simple.hourPos) simple.chosenDay = -1;
+                        if (slid !== simple.hourPos) {
+                            simple.chosenDay = -1;
+                            simple.wheelScrolling = true;
+                            wheelScrollEnd.restart();
+                        }
                         simple.hourPos = slid;
                     } else {
                         // mouse notch: a discrete jump → MORPH the curve in place to the
@@ -1798,47 +1900,100 @@ Item {
                     }
                 }
             }
-            // free, pixel-sensitive horizontal drag with a momentum flick on release
+            // free, pixel-sensitive horizontal drag with a momentum flick on release;
+            // a clean click (without dragging past the threshold) opens that hour in
+            // the Detailed view, matching clicking an hourly card in the card layout
             MouseArea {
+                id: dragArea
                 anchors.fill: parent
+                enabled: !simple.dailyOverview
                 preventStealing: true
+                cursorShape: simple.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                property bool pressedDown: false
+                property bool dragMoved: false
+                property bool panning: false
                 property real startPos: 0
                 property real startX: 0
+                property real startY: 0
+                property real dragAnchorX: 0
                 property real velocity: 0   // sample-index units / second, for the flick
                 property real lastT: 0
+                readonly property real dragThreshold: Math.max(6, Qt.styleHints.startDragDistance)
                 onPressed: (m) => {
                     posAnim.stop(); flickAnim.stop(); simple.cancelDayMorph();
-                    // freeze the labelled columns for the duration of the drag
+                    // freeze the labelled columns for the duration of a drag
                     simple.dragLabelBase = Math.round(simple.hourPos);
+                    pressedDown = true;
+                    dragMoved = false;
+                    panning = false;
                     startPos = simple.hourPos;
                     startX = m.x;
+                    startY = m.y;
+                    dragAnchorX = m.x;
                     velocity = 0; lastT = Date.now();
-                    simple.dragging = true;
                     simple.hoverX = m.x;
                 }
                 // The hover area above hears nothing while a button is held, so the
                 // pointer's place comes from here during a drag: the hour it holds.
                 onPositionChanged: (m) => {
                     simple.hoverX = m.x;
-                    if (!simple.dragging) return;
+                    if (!pressedDown) return;
+                    if (!panning) {
+                        var dx = m.x - startX, dy = m.y - startY;
+                        if (!dragMoved && Math.hypot(dx, dy) >= dragThreshold) dragMoved = true;
+                        if (Math.abs(dx) < dragThreshold) return;
+                        // Re-anchor on drag start so the curve slides smoothly with no jump.
+                        panning = true;
+                        dragMoved = true;
+                        dragAnchorX = m.x;
+                        lastT = Date.now();
+                        simple.dragging = true;
+                        return;
+                    }
                     var now = Date.now(), dt = Math.max(1, now - lastT);
                     var hourW = simple.colW;
-                    var newH = simple.clampHour(startPos - (m.x - startX) / hourW);
+                    var newH = simple.clampHour(startPos - (m.x - dragAnchorX) / hourW);
                     velocity = 0.6 * velocity + 0.4 * ((newH - simple.hourPos) / dt * 1000);
                     if (newH !== simple.hourPos) simple.chosenDay = -1;   // a click alone keeps it
                     simple.hourPos = newH;
                     lastT = now;
                 }
-                onReleased: () => {
+                onReleased: (m) => {
+                    var wasClick = pressedDown && !dragMoved;
+                    var wasPanning = panning;
+                    pressedDown = false;
+                    dragMoved = false;
+                    panning = false;
                     simple.dragging = false;
+                    if (wasClick) {
+                        if (m.x >= 0 && m.x <= width && m.y >= 0 && m.y <= height) {
+                            var s = simple.sampleAtX(m.x);
+                            if (s && simple.weatherRoot) {
+                                simple.hourPos = simple.clampHour(Math.round(simple.hourPos));
+                                simple.hoverX = NaN;
+                                simple.weatherRoot.showDetailedAt(s);
+                                return;
+                            }
+                        }
+                        if (!containsMouse) simple.hoverX = NaN;
+                        return;
+                    }
                     if (!containsMouse) simple.hoverX = NaN;   // let go off the graph
-                    simple.flickTo(velocity);
+                    if (wasPanning) simple.flickTo(velocity);
+                    else if (simple.hourPos !== Math.round(simple.hourPos))
+                        simple.hourPos = simple.clampHour(Math.round(simple.hourPos));
                 }
-                onCanceled: () => { simple.dragging = false; }
+                onCanceled: () => {
+                    pressedDown = false;
+                    dragMoved = false;
+                    panning = false;
+                    simple.dragging = false;
+                }
             }
 
             Column {
                 id: gcol
+                visible: !simple.dailyOverview
                 width: graphArea.width
                 spacing: Kirigami.Units.smallSpacing
 
@@ -1851,13 +2006,12 @@ Item {
                     Canvas {
                         id: chart
                         anchors.fill: parent
-                        // GPU-render the curve (FBO) so a full-width repaint every
-                        // drag frame doesn't rasterise on the CPU — the main
-                        // hourly-scroll cost. Threaded keeps the paint off the GUI
-                        // thread (noticeably smoother during a continuous drag than
-                        // Cooperative); risk is a rare threaded-GL driver glitch,
-                        // which surfaces visually, not as a crash.
-                        renderTarget: Canvas.FramebufferObject
+                        // Qt 6 ignores Canvas.FramebufferObject (Canvas.Image is the
+                        // only render target since 6.0): the curve is painted on the
+                        // CPU into an image, so onPaint skips what it needn't draw.
+                        // Threaded keeps that paint off the GUI thread (noticeably
+                        // smoother during a continuous drag than Cooperative).
+                        renderTarget: Canvas.Image
                         renderStrategy: Canvas.Threaded
                         onWidthChanged: requestPaint()
                         onHeightChanged: requestPaint()
@@ -1871,6 +2025,14 @@ Item {
                             function onRevealChanged()     { chart.requestPaint(); }
                             function onSunGlowColoredChanged() { chart.requestPaint(); }
                             function onSunGlowNeutralChanged() { chart.requestPaint(); }
+                            // settings: Precipitation gradient, and the graph's font
+                            // and icon sizes, which move the curve's ends (edgeInset)
+                            // and the sun markers over it
+                            function onPrecipBandAChanged()    { chart.requestPaint(); }
+                            function onEdgeInsetChanged()      { chart.requestPaint(); }
+                            function onSunMarkerFontPxChanged() { chart.requestPaint(); }
+                            function onHoveredIndexChanged()   { if (!simple.graphMoving) chart.requestPaint(); }
+                            function onGraphMovingChanged()    { chart.requestPaint(); }
                         }
 
                         onPaint: {
@@ -1947,7 +2109,20 @@ Item {
                             // to flat neutral grey when precip colouring is off.
                             var cs = simple.curSnow;
                             var pBandStyle, pLineStyle;
-                            if (simple.colorPrecip) {
+                            // The band only where there is one: on screen somewhere above
+                            // the floor, and not turned all the way down (Precipitation
+                            // gradient at 0 leaves the line alone, see precipColorAt).
+                            var pDry = true;
+                            for (var pd = 0; pd < pc.ys.length && pDry; ++pd) pDry = pc.ys[pd] >= height - 0.5;
+                            var bandOn = !pDry && (!simple.colorPrecip || simple.precipBandA > 0);
+                            // no snow on screen: every column has the same colour (the
+                            // chance doesn't tint it), so one colour does for the gradient
+                            var anySnow = false;
+                            for (var ps = 0; ps < n && ps < cs.length && !anySnow; ++ps) anySnow = simple.snowiness(cs[ps]) > 0;
+                            if (simple.colorPrecip && !anySnow) {
+                                pBandStyle = simple.precipColorAt(0, 0, false);
+                                pLineStyle = simple.precipColorAt(0, 0, true);
+                            } else if (simple.colorPrecip) {
                                 var pBand = ctx.createLinearGradient(gx0, 0, gx1, 0);
                                 var pLine = ctx.createLinearGradient(gx0, 0, gx1, 0);
                                 // one stop per column so a sharp snow/rain change
@@ -1969,14 +2144,16 @@ Item {
                             // precipitation area (on past both edges) — the shaded band
                             // beneath the rain curve, as dense as precipBandA asks for
                             // (0 = nothing but the line).
-                            ctx.beginPath();
-                            ctx.moveTo(pc.xs[0], pc.ys[0]);
-                            simple.smoothMonotone(ctx, pc.xs, pc.ys);
-                            ctx.lineTo(pc.xs[ce], height);
-                            ctx.lineTo(pc.xs[0], height);
-                            ctx.closePath();
-                            ctx.fillStyle = pBandStyle;
-                            ctx.fill();
+                            if (bandOn) {
+                                ctx.beginPath();
+                                ctx.moveTo(pc.xs[0], pc.ys[0]);
+                                simple.smoothMonotone(ctx, pc.xs, pc.ys);
+                                ctx.lineTo(pc.xs[ce], height);
+                                ctx.lineTo(pc.xs[0], height);
+                                ctx.closePath();
+                                ctx.fillStyle = pBandStyle;
+                                ctx.fill();
+                            }
 
                             // vertical wash: multiply the band's alpha by a top→floor
                             // ramp so it's dense at its top edge (the crisp precip
@@ -1985,7 +2162,7 @@ Item {
                             // fades ONLY the band. Anchored screen-space from the
                             // band's highest point down — same y reads the same alpha.
                             var pTopY = Math.min.apply(null, py);
-                            if (pTopY < height - 0.5) {
+                            if (bandOn && pTopY < height - 0.5) {
                                 var vFade = ctx.createLinearGradient(0, pTopY, 0, height);
                                 // shape the falloff: full at the top edge, then drop
                                 // away steeply (precipFadeExp) so the lower band thins
@@ -2015,6 +2192,31 @@ Item {
                             ctx.globalCompositeOperation = "destination-over";
                             ctx.fillStyle = tBandStyle;
                             ctx.fill();
+
+                            // hovered-hour highlight, clipped strictly inside the
+                            // temperature area (from the temperature curve down to the
+                            // X axis), matching the daily overview's ribbon highlight.
+                            // Hidden while the graph is scrolling, dragging, or morphing.
+                            var hg = simple.graphMoving ? -1 : simple.hoveredIndex;
+                            if (hg >= 0) {
+                                var hcx = simple.hourX(hg);
+                                var hw = simple.colW;
+                                var colL = (hcx - hw / 2 <= simple.edgeInset + 0.5) ? 0 : (hcx - hw / 2);
+                                var colR = (hcx + hw / 2 >= width - simple.edgeInset - 0.5) ? width : (hcx + hw / 2);
+                                if (colR > 0 && colL < width) {
+                                    var hCy = Math.max(0, Math.min(height - 1, simple.colYAtX(hcx, 0)));
+                                    var isDark = tCol.hslLightness > 0.5;
+                                    ctx.save();
+                                    ctx.clip();
+                                    ctx.globalCompositeOperation = "source-over";
+                                    var hlGrad = ctx.createLinearGradient(0, hCy, 0, height);
+                                    hlGrad.addColorStop(0, simple.rgba(tCol, isDark ? 0.19 : 0.13));
+                                    hlGrad.addColorStop(1, simple.rgba(tCol, isDark ? 0.08 : 0.05));
+                                    ctx.fillStyle = hlGrad;
+                                    ctx.fillRect(colL, 0, colR - colL, height);
+                                    ctx.restore();
+                                }
+                            }
                             ctx.globalCompositeOperation = "source-over";
 
                             // precipitation line
@@ -2037,6 +2239,22 @@ Item {
                             ctx.lineWidth = simple.colorTempLine ? 2.2 : 2;
                             ctx.strokeStyle = tLineStyle;
                             ctx.stroke();
+
+                            // hovered-hour anchor dot on the temperature curve
+                            if (hg >= 0) {
+                                var dotX = simple.hourX(hg);
+                                if (dotX >= 0 && dotX <= width) {
+                                    var dotY = simple.colYAtX(dotX, 0);
+                                    var dotCol = Math.max(0, Math.min(n - 1, Math.round((dotX - simple.edgeInset) / simple.colW - 0.5)));
+                                    var dotT = ct[dotCol];
+                                    ctx.fillStyle = simple.colorTempLine
+                                        ? simple.rampColor(simple.tempNorm(dotT), 1)
+                                        : simple.rgba(tCol, 0.95);
+                                    ctx.beginPath();
+                                    ctx.arc(dotX, dotY, simple.zoom === 2 ? 3.0 : 3.6, 0, 2 * Math.PI);
+                                    ctx.fill();
+                                }
+                            }
                         }
                     }
 
@@ -2097,9 +2315,9 @@ Item {
                             // The hour this column shows (the nearest one mid-scroll, the
                             // nearer snapshot mid-morph), and whether the readout plan
                             // labels it.
-                            readonly property int nearG: simple.dayMorphT < 1
-                                ? (simple.dayMorphT < 0.5 ? simple.morphFromBase : simple.morphToBase) + index
-                                : (simple.curFrac < 0.5 ? simple.hourFloor : simple.hourCeil) + index
+                            readonly property int nearG: simple.morphing
+                                ? (!simple.morphPastHalf ? simple.morphFromBase : simple.morphToBase) + index
+                                : (!simple.nearCeil ? simple.hourFloor : simple.hourCeil) + index
                             readonly property bool planned: simple.readoutShownAt(nearG)
                             // Precip % shows on EVERY hour above the threshold, including
                             // repeated flat runs (a steady 90% stretch is labelled every
@@ -2135,10 +2353,10 @@ Item {
                                 // label travels with a wet hour and clears as a dry one becomes
                                 // nearest. Settled (curFrac 0) it's the slot's own real hour.
                                 if (!planned) return false;
-                                if (simple.dayMorphT < 1)   // day-pill / fling: nearest morph snapshot
-                                    return (simple.dayMorphT < 0.5 ? _pctOnAt(simple.morphFromP, simple.morphFromA, simple.morphFromC, index)
+                                if (simple.morphing)   // day-pill / fling: nearest morph snapshot
+                                    return (!simple.morphPastHalf ? _pctOnAt(simple.morphFromP, simple.morphFromA, simple.morphFromC, index)
                                                                    : _pctOnAt(simple.morphToP,   simple.morphToA,   simple.morphToC,   index)) === 1;
-                                return _onAt(simple.curFrac < 0.5 ? simple.loSamples : simple.hiSamples, index);
+                                return _onAt(!simple.nearCeil ? simple.loSamples : simple.hiSamples, index);
                             }
                             // Is the % label on for snapshot column i? — same rule as the
                             // settled state: chance over threshold, OR a real amount this hour.
@@ -2172,19 +2390,19 @@ Item {
                             // threshold. The shown VALUE still morphs (sText/aText); only the
                             // show/hide point is unified.
                             function _nearSnow() {
-                                if (simple.dayMorphT < 1) {
-                                    var a = simple.dayMorphT < 0.5 ? simple.morphFromS : simple.morphToS;
+                                if (simple.morphing) {
+                                    var a = !simple.morphPastHalf ? simple.morphFromS : simple.morphToS;
                                     return index < a.length ? a[index] : 0;
                                 }
-                                var arr = simple.curFrac < 0.5 ? simple.loSamples : simple.hiSamples;
+                                var arr = !simple.nearCeil ? simple.loSamples : simple.hiSamples;
                                 return index < arr.length ? simple.snowCm(arr[index]) : 0;
                             }
                             function _nearAmt() {
-                                if (simple.dayMorphT < 1) {
-                                    var a = simple.dayMorphT < 0.5 ? simple.morphFromA : simple.morphToA;
+                                if (simple.morphing) {
+                                    var a = !simple.morphPastHalf ? simple.morphFromA : simple.morphToA;
                                     return index < a.length ? a[index] : 0;
                                 }
-                                var arr = simple.curFrac < 0.5 ? simple.loSamples : simple.hiSamples;
+                                var arr = !simple.nearCeil ? simple.loSamples : simple.hiSamples;
                                 return index < arr.length ? simple.precipMm(arr[index]) : 0;
                             }
                             readonly property bool   snowOn: planned && _nearSnow() >= 0.1
@@ -2570,11 +2788,33 @@ Item {
             // untouched.
             MouseArea {
                 anchors.fill: parent
+                enabled: !simple.dailyOverview
+                visible: !simple.dailyOverview
                 acceptedButtons: Qt.NoButton
                 hoverEnabled: true
+                cursorShape: simple.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                 onPositionChanged: (m) => { simple.hoverX = m.x; }
                 onExited: simple.hoverX = NaN
                 onContainsMouseChanged: if (!containsMouse) simple.hoverX = NaN
+            }
+
+            // Multi-day High/Low overview (zoom level 3), built lazily on first use.
+            Loader {
+                id: dailyOverviewLoader
+                anchors.fill: parent
+                active: simple.dailyOverview || simple._dailyBuilt
+                visible: simple.dailyOverview
+                onLoaded: simple._dailyBuilt = true
+                sourceComponent: Component {
+                    DailyOverviewGraph {
+                        weatherRoot: simple.weatherRoot
+                        graphView: simple
+                        selectedDay: simple.selectedDay
+                        onHoveredDayChanged: simple.dailyHoveredDay = hoveredDay
+                        onDayPicked: (idx) => simple.openDayFromOverview(idx)
+                        onDayStepped: (delta) => simple.stepDay(delta)
+                    }
+                }
             }
         }
     }

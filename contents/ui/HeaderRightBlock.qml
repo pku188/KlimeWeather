@@ -19,8 +19,9 @@
  * ones), are on the same line in every layout. The Daily
  * forecast has no day pills (pillsShown: false); the Weather graph and the Detailed
  * view take them out too (pillsInBlock: false) when even two rows are not enough —
- * or, past five days, when their sliding window doesn't fit on one — and show them on
- * a row of their own under the header instead.
+ * or, past five days, when their sliding window doesn't fit on one even showing a
+ * single day (it shows fewer days where five don't fit) — and show them on a row of
+ * their own under the header instead.
  * Copyright 2026  pku188 — SPDX-License-Identifier: GPL-2.0-or-later
  */
 import QtQuick
@@ -61,7 +62,7 @@ ColumnLayout {
     // pills in it.
     readonly property real pillsOverhang: plateEnd - nameEnd
     // Whether the day pills fit beside the Weather Elements: on at most two rows, or
-    // past five days on one (see DayPills). The Weather graph and the Detailed view
+    // past five days on one, with as few days in the window as it takes (see DayPills). The Weather graph and the Detailed view
     // move them under the header where they don't.
     readonly property bool pillsFit: pills.fitsBeside
 

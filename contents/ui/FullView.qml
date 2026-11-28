@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasmoid
 import "wheel.js" as Wheel
 
 Item {
@@ -88,6 +89,16 @@ Item {
     readonly property real dealPercent: (weatherRoot ? weatherRoot.cardDealDurationPercent : 60) / 100
     readonly property int  dealDuration: Math.max(0, Math.round(dealDurationBase * dealPercent))
     readonly property int  dealStagger:  Math.max(0, Math.round(dealStaggerBase  * dealPercent))
+    // How wide the strip will be once the popup has this layout's size: its saved width
+    // (detailPopupWidth, the popup's content) less this view's sides, 0 before one is
+    // saved. A switch from another layout shows this view, and so deals its cards,
+    // while the popup still has that layout's size: judged by the strip's width then
+    // (574 px from the graph's 620), only the cards that fitted it dealt, and the ones
+    // the larger popup showed a moment later were already at rest.
+    readonly property real dealWidth: {
+        var w = Plasmoid.configuration.detailPopupWidth || 0;
+        return w > 0 && hourlyFlick.width > 0 ? w - (width - hourlyFlick.width) : 0;
+    }
 
     readonly property int hourCardH: (weatherRoot ? weatherRoot.hourlyIconSize : 32)
                                      + Math.round(Kirigami.Units.gridUnit * 8)
@@ -339,29 +350,26 @@ Item {
         return firstPos < 0 ? 0 : firstPos;
     }
 
-    // timeline index of the entry at the left edge for a given scroll offset
+    // Timeline index of the entry at the left edge for a given scroll offset (one in
+    // the gap after an entry: the next one), -1 past the last. Worked out rather than
+    // walked to, as day breaks are as wide as cards (dayBreakW): this runs on every
+    // frame of a scroll.
+    function _entryAt(contentX) {
+        var pitch = hourCardW + hourGap;
+        if (pitch <= 0) return timeline.length ? 0 : -1;
+        var i = Math.max(0, Math.floor(contentX / pitch));
+        if (contentX - i * pitch >= hourCardW) ++i;
+        return i < timeline.length ? i : -1;
+    }
     function leadingEntry(contentX) {
-        var pos = 0;
-        for (var i = 0; i < timeline.length; ++i) {
-            var w = timeline[i].dayBreak ? dayBreakW : hourCardW;
-            if (contentX < pos + w) return i;
-            pos += w + hourGap;
-        }
-        return 0;
+        return Math.max(0, _entryAt(contentX));
     }
 
     // which day index sits at the left edge for a given scroll offset
     function leadingDay(contentX) {
         if (!weatherRoot) return 0;
-        var pos = 0;
-        for (var i = 0; i < timeline.length; ++i) {
-            var e = timeline[i];
-            var w = e.dayBreak ? dayBreakW : hourCardW;
-            if (contentX < pos + w)
-                return weatherRoot.dayIndexForDate(e.date);
-            pos += w + hourGap;
-        }
-        return 0;
+        var i = _entryAt(contentX);
+        return i >= 0 ? weatherRoot.dayIndexForDate(timeline[i].date) : 0;
     }
 
     // clicking a day tab animates the timeline to that day's first card
@@ -1015,13 +1023,18 @@ Item {
                             }
                         }
                         function deal() {
-                            // Only cards on screen take part. The strip holds a week of
-                            // cards and animating all of them on every open is wasted
-                            // work; the rest come to rest immediately and still slide in
-                            // as they are scrolled into view (slideIn below).
+                            // Only cards on screen take part — on screen once the popup
+                            // has its size, which on a layout switch it doesn't have yet
+                            // (full.dealWidth). The strip holds a week of cards and
+                            // animating all of them on every open is wasted work; the
+                            // rest come to rest immediately and still slide in as they
+                            // are scrolled into view (slideIn below).
                             // (A strip not laid out yet has no view to test against, so
                             // everything deals, as it always did.)
-                            if (hourlyFlick.width > 0 && !inView) {
+                            var reach = Math.max(hourlyFlick.width, full.dealWidth);
+                            var shown = (x + width) > hourlyFlick.contentX
+                                        && x < hourlyFlick.contentX + reach;
+                            if (hourlyFlick.width > 0 && !shown) {
                                 dealAnim.stop();
                                 slideInAnim.stop();
                                 opacity = 1;
@@ -1124,11 +1137,9 @@ Item {
                                     }
                                 }
 
-                                // is this card within the visible strip? (parent is the
-                                // Loader, whose x is its position in the flickable content)
-                                readonly property bool inView:
-                                    (parent.x + width) > hourlyFlick.contentX
-                                    && parent.x < (hourlyFlick.contentX + hourlyFlick.width)
+                                // is this card within the visible strip? (its Loader's, which
+                                // works it out from the same place and width)
+                                readonly property bool inView: cardLoader.inView
                                 // a card opens its hour in the Detailed view: a touch
                                 // lighter, its edge clearer, while the pointer is on it
                                 color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
@@ -1151,59 +1162,69 @@ Item {
                                 // rounded card; blank for dry hours. See precip-corner-split.js.
                                 // Off with Appearance → Daily forecast → Hourly cards → Show
                                 // precipitation gradient unticked.
-                                Canvas {
-                                    id: tide
+                                // How strong the wash is (0 = none): the wash intensity, not
+                                // the raw chance, as a sample with no chance (met.no outside
+                                // the Nordics) falls back to its amount, so its rain still
+                                // shows (see precipWashPct); raining with no chance to scale
+                                // by, never less than the minimum.
+                                readonly property real tideT: {
+                                    if (!weatherRoot) return 0;
+                                    var t = full.rainTideT(weatherRoot.precipWashPct(modelData));
+                                    if (weatherRoot.precipWithoutChance(modelData) && t < full.rainTideMinT) t = full.rainTideMinT;
+                                    return t;
+                                }
+                                // Only the hours with a wash get a canvas: most hours are dry,
+                                // and each canvas kept an image of its card once painted. It
+                                // paints when it's made and when its wash changes; it used to
+                                // paint again each time its card scrolled onto the strip too
+                                // (its effective visibility changing), mid-scroll.
+                                Loader {
                                     anchors.fill: parent
-                                    visible: weatherRoot ? weatherRoot.hourlyPrecipGradient : true
-                                    onVisibleChanged: if (visible) requestPaint()
-                                    // wash intensity, not the raw chance: a sample with no chance
-                                    // (met.no outside the Nordics) falls back to its amount, so
-                                    // its rain still shows (see precipWashPct)
-                                    readonly property real precip:  weatherRoot ? weatherRoot.precipWashPct(modelData) : 0
-                                    // raining, but no chance to scale by → never less than the minimum
-                                    readonly property bool minWash: weatherRoot ? weatherRoot.precipWithoutChance(modelData) : false
-                                    readonly property real snowFrac: full.snowFraction(modelData.code, modelData.precip, modelData.precipAmt, modelData.snow, modelData.temp)
-                                    onPrecipChanged:   requestPaint()
-                                    onMinWashChanged:  requestPaint()
-                                    onSnowFracChanged: requestPaint()
-                                    onWidthChanged:    requestPaint()
-                                    onHeightChanged:   requestPaint()
-                                    Component.onCompleted: requestPaint()
-                                    onPaint: {
-                                        var ctx = getContext("2d"); ctx.reset();
-                                        var w = width, h = height;
-                                        var t = full.rainTideT(precip);
-                                        if (tide.minWash && t < full.rainTideMinT) t = full.rainTideMinT;
-                                        if (t <= 0 || w <= 0 || h <= 0) return;
-                                        // clip to the card's rounded rect so the blooms
-                                        // don't square off the corners
-                                        var r = card.radius;
-                                        ctx.beginPath();
-                                        ctx.moveTo(r, 0);
-                                        ctx.arcTo(w, 0, w, h, r);
-                                        ctx.arcTo(w, h, 0, h, r);
-                                        ctx.arcTo(0, h, 0, 0, r);
-                                        ctx.arcTo(0, 0, w, 0, r);
-                                        ctx.closePath();
-                                        ctx.clip();
-                                        var diag = Math.max(w, h);
-                                        var snowT = t * tide.snowFrac;          // top-right, white
-                                        var rainT = t * (1 - tide.snowFrac);    // bottom-left, blue
-                                        if (snowT > 0) {
-                                            var sR = (0.5 + snowT * 0.6) * diag;
-                                            var g = ctx.createRadialGradient(w, 0, 0, w, 0, sR);
-                                            g.addColorStop(0,   full.tideRgbaStr(full.snowWhite, 0.20 + 0.40 * snowT));
-                                            g.addColorStop(0.7, full.tideRgbaStr(full.snowWhite, 0));
-                                            g.addColorStop(1,   full.tideRgbaStr(full.snowWhite, 0));
-                                            ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-                                        }
-                                        if (rainT > 0) {
-                                            var rR = (0.5 + rainT * 0.6) * diag;
-                                            var g2 = ctx.createRadialGradient(0, h, 0, 0, h, rR);
-                                            g2.addColorStop(0,   full.tideRgbaStr(full.rainBlue, 0.18 + 0.40 * rainT));
-                                            g2.addColorStop(0.7, full.tideRgbaStr(full.rainBlue, 0));
-                                            g2.addColorStop(1,   full.tideRgbaStr(full.rainBlue, 0));
-                                            ctx.fillStyle = g2; ctx.fillRect(0, 0, w, h);
+                                    active: card.tideT > 0 && (weatherRoot ? weatherRoot.hourlyPrecipGradient : true)
+                                    sourceComponent: Canvas {
+                                        id: tide
+                                        readonly property real t: card.tideT
+                                        readonly property real snowFrac: full.snowFraction(modelData.code, modelData.precip, modelData.precipAmt, modelData.snow, modelData.temp)
+                                        onTChanged:        requestPaint()
+                                        onSnowFracChanged: requestPaint()
+                                        onWidthChanged:    requestPaint()
+                                        onHeightChanged:   requestPaint()
+                                        Component.onCompleted: requestPaint()
+                                        onPaint: {
+                                            var ctx = getContext("2d"); ctx.reset();
+                                            var w = width, h = height;
+                                            var t = tide.t;
+                                            if (t <= 0 || w <= 0 || h <= 0) return;
+                                            // clip to the card's rounded rect so the blooms
+                                            // don't square off the corners
+                                            var r = card.radius;
+                                            ctx.beginPath();
+                                            ctx.moveTo(r, 0);
+                                            ctx.arcTo(w, 0, w, h, r);
+                                            ctx.arcTo(w, h, 0, h, r);
+                                            ctx.arcTo(0, h, 0, 0, r);
+                                            ctx.arcTo(0, 0, w, 0, r);
+                                            ctx.closePath();
+                                            ctx.clip();
+                                            var diag = Math.max(w, h);
+                                            var snowT = t * tide.snowFrac;          // top-right, white
+                                            var rainT = t * (1 - tide.snowFrac);    // bottom-left, blue
+                                            if (snowT > 0) {
+                                                var sR = (0.5 + snowT * 0.6) * diag;
+                                                var g = ctx.createRadialGradient(w, 0, 0, w, 0, sR);
+                                                g.addColorStop(0,   full.tideRgbaStr(full.snowWhite, 0.20 + 0.40 * snowT));
+                                                g.addColorStop(0.7, full.tideRgbaStr(full.snowWhite, 0));
+                                                g.addColorStop(1,   full.tideRgbaStr(full.snowWhite, 0));
+                                                ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+                                            }
+                                            if (rainT > 0) {
+                                                var rR = (0.5 + rainT * 0.6) * diag;
+                                                var g2 = ctx.createRadialGradient(0, h, 0, 0, h, rR);
+                                                g2.addColorStop(0,   full.tideRgbaStr(full.rainBlue, 0.18 + 0.40 * rainT));
+                                                g2.addColorStop(0.7, full.tideRgbaStr(full.rainBlue, 0));
+                                                g2.addColorStop(1,   full.tideRgbaStr(full.rainBlue, 0));
+                                                ctx.fillStyle = g2; ctx.fillRect(0, 0, w, h);
+                                            }
                                         }
                                     }
                                 }

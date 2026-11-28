@@ -145,7 +145,10 @@ Item {
         { text: i18n("Sunrise / sunset"),       id: "sun"        },
         { text: i18n("Date"),                   id: "date"       },
         { text: i18n("Moon phase"),             id: "moon"       },
-        { text: i18n("Weather and temperature"), id: "weather"   }
+        { text: i18n("Weather and temperature"), id: "weather"   },
+        { text: i18n("Air quality"),            id: "airQuality" },
+        { text: i18n("Visibility"),             id: "visibility" },
+        { text: i18n("Pollen"),                 id: "pollen"     }
     ])
     // Per-hour options for the Detailed hourly-card readouts (chance/amount are
     // per-hour, unlike the header's daily-total precip/snow sums), and their fallbacks.
@@ -162,7 +165,10 @@ Item {
         { text: i18n("UV Index"),      id: "uv"        },
         { text: i18n("Cloud cover"),   id: "cloud"     },
         { text: i18n("Air pressure"),  id: "pressure"  },
-        { text: i18n("Date"),          id: "date"      }
+        { text: i18n("Date"),          id: "date"      },
+        { text: i18n("Air quality"),   id: "airQuality" },
+        { text: i18n("Visibility"),    id: "visibility" },
+        { text: i18n("Pollen"),        id: "pollen"    }
     ])
     // ── Panel Elements (cfg_panelElements JSON ↔ ListModel mirror) ──
     // Each element's name; a reading's as in the Weather Elements.
@@ -186,6 +192,9 @@ Item {
         case "cloud":      return i18n("Cloud cover");
         case "date":       return i18n("Date");
         case "moon":       return i18n("Moon phase");
+        case "airQuality": return i18n("Air quality");
+        case "visibility": return i18n("Visibility");
+        case "pollen":     return i18n("Pollen");
         }
         return id;
     }

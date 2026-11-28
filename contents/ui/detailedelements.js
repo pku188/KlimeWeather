@@ -9,9 +9,10 @@
 
 // Every element, in the order the view starts with: the sun, the date and the moon
 // on the first row, then the hour's weather and temperature ("weather"), then the
-// rest of the Weather Elements.
+// rest of the Weather Elements, and last the air: its quality, visibility and pollen
+// (the Detailed view's own).
 var all = ["sun", "date", "moon", "weather", "feelsLike", "hiLo", "wind", "precipRate", "precipSum", "pressure",
-           "uv", "cloud", "dewPoint", "humidity", "snowSum"];
+           "uv", "cloud", "dewPoint", "humidity", "snowSum", "airQuality", "visibility", "pollen"];
 
 // The stored list, without unknown or repeated ids; never edited (empty): all of them,
 // in the order above.

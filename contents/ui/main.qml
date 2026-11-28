@@ -24,6 +24,7 @@ import "../icons/meteocons/readings/monochrome.js" as MonoReadings
 import "../icons/meteocons/readings/line.js" as LineReadings
 import "../icons/meteocons/readings/flat.js" as FlatReadings
 import "../icons/meteocons/weather.js" as WeatherIcons
+import "../icons/klime/readings.js" as OwnReadings
 import "iconweights.js" as IconWeights
 import "panelelements.js" as PanelElements
 import "detailedelements.js" as DetailedElements
@@ -73,9 +74,11 @@ PlasmoidItem {
     // Graph zoom: a whole day on screen (2-hour labels) or half a day (hourly
     // labels). Both draw the same hourly curve — see SimpleView's pointsVisible.
     // Also reachable from Appearance → Graph; this is the in-place shortcut.
-    // Graph zoom, one step at a time: 0 = 12 hours, 1 = 24 hours, 2 = 48 hours.
+    // Graph zoom, one step at a time: 0 = 12 hours, 1 = 24 hours, 2 = 48 hours,
+    // 3 = multi-day High/Low overview across all graphDays.
     function zoomGraphIn()  { if (graphZoom > 0) Plasmoid.configuration.graphZoom = graphZoom - 1; }
-    function zoomGraphOut() { if (graphZoom < 2) Plasmoid.configuration.graphZoom = graphZoom + 1; }
+    function zoomGraphOut() { if (graphZoom < 3) Plasmoid.configuration.graphZoom = graphZoom + 1; }
+    function setGraphZoom(z) { Plasmoid.configuration.graphZoom = Math.max(0, Math.min(3, z)); }
     hideOnWindowDeactivate: !keepOpen
     // Build the popup's content in the background when the widget loads, instead of
     // on the first click. Without it the first open had to construct the whole view
@@ -175,7 +178,7 @@ PlasmoidItem {
     // readoutPlan). Open-Meteo stays hourly the whole way. The CARD layout renders
     // blocks as blocks.
     readonly property int    graphDays: Math.max(3, forecastDays)
-    readonly property int    graphZoom:       Math.max(0, Math.min(2, Plasmoid.configuration.graphZoom ?? 1))
+    readonly property int    graphZoom:       Math.max(0, Math.min(3, Plasmoid.configuration.graphZoom ?? 1))
     // The Detailed view (Appearance → Detailed view): its days, its elements in order
     // (each { id, shown }, see detailedelements.js) and their font.
     readonly property int    detailedDays: forecastDays
@@ -331,6 +334,330 @@ PlasmoidItem {
         return i18n("Updated %1d ago", Math.floor(hrs / 24));
     }
 
+    // ── Air quality, pollen and visibility (Weather Elements, and the Detailed view's last) ──
+    // Air quality and pollen come from Open-Meteo's air quality API — the Copernicus
+    // Atmosphere Monitoring Service (CAMS): in Europe hourly at about 11 km and four days
+    // ahead, elsewhere about 45 km and five; pollen in Europe only, in season. It is apart
+    // from the forecast, so they are there whichever forecast is in use. They are fetched
+    // only while one of them is shown, after a forecast comes in and at most every half
+    // hour, for the middle of the 0.1° square the location is in (_airCoord) — the data's
+    // own grid in Europe, so only the square leaves the machine for them, not the point.
+    // Visibility comes with Open-Meteo's forecast (MET Norway's has none).
+    readonly property bool airWanted: {
+        var air = function (id) { return id === "airQuality" || id === "pollen"; };
+        var shown = function (list) { return list.some(function (el) { return el.shown && air(el.id); }); };
+        return shown(detailedElements) || shown(panelElements)
+            || headerMetrics.some(air) || simpleHeaderMetrics.some(air)
+            || hourlyMetrics.some(function (slot) { return air(slot.id) || slot.fallbacks.some(air); });
+    }
+    onAirWantedChanged: if (airWanted) fetchAir()
+    // the hour ("YYYY-MM-DDTHH") → { eu, us, euBy, usBy }: the European and the US
+    // index, and each pollutant's own index on each
+    property var airByHour: ({})
+    // the day ("YYYY-MM-DD") → { birch: 85, … }: each pollen type's mean over the day
+    // (pollen/m³), for the types with data; {} outside Europe
+    property var pollenByDay: ({})
+    property int _airGen: 0
+    property string _airKey: ""      // the square's middle and time zone the data is for
+    property real _airFetched: 0     // when it came (ms)
+    readonly property var airPollutants: ["pm2_5", "pm10", "ozone", "nitrogen_dioxide", "sulphur_dioxide", "carbon_monoxide"]
+    readonly property var pollenTypes: ["alder", "birch", "grass", "mugwort", "olive", "ragweed"]
+    // A coordinate as fetchAir sends it: the middle of the 0.1° square it lies in
+    // ("52.25" for anything from 52.2 up to 52.3). CAMS's European grid is made of those
+    // squares, from one tenth to the next, and the API answers a point with the square
+    // it lies in. Rounded to the nearest tenth instead, a point in the upper half of its
+    // square (52.26) was sent on the edge (52.3) and got the square above or to the
+    // east: about three locations in four read a neighbour's air.
+    function _airCoord(v) {
+        return ((Math.floor(v * 10) + 0.5) / 10).toFixed(2);
+    }
+    function fetchAir() {
+        if (!airWanted || !hasLocation) return;
+        var lat = Plasmoid.configuration.latitude, lon = Plasmoid.configuration.longitude;
+        if (lat === undefined || lon === undefined || isNaN(lat) || isNaN(lon)) return;
+        var tz = locationTimezone || "auto";
+        var aLat = _airCoord(lat), aLon = _airCoord(lon);
+        var key = aLat + "," + aLon + "," + tz;
+        if (key === _airKey && Date.now() - _airFetched < 30 * 60000) return;
+        // another place's air never shows here, not even until the new one comes
+        if (key !== _airKey && Object.keys(airByHour).length) { airByHour = ({}); pollenByDay = ({}); }
+        var vars = ["european_aqi", "us_aqi"];
+        airPollutants.forEach(function (p) {
+            if (p !== "carbon_monoxide") vars.push("european_aqi_" + p);   // not in the European index
+            vars.push("us_aqi_" + p);
+        });
+        pollenTypes.forEach(function (t) { vars.push(t + "_pollen"); });
+        var gen = ++_airGen;
+        var url = "https://air-quality-api.open-meteo.com/v1/air-quality"
+                + "?latitude=" + aLat + "&longitude=" + aLon
+                + "&hourly=" + vars.join(",") + "&forecast_days=5"
+                + "&timezone=" + encodeURIComponent(tz);
+        var xhr = new XMLHttpRequest();
+        xhr.timeout = 8000;
+        // a failed fetch keeps what is shown, as a failed forecast fetch does
+        xhr.ontimeout = function () {};
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE || gen !== root._airGen) return;
+            if (xhr.status !== 200) return;
+            var data;
+            try { data = JSON.parse(xhr.responseText); } catch (e) { return; }
+            root._airParse(data, key);
+        };
+        xhr.open("GET", url);
+        xhr.send();
+    }
+    function _airParse(d, key) {
+        var h = d && d.hourly;
+        if (!h || !h.time) return;
+        var at = function (name, i) {
+            var a = h[name], v = a ? a[i] : null;
+            return (v === null || v === undefined) ? NaN : v;
+        };
+        var byHour = {}, sums = {}, i;
+        for (i = 0; i < h.time.length; ++i) {
+            var e = { eu: at("european_aqi", i), us: at("us_aqi", i), euBy: {}, usBy: {} };
+            airPollutants.forEach(function (p) {
+                e.euBy[p] = at("european_aqi_" + p, i);
+                e.usBy[p] = at("us_aqi_" + p, i);
+            });
+            byHour[h.time[i].substring(0, 13)] = e;
+            var day = sums[h.time[i].substring(0, 10)] || (sums[h.time[i].substring(0, 10)] = {});
+            pollenTypes.forEach(function (t) {
+                var v = at(t + "_pollen", i);
+                if (isNaN(v)) return;
+                var a = day[t] || (day[t] = { sum: 0, n: 0 });
+                a.sum += v;
+                a.n++;
+            });
+        }
+        // a day's mean, as pollen levels are reckoned — over half a day of hours at
+        // least, which leaves out the day the forecast ends in
+        var byDay = {};
+        for (var date in sums) {
+            var o = {};
+            for (var t in sums[date]) if (sums[date][t].n >= 12) o[t] = sums[date][t].sum / sums[date][t].n;
+            byDay[date] = o;
+        }
+        airByHour = byHour;
+        pollenByDay = byDay;
+        _airKey = key;
+        _airFetched = Date.now();
+    }
+    // an hour's visibility (metres), now's for no hour
+    function _visAt(s) {
+        var h = s || currentHourSample, v = h ? h.vis : NaN;
+        return (v === undefined || v === null) ? NaN : v;
+    }
+    // an hour's air (null without), now's for no hour
+    function _airAt(s) {
+        var t = s && s.time ? s.time : (currentHourSample ? currentHourSample.time : "");
+        return t ? airByHour[t.substring(0, 13)] || null : null;
+    }
+
+    // The air quality index: the European one (EEA) or the US one (EPA) — "auto" the
+    // US one where the locale is US imperial. Six bands each, by the index's upper edge;
+    // the colours are the agencies' own, deepened where they didn't read on a light
+    // theme (the European cyan and yellow, the US yellow) or lightened on a dark one.
+    readonly property bool aqiUs: {
+        var c = Plasmoid.configuration.airQualityIndex || "auto";
+        return c === "us" || (c === "auto" && localeMeasurement === Locale.ImperialUSSystem);
+    }
+    readonly property var _aqiEdges: aqiUs ? [50, 100, 150, 200, 300] : [20, 40, 60, 80, 100]
+    readonly property var aqiColors: aqiUs ? ["#43a047", "#a89200", "#ef6c00", "#e53935", "#a052c9", "#d81b60"]
+                                           : ["#17a2b8", "#3a9d5d", "#a89200", "#e53935", "#d81b60", "#a052c9"]
+    function aqiBand(v) {
+        var r = Math.round(v);
+        for (var i = 0; i < _aqiEdges.length; ++i) if (r <= _aqiEdges[i]) return i;
+        return _aqiEdges.length;
+    }
+    function aqiLevel(band) {
+        return aqiUs ? [i18nc("@info US air quality index level", "Good"),
+                        i18nc("@info US air quality index level", "Moderate"),
+                        // short for the EPA's "Unhealthy for Sensitive Groups"
+                        i18nc("@info US air quality index level", "Unhealthy for some"),
+                        i18nc("@info US air quality index level", "Unhealthy"),
+                        i18nc("@info US air quality index level", "Very unhealthy"),
+                        i18nc("@info US air quality index level", "Hazardous")][band]
+                     : [i18nc("@info European air quality index level", "Good"),
+                        i18nc("@info European air quality index level", "Fair"),
+                        i18nc("@info European air quality index level", "Moderate"),
+                        i18nc("@info European air quality index level", "Poor"),
+                        i18nc("@info European air quality index level", "Very poor"),
+                        i18nc("@info European air quality index level", "Extremely poor")][band];
+    }
+    // where the gauge's needle points (0–1): each band an equal part of the dial, the
+    // value along its own band; the last ends at 120 (European) or 500 (US)
+    function aqiFraction(v) {
+        var edges = [0].concat(_aqiEdges, [aqiUs ? 500 : 120]), n = edges.length - 1;
+        var b = Math.min(aqiBand(v), n - 1);
+        var u = (v - edges[b]) / (edges[b + 1] - edges[b]);
+        return Math.max(0, Math.min(1, (b + Math.max(0, Math.min(1, u))) / n));
+    }
+    // an hour's index on the scale in use, and the pollutant behind it: the index is
+    // its pollutants' highest sub-index
+    function airIndex(a) { return a ? (aqiUs ? a.us : a.eu) : NaN; }
+    function airLead(a) {
+        if (!a) return "";
+        var by = aqiUs ? a.usBy : a.euBy, lead = "", top = -1;
+        airPollutants.forEach(function (p) { if (!isNaN(by[p]) && by[p] > top) { top = by[p]; lead = p; } });
+        return lead;
+    }
+    readonly property var _pollutantSymbols: ({ pm2_5: "PM2.5", pm10: "PM10", ozone: "O₃",
+                                                nitrogen_dioxide: "NO₂", sulphur_dioxide: "SO₂", carbon_monoxide: "CO" })
+    function pollutantName(p) {
+        switch (p) {
+        case "pm2_5":            return i18n("Fine particles (PM2.5)");
+        case "pm10":             return i18n("Coarse particles (PM10)");
+        case "ozone":            return i18n("Ozone (O₃)");
+        case "nitrogen_dioxide": return i18n("Nitrogen dioxide (NO₂)");
+        case "sulphur_dioxide":  return i18n("Sulphur dioxide (SO₂)");
+        case "carbon_monoxide":  return i18n("Carbon monoxide (CO)");
+        }
+        return p;
+    }
+    // "45 (Moderate)": the index, alone in its band's colour when `colored`, and the band
+    function airText(a, colored) {
+        var v = airIndex(a);
+        if (isNaN(v)) return "";
+        return _tint("" + Math.round(v), aqiColors[aqiBand(v)], colored === true) + " (" + aqiLevel(aqiBand(v)) + ")";
+    }
+    // The Detailed view's tooltip: the index, then each pollutant's own index on the
+    // same scale and its band — the index is the highest of them, so the list shows
+    // what sets it. (Their concentrations aren't shown: the indices reckon some of them
+    // over a day, so this hour's µg/m³ beside a band could disagree with it.) The
+    // European index leaves carbon monoxide out.
+    function airDetail(s) {
+        var a = _airAt(s), v = airIndex(a);
+        if (isNaN(v)) return "";
+        var head = (aqiUs ? i18n("US AQI: %1", airText(a, true)) : i18n("European AQI: %1", airText(a, true)));
+        var by = aqiUs ? a.usBy : a.euBy, rows = "";
+        airPollutants.forEach(function (p) {
+            if (isNaN(by[p])) return;
+            var b = aqiBand(by[p]);
+            rows += "<tr><td>" + pollutantName(p) + "</td><td align=\"right\">&nbsp;&nbsp;" + Math.round(by[p])
+                  + "</td><td>&nbsp;&nbsp;" + _tint(aqiLevel(b), aqiColors[b], true) + "</td></tr>";
+        });
+        return "<b>" + head + "</b><table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>"
+             + "<small>" + i18n("Copernicus Atmosphere Monitoring Service, via Open-Meteo") + "</small>";
+    }
+
+    // Pollen: each type's level on the day of an hour, from its mean over the day, in
+    // MeteoSwiss's classes (pollen/m³: low from the first edge, then moderate, high and
+    // very high from the others) and, for olive, which grows outside Switzerland, the
+    // Spanish Aerobiology Network's (it has no very high).
+    readonly property var _pollenEdges: ({ alder: [1, 11, 70, 250], birch: [1, 11, 70, 300],
+                                           grass: [1, 20, 50, 150], mugwort: [1, 6, 15, 50],
+                                           ragweed: [1, 6, 11, 40], olive: [1, 51, 201, Infinity] })
+    readonly property var pollenColors: [Kirigami.Theme.textColor, "#43a047", "#a89200", "#ef6c00", "#e53935"]
+    function pollenBand(type, v) {
+        var e = _pollenEdges[type], r = Math.round(v), b = 0;
+        for (var i = 0; i < e.length; ++i) if (r >= e[i]) b = i + 1;
+        return b;
+    }
+    function pollenLevel(band) {
+        return [i18nc("@info pollen level", "None"), i18nc("@info pollen level", "Low"),
+                i18nc("@info pollen level", "Moderate"), i18nc("@info pollen level", "High"),
+                i18nc("@info pollen level", "Very high")][band];
+    }
+    function pollenName(type) {
+        switch (type) {
+        case "alder":   return i18nc("@item pollen type", "Alder");
+        case "birch":   return i18nc("@item pollen type", "Birch");
+        case "grass":   return i18nc("@item pollen type", "Grass");
+        case "mugwort": return i18nc("@item pollen type", "Mugwort");
+        case "olive":   return i18nc("@item pollen type", "Olive");
+        case "ragweed": return i18nc("@item pollen type", "Ragweed");
+        }
+        return type;
+    }
+    // The day's types, the strongest first ({ type, mean, band }), those in the air at
+    // all; null without data for the day (outside Europe, past the forecast's days).
+    function pollenAt(s) {
+        var t = s && s.time ? s.time : (currentHourSample ? currentHourSample.time : "");
+        var day = t ? pollenByDay[t.substring(0, 10)] : null;
+        if (!day || !Object.keys(day).length) return null;
+        var list = [];
+        for (var type in day) {
+            var b = pollenBand(type, day[type]);
+            // within a band, the one further into it (by its edges) first
+            var e = _pollenEdges[type], lo = b > 0 ? e[b - 1] : 0, hi = b < e.length && isFinite(e[b]) ? e[b] : lo * 2 || 1;
+            list.push({ type: type, mean: day[type], band: b, into: (day[type] - lo) / Math.max(1, hi - lo) });
+        }
+        list.sort(function (x, y) { return y.band - x.band || y.into - x.into; });
+        return list.filter(function (x) { return x.band > 0; });
+    }
+    // The air quality index alone, in its band's colour when `colored`: "48" (the panel,
+    // the hourly cards).
+    function airNumber(a, colored) {
+        var v = airIndex(a);
+        return isNaN(v) ? "" : _tint("" + Math.round(v), aqiColors[aqiBand(v)], colored === true);
+    }
+    // The day's strongest pollen level alone, in its colour when `colored`: "High" (the
+    // panel, the hourly cards); "" with none in the air or no data, `none` given: "None".
+    function pollenLevelText(list, colored, none) {
+        if (!list) return "";
+        if (!list.length) return none ? pollenLevel(0) : "";
+        return _tint(pollenLevel(list[0].band), pollenColors[list[0].band], colored === true);
+    }
+    // "Birch (High)", "+1" for each other type in the air; the type in its level's colour
+    // when `colored`. "None" with no pollen in the air.
+    function pollenText(list, colored) {
+        if (!list) return "";
+        if (!list.length) return pollenLevel(0);
+        var top = list[0];
+        return _tint(pollenName(top.type), pollenColors[top.band], colored === true)
+             + " (" + pollenLevel(top.band) + ")" + (list.length > 1 ? " +" + (list.length - 1) : "");
+    }
+    function pollenDetail(s) {
+        var list = pollenAt(s);
+        if (!list) return "";
+        var rows = "";
+        list.forEach(function (x) {
+            rows += "<tr><td>" + pollenName(x.type) + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + i18nc("pollen grains in a cubic metre of air", "%1 /m³", "" + Math.round(x.mean)) + "</td><td>&nbsp;&nbsp;"
+                  + _tint(pollenLevel(x.band), pollenColors[x.band], true) + "</td></tr>";
+        });
+        return "<b>" + i18n("Pollen, the day's mean") + "</b>"
+             + (rows ? "<table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>" : "<br>" + i18n("No pollen in the air") + "<br>")
+             + "<small>" + i18n("Copernicus Atmosphere Monitoring Service, via Open-Meteo") + "</small>";
+    }
+
+    // Visibility: how far one sees, in five bands — very poor under 1 km (fog, or heavy
+    // snow or rain), poor under 4, moderate under 10, good under 20, excellent beyond —
+    // in kilometres, or miles where the locale isn't metric (as the wind's mph), unless
+    // chosen (General → Visibility unit).
+    readonly property bool visibilityMiles: {
+        var u = Plasmoid.configuration.visibilityUnit || "auto";
+        return u === "mi" || (u === "auto" && localeMeasurement !== Locale.MetricSystem);
+    }
+    readonly property var visibilityColors: ["#e53935", "#ef6c00", "#a89200", "#43a047", "#1e88e5"]
+    function visibilityBand(m) {
+        var km = m / 1000;
+        return km < 1 ? 0 : km < 4 ? 1 : km < 10 ? 2 : km < 20 ? 3 : 4;
+    }
+    function visibilityLevel(band) {
+        return [i18nc("@info visibility level", "Very poor"), i18nc("@info visibility level", "Poor"),
+                i18nc("@info visibility level", "Moderate"), i18nc("@info visibility level", "Good"),
+                i18nc("@info visibility level", "Excellent")][band];
+    }
+    // "12 km (Good)", "0.4 km (Very poor)": a decimal under 10, the distance alone in its
+    // band's colour when `colored`
+    function visibilityText(m, colored) {
+        if (isNaN(m)) return "";
+        return visibilityDistance(m, colored) + " (" + visibilityLevel(visibilityBand(m)) + ")";
+    }
+    // the distance alone (the panel, the hourly cards)
+    function visibilityDistance(m, colored) {
+        if (isNaN(m)) return "";
+        var d = visibilityMiles ? m / 1609.344 : m / 1000;
+        d = d < 10 ? Math.round(d * 10) / 10 : Math.round(d);
+        // (as a string: a number would take the locale's decimal comma, unlike the
+        // widget's other values)
+        var dist = visibilityMiles ? i18nc("a distance in miles", "%1 mi", "" + d)
+                                   : i18nc("a distance in kilometres", "%1 km", "" + d);
+        return _tint(dist, visibilityColors[visibilityBand(m)], colored === true);
+    }
+
     // ── Severe-weather alerts (KDE FOSS Public Alert Server, worldwide) ────
     readonly property bool showAlerts: Plasmoid.configuration.showAlerts
     property var weatherAlerts: []    // [{ id, sent, event, severity, urgency, headline, starts, ends, expires, description, instruction }]
@@ -363,9 +690,11 @@ PlasmoidItem {
         // beta server (or one that lapses between the 15-min fetches) doesn't linger.
         // Filter on the REAL expires only (not the onset fallback `ends` uses), and
         // keep alerts with no/unparseable expiry — absent expiry means "still active".
+        // On the minute's clock (_nowMs), so an alert goes the minute it expires rather
+        // than at the next fetch.
         if (a.expires) {
             var exp = new Date(a.expires).getTime();
-            if (!isNaN(exp) && exp < Date.now()) return false;
+            if (!isNaN(exp) && exp < (_nowMs > 0 ? _nowMs : Date.now())) return false;
         }
         return true;
     }
@@ -528,6 +857,11 @@ PlasmoidItem {
         case "dewPoint":  return isNaN(m.dew) ? "" : tempStr(m.dew);
         case "cloud":     return (isNaN(m.cloud) || m.cloud < 10) ? "" : (Math.round(m.cloud) + "%");
         case "pressure":  return isNaN(m.pressure) ? "" : pressureStr(m.pressure);
+        // the air: the index as the UV index is ("AQI 48"), the distance, and the day's
+        // pollen level — none in the air leaves the slot to its fallback
+        case "airQuality": { var aq = airNumber(_airAt(m), false); return aq ? "AQI " + aq : ""; }
+        case "visibility": return visibilityDistance(_visAt(m), false);
+        case "pollen":     return pollenLevelText(pollenAt(m), false, false);
         case "date":      return weekdayDateText(m.date);   // the card says its hour itself
         }
         return "";   // "none" / unknown
@@ -544,6 +878,9 @@ PlasmoidItem {
         case "snow":      return _tint(val, precipColor, true);
         case "humidity":  return _tint(val, humidityColor(m.humidity), true);
         case "uv":        return "UV " + _tint("" + Math.round(m.uv), uvColor(m.uv), true);
+        case "airQuality": return "AQI " + airNumber(_airAt(m), true);
+        case "visibility": return visibilityDistance(_visAt(m), true);
+        case "pollen":     return pollenLevelText(pollenAt(m), true, false);
         case "feelsLike": return _tint(val, feelsColor(m.feels), true);
         case "dewPoint":  return _tint(val, dewColor(m.dew), true);
         }
@@ -563,6 +900,9 @@ PlasmoidItem {
         case "uv":        return "uv-index";
         case "feelsLike": return "thermometer";
         case "dewPoint":  return "thermometer-raindrop";
+        case "airQuality": return "air-quality";
+        case "visibility": return "fog";
+        case "pollen":    return "wind-dust";
         }
         return "";
     }
@@ -663,6 +1003,13 @@ PlasmoidItem {
         }
         return (r % 1 === 0 ? r.toFixed(0) : r.toFixed(1)) + unit;  // metric: "1 cm", "1.5 cm"
     }
+    // The header's Weather Elements in their text style: the name dimmed, as the
+    // Detailed view prints its names (DetailedElement), and the value in the text
+    // colour — or its own, coloured — over it. Styled text.
+    readonly property color _nameColor: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
+                                                Kirigami.Theme.textColor.b, 0.7)
+    function _dim(t) { return "<font color=\"" + _nameColor + "\">" + t + "</font>"; }
+    function _value(t) { return "<font color=\"" + Kirigami.Theme.textColor + "\">" + t + "</font>"; }
     // rich-text "Label: value" for a metric id (or "" when unavailable / none).
     // dayIdx (optional) selects the day for the daily-total metrics (snowSum /
     // precipSum) so a scrolling view shows the day in focus. hourSample (optional)
@@ -676,44 +1023,42 @@ PlasmoidItem {
         var whenWord = (dayIdx !== undefined && dayIdx > 0) ? dayName(dayIdx) : i18n("Today");
         if (id === "feelsLike") {
             var ft = _at(hourSample, "feels", apparentTemp);
-            return isNaN(ft) ? "" : i18n("Feels like: %1",
-                _tint(tempStr(ft), feelsColor(ft), weatherSpecificColors));
+            return isNaN(ft) ? "" : _dim(i18n("Feels like: %1",
+                _value(_tint(tempStr(ft), feelsColor(ft), weatherSpecificColors))));
         }
         if (id === "humidity") {
             var hum = _at(hourSample, "humidity", humidity);
-            return isNaN(hum) ? "" : i18n("Humidity: %1",
-                _tint(Math.round(hum) + "%", humidityColor(hum), weatherSpecificColors));
+            return isNaN(hum) ? "" : _dim(i18n("Humidity: %1", _value(humidityText(hum, weatherSpecificColors))));
         }
         if (id === "uv") {
             var uv = _at(hourSample, "uv", uvIndex);
-            return isNaN(uv) ? "" : i18n("UV Index: %1", uvIndexText(uv, weatherSpecificColors));
+            return isNaN(uv) ? "" : _dim(i18n("UV Index: %1", _value(uvIndexText(uv, weatherSpecificColors))));
         }
         if (id === "dewPoint") {
             var dp = _at(hourSample, "dew", dewPoint);
-            return isNaN(dp) ? "" : i18n("Dew point: %1",
-                _tint(tempStr(dp), dewColor(dp), weatherSpecificColors));
+            return isNaN(dp) ? "" : _dim(i18n("Dew point: %1", _value(dewPointText(dp, weatherSpecificColors))));
         }
         // the day's high and low, high first: "H/L: ↑ 18°  ↓ 9°"
         if (id === "hiLo") {
             var dh = day ? day : (dailyData.length ? dailyData[0] : null);
             if (!dh || isNaN(dh.hi) || isNaN(dh.lo)) return "";
-            return i18n("H/L: %1", _hiLoText(dh.hi, dh.lo, weatherSpecificColors));
+            return _dim(i18n("H/L: %1", _value(_hiLoText(dh.hi, dh.lo, weatherSpecificColors))));
         }
         // the hour's amount, and its chance after a slash: "Precip.: 0.2 mm / 40%"
         if (id === "precipRate") {
             var pr = _at(hourSample, "precipAmt", precipRate);
             if (isNaN(pr)) return "";
             var pc = _hourChance(hourSample);
-            var amt = _precipAmount(pr, weatherSpecificColors);
-            return isNaN(pc) ? i18n("Precip.: %1", amt)
-                             : i18n("Precip.: %1 / %2", amt,
-                                    _precipChance(pc, weatherSpecificColors));
+            var amt = _value(_precipAmount(pr, weatherSpecificColors));
+            return _dim(isNaN(pc) ? i18n("Precip.: %1", amt)
+                                    : i18n("Precip.: %1 / %2", amt,
+                                           _value(_precipChance(pc, weatherSpecificColors))));
         }
         // the day's total, the day in brackets: "Precip. (Tue): 1.7 mm"
         if (id === "precipSum") {
             var ps = day ? day.precipSum : precipSumToday;
-            return isNaN(ps) ? "" : i18n("Precip. (%1): %2", whenWord,
-                _precipAmount(ps, weatherSpecificColors));
+            return isNaN(ps) ? "" : _dim(i18n("Precip. (%1): %2", whenWord,
+                _value(_precipAmount(ps, weatherSpecificColors))));
         }
         if (id === "wind") {
             var ws = _at(hourSample, "wind", windSpeed);
@@ -730,23 +1075,35 @@ PlasmoidItem {
             var windBody = (!isNaN(gs) && Math.round(gs) > Math.round(ws))
                 ? (windLabel(ws) + " (G" + Math.round(gs) + ")")
                 : windLabel(ws);
-            return i18n("Wind: %1", windBody);
+            return _dim(i18n("Wind: %1", _value(windBody)));
         }
         if (id === "cloud") {
             var cc = _at(hourSample, "cloud", cloudCover);
-            return isNaN(cc) ? "" : i18n("Cloud cover: %1", Math.round(cc) + "%");
+            return isNaN(cc) ? "" : _dim(i18n("Cloud cover: %1", _value(Math.round(cc) + "%")));
         }
         if (id === "pressure") {
             var pr = _at(hourSample, "pressure", pressure);
-            return isNaN(pr) ? "" : i18n("Pressure: %1", pressureStr(pr));
+            return isNaN(pr) ? "" : _dim(i18n("Pressure: %1", _value(pressureStr(pr))));
         }
         if (id === "snowSum") {
             var ss = day ? day.snowSum : snowSumToday;
-            return isNaN(ss) ? "" : i18n("Snowfall (%1): %2", whenWord,
-                _snowAmount(ss, weatherSpecificColors));
+            return isNaN(ss) ? "" : _dim(i18n("Snowfall (%1): %2", whenWord,
+                _value(_snowAmount(ss, weatherSpecificColors))));
         }
-        if (id === "date") return i18n("Date: %1", dateText(hourSample));
-        if (id === "moon") return i18n("Moon: %1", moonPhaseName(hourSample));
+        if (id === "date") return _dim(i18n("Date: %1", _value(dateText(hourSample))));
+        if (id === "airQuality") {
+            var aqt = airText(_airAt(hourSample), weatherSpecificColors);
+            return aqt ? _dim(i18n("Air quality: %1", _value(aqt))) : "";
+        }
+        if (id === "visibility") {
+            var vt = visibilityText(_visAt(hourSample), weatherSpecificColors);
+            return vt ? _dim(i18n("Visibility: %1", _value(vt))) : "";
+        }
+        if (id === "pollen") {
+            var pt = pollenText(pollenAt(hourSample), weatherSpecificColors);
+            return pt ? _dim(i18n("Pollen: %1", _value(pt))) : "";
+        }
+        if (id === "moon") return _dim(i18n("Moon: %1", _value(moonPhaseName(hourSample))));
         if (id === "weather") return _weatherText(_weatherOf(hourSample));
         // Combined sunrise/sunset, offered in both layouts' Weather Elements.
         // One compact line "↑ 5:23a  ↓ 8:23p"; falls back to today
@@ -770,8 +1127,22 @@ PlasmoidItem {
     property double clockMs: Date.now()
     function tickClock() {
         clockMs = Date.now();
+        _steadyClock.ms = clockMs;
         clockTimer.interval = 60000 - (clockMs % 60000) + 20;
         clockTimer.restart();
+    }
+    // The clock as a measurement reads it. The widest text an element can show
+    // (HeaderHero.elementsSteadyWidth, DetailedView.textWidths) is worked out over
+    // every hour of the forecast, and the Date, Moon and weather elements read the
+    // clock (isCurrentSample): a binding that reads clockMs runs again on every
+    // tick, so those ran each minute, popup open or not. measureSteady runs `fn`
+    // with the clock read from `ms`, a plain field no binding registers on, which
+    // tickClock keeps current; everything else `fn` reads is followed as before.
+    readonly property var _steadyClock: ({ on: false, ms: Date.now() })
+    function _clock() { return _steadyClock.on ? _steadyClock.ms : clockMs; }
+    function measureSteady(fn) {
+        _steadyClock.on = true;
+        try { return fn(); } finally { _steadyClock.on = false; }
     }
     Timer {
         id: clockTimer
@@ -788,12 +1159,12 @@ PlasmoidItem {
     // Is `s` the hour we're in — does its span hold the clock? No hour is now too.
     function isCurrentSample(s) {
         if (!s) return true;
-        var t = new Date(s.time).getTime(), now = locAt(clockMs).getTime();
+        var t = new Date(s.time).getTime(), now = locAt(_clock()).getTime();
         return now >= t && now < t + (s.spanHours > 0 ? s.spanHours : 1) * 3600000;
     }
     // An hour as a true instant: the clock for the hour we're in.
     function sampleUtcMs(s) {
-        if (isCurrentSample(s)) return clockMs;
+        if (isCurrentSample(s)) return _clock();
         var p = s.time.split(/[-T:]/);
         var off = !isNaN(utcOffsetSeconds) ? utcOffsetSeconds : -new Date().getTimezoneOffset() * 60;
         return Date.UTC(+p[0], +p[1] - 1, +p[2], +p[3], +p[4] || 0) - off * 1000;
@@ -801,14 +1172,14 @@ PlasmoidItem {
     // The Date element: "14:00 Fri, 16/10" — an hour, its weekday and its date as the
     // layouts write them, by the Clock format; the hour we're in to the minute.
     function dateText(s) {
-        var now = isCurrentSample(s), d = now ? locAt(clockMs) : new Date(s.time);
+        var now = isCurrentSample(s), d = now ? locAt(_clock()) : new Date(s.time);
         function pad(v) { return (v < 10 ? "0" : "") + v; }
         var date = now ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) : s.date;
         return d.toLocaleTimeString(Qt.locale(), use24Hour ? "H:mm" : "h:mm AP") + " " + weekdayDateText(date);
     }
     // its icon: the time of day of that hour
     function dateIcon(s) {
-        return timeOfDayIcon((isCurrentSample(s) ? locAt(clockMs) : new Date(s.time)).getHours());
+        return timeOfDayIcon((isCurrentSample(s) ? locAt(_clock()) : new Date(s.time)).getHours());
     }
     // The Moon phase element: the moon's phase at an hour (see moon.js), its name
     // and its Meteocons icon.
@@ -822,9 +1193,19 @@ PlasmoidItem {
     // The Detailed view's elements: each one's name and its value, apart, as the
     // Weather Elements' text style prints them (metricText) — the value in its
     // weather colour when `colored`.
-    function metricLabel(id, dayIdx) {
+    function metricLabel(id, dayIdx, hourSample) {
         var whenWord = (dayIdx !== undefined && dayIdx > 0) ? dayName(dayIdx) : i18n("Today");
         switch (id) {
+        // past its best band, the pollutant behind the index: "Air quality · O₃"
+        case "airQuality": {
+            var a = _airAt(hourSample), lead = airLead(a), v = airIndex(a);
+            return !isNaN(v) && aqiBand(v) > 0 && lead
+                ? i18nc("@title an element's name, then the pollutant behind its value", "%1 · %2",
+                        i18n("Air quality"), _pollutantSymbols[lead])
+                : i18n("Air quality");
+        }
+        case "visibility": return i18n("Visibility");
+        case "pollen":     return i18n("Pollen");
         case "feelsLike":  return i18n("Feels like");
         case "humidity":   return i18n("Humidity");
         case "uv":         return i18n("UV Index");
@@ -851,7 +1232,7 @@ PlasmoidItem {
         }
         case "humidity": {
             var hum = hourly("humidity", humidity);
-            return isNaN(hum) ? "" : _tint(Math.round(hum) + "%", humidityColor(hum), colored);
+            return isNaN(hum) ? "" : humidityText(hum, colored);
         }
         case "uv": {
             var uv = hourly("uv", uvIndex);
@@ -859,7 +1240,7 @@ PlasmoidItem {
         }
         case "dewPoint": {
             var dp = hourly("dew", dewPoint);
-            return isNaN(dp) ? "" : _tint(tempStr(dp), dewColor(dp), colored);
+            return isNaN(dp) ? "" : dewPointText(dp, colored);
         }
         case "hiLo": {
             var dh = day ? day : (dailyData.length ? dailyData[0] : null);
@@ -896,6 +1277,9 @@ PlasmoidItem {
         }
         case "date": return dateText(hourSample);
         case "moon": return moonPhaseName(hourSample);
+        case "airQuality": return airText(_airAt(hourSample), colored);
+        case "visibility": return visibilityText(hourly("vis", NaN), colored);
+        case "pollen":     return pollenText(pollenAt(hourSample), colored);
         }
         return "";
     }
@@ -911,7 +1295,8 @@ PlasmoidItem {
     readonly property var metricIcons: ({
         feelsLike: "thermometer", humidity: "humidity", uv: "uv-index", dewPoint: "thermometer-raindrop",
         hiLo: "thermometer", precipRate: "umbrella", precipSum: "raindrops", wind: "wind",
-        cloud: "cloudy", pressure: "barometer", snowSum: "snowflake", sun: "sunrise", moon: "moon-full"
+        cloud: "cloudy", pressure: "barometer", snowSum: "snowflake", sun: "sunrise", moon: "moon-full",
+        visibility: "fog", pollen: "wind-dust"
     })
     // The time-of-day icon for an hour (0–23), Meteocons' own split of the day.
     function timeOfDayIcon(hour) {
@@ -961,8 +1346,11 @@ PlasmoidItem {
     // other lost them — and its near-white cloud outlined where `tint` is dark (see
     // flat.js and _tintedIcon); else the file as drawn.
     function readingIconFlat(name, tint) {
-        if (FlatReadings.svg[name])
-            return _tintedIcon("flat|" + name + "|", FlatReadings.svg[name], tint || Kirigami.Theme.textColor);
+        // Meteocons' or, for the air quality, which it has none for, the widget's own
+        // (OwnReadings)
+        var flat = FlatReadings.svg[name] || OwnReadings.flat[name];
+        if (flat)
+            return _tintedIcon("flat|" + name + "|", flat, tint || Kirigami.Theme.textColor);
         return Qt.resolvedUrl("../icons/meteocons/readings/flat/" + name + ".svg");
     }
     // The icon `name` as an Image source (ReadingImage): in colour the Element icon
@@ -992,6 +1380,22 @@ PlasmoidItem {
                 drawn = drawn.replace(/lineWhite/g, _isDark(tint) ? lightLineColor : "#E6EFFC");
             if (drawn.indexOf("lineFog") >= 0)
                 drawn = drawn.replace(/lineFog/g, _isDark(tint) ? lightLineColor : "#E2E8F0");
+            // the line raindrops (weather.js "lineDrop"), as the line weather icons draw
+            // them: Meteocons' deep blue on a light theme, a lighter one on a dark theme,
+            // where the deep one all but vanished
+            if (drawn.indexOf("lineDrop") >= 0)
+                drawn = drawn.replace(/lineDrop/g, _isDark(tint) ? "#0A5AD4" : "#3B82F6");
+            // the reading icons' drops (line.js "readingDropLine", flat.js "readingDropFlat"):
+            // each style's deep blue on a light theme, the weather icons' lighter one on
+            // a dark theme
+            if (drawn.indexOf("readingDrop") >= 0)
+                drawn = drawn.replace(/readingDropLine/g, _isDark(tint) ? "#1D4ED8" : "#3B82F6")
+                             .replace(/readingDropFlat/g, _isDark(tint) ? "#2563EB" : "#3B82F6");
+            // the pollen's dust (line.js and flat.js "lineDust"): Meteocons' pale yellow
+            // on a dark theme, a darker one on a light theme, where the pale one all but
+            // vanished
+            if (drawn.indexOf("lineDust") >= 0)
+                drawn = drawn.replace(/lineDust/g, _isDark(tint) ? "#CA8A04" : "#FCD966");
             url = "data:image/svg+xml;utf8," + encodeURIComponent(drawn);
             _monoUrls[key + hex] = url;
         }
@@ -1003,12 +1407,13 @@ PlasmoidItem {
         if (colored) {
             if (readingIconPack === "custom")
                 return readingIconDir ? readingIconDir + "/" + name + ".svg" : readingIconFlat(name, tint);
-            if (readingIconPack === "meteocons-line" && LineReadings.svg[name])
-                return _tintedIcon("line-" + size + "|" + name + "|", LineReadings.svg[name], tint,
-                                   IconWeights.weight.line[size]);
+            // (Meteocons' icons, or the widget's own for the air quality)
+            var line = LineReadings.svg[name] || OwnReadings.line[name];
+            if (readingIconPack === "meteocons-line" && line)
+                return _tintedIcon("line-" + size + "|" + name + "|", line, tint, IconWeights.weight.line[size]);
             return readingIconFlat(name, tint);
         }
-        var svg = MonoReadings.svg[name];
+        var svg = MonoReadings.svg[name] || OwnReadings.monochrome[name];
         return svg ? _tintedIcon("mono-" + size + "|" + name + "|", svg, tint, IconWeights.weight.monochrome[size])
                    : "";
     }
@@ -1030,6 +1435,7 @@ PlasmoidItem {
         "snowflake":   [0.42, 1],    "cloudy": [0.62, 1.05],  "barometer": [0.62, 0.82],
         "wind":        [0.66, 1],    "sunrise": [0.75, 1],    "sunset": [0.75, 1],
         "thermometer-raindrop": [0.31, 1],
+        "fog":         [0.51, 1],    "wind-dust": [0.66, 1],  "air-quality": [0.6, 1],
         "moon-new": [0.52, 1], "moon-waxing-crescent": [0.52, 1], "moon-first-quarter": [0.52, 1],
         "moon-waxing-gibbous": [0.52, 1], "moon-full": [0.52, 1], "moon-waning-gibbous": [0.52, 1],
         "moon-last-quarter": [0.52, 1], "moon-waning-crescent": [0.52, 1],
@@ -1096,7 +1502,7 @@ PlasmoidItem {
         }
         case "humidity": {
             var hum = _at(hourSample, "humidity", humidity);
-            return isNaN(hum) ? [] : [_part("humidity", _tint(Math.round(hum) + "%", humidityColor(hum), colored))];
+            return isNaN(hum) ? [] : [_part("humidity", humidityText(hum, colored))];
         }
         case "uv": {
             var uv = _at(hourSample, "uv", uvIndex);
@@ -1104,7 +1510,7 @@ PlasmoidItem {
         }
         case "dewPoint": {
             var dp = _at(hourSample, "dew", dewPoint);
-            return isNaN(dp) ? [] : [_part("thermometer-raindrop", _tint(tempStr(dp), dewColor(dp), colored))];
+            return isNaN(dp) ? [] : [_part("thermometer-raindrop", dewPointText(dp, colored))];
         }
         case "hiLo": {
             var dh = day ? day : (dailyData.length ? dailyData[0] : null);
@@ -1144,6 +1550,18 @@ PlasmoidItem {
         case "pressure": {
             var pa = _at(hourSample, "pressure", pressure);
             return isNaN(pa) ? [] : [_part("barometer", pressureStr(pa))];
+        }
+        case "airQuality": {
+            var aqt = airText(_airAt(hourSample), colored);
+            return aqt ? [_part("air-quality", aqt)] : [];
+        }
+        case "visibility": {
+            var vt = visibilityText(_visAt(hourSample), colored);
+            return vt ? [_part("fog", vt)] : [];
+        }
+        case "pollen": {
+            var pt = pollenText(pollenAt(hourSample), colored);
+            return pt ? [_part("wind-dust", pt)] : [];
         }
         case "sun": case "sunrise": case "sunset": {
             var d0 = day ? day : (dailyData.length ? dailyData[0] : null);
@@ -1194,7 +1612,10 @@ PlasmoidItem {
             return [_part("wind", Math.round(windSpeed) + " " + windUnitLabel + gust)];
         }
         case "feelsLike": return metricParts("feelsLike", 0, null, c);
-        case "humidity":  return metricParts("humidity", 0, null, c);
+        case "humidity": {
+            if (isNaN(humidity)) return [];
+            return [_part("humidity", humidityText(humidity, c))];
+        }
         case "precipSum": {   // today's precipitation sum: no "(Today)", the panel is always today
             if (isNaN(precipSumToday)) return [];
             return [_part("raindrops", _precipAmount(precipSumToday, c))];
@@ -1205,12 +1626,28 @@ PlasmoidItem {
         }
         case "pressure": return metricParts("pressure", 0, null, c);
         case "sun":      return metricParts("sun", 0, null, c);
-        case "dewPoint": return metricParts("dewPoint", 0, null, c);
+        case "dewPoint": {   // without its level, as the UV index: the panel is short of room
+            if (isNaN(dewPoint)) return [];
+            return [_part("thermometer-raindrop", dewPointText(dewPoint, c, false))];
+        }
         case "snowSum": {  // today's snowfall: no "(Today)", as for the precipitation sum
             if (isNaN(snowSumToday)) return [];
             return [_part("snowflake", _snowAmount(snowSumToday, c))];
         }
         case "cloud": return metricParts("cloud", 0, null, c);
+        // the air now, its values alone as the UV index's: the panel is short of room
+        case "airQuality": {
+            var aq = airNumber(_airAt(null), c);
+            return aq ? [_part("air-quality", aq)] : [];
+        }
+        case "visibility": {
+            var vd = visibilityDistance(_visAt(null), c);
+            return vd ? [_part("fog", vd)] : [];
+        }
+        case "pollen": {
+            var pl = pollenLevelText(pollenAt(null), c, true);
+            return pl ? [_part("wind-dust", pl)] : [];
+        }
         case "date":  return metricParts("date", 0, null, c);   // now, to the minute
         case "moon":  return metricParts("moon", 0, null, c);
         }
@@ -1368,10 +1805,38 @@ PlasmoidItem {
         return new Date(Date.now() + utcOffsetSeconds * 1000 + new Date().getTimezoneOffset() * 60000);
     }
 
+    // The location's hour, as a count that turns over with it: the minute clock
+    // (clockMs) on the location's offset, so half- and quarter-hour zones turn on
+    // time too. What shows the hour we are in reads it (timeline, hourlyGrid,
+    // currentHourSample): worked out only with each new forecast, the hourly cards,
+    // the graph and the header's icon stayed on the hour of the last one between
+    // fetches. That was up to the refresh interval (three hours at most), longer
+    // offline, and with MET Norway until it had a new forecast, since its "not
+    // modified" answers bring nothing to work them out from.
+    readonly property int localHour: {
+        var off = !isNaN(utcOffsetSeconds) ? utcOffsetSeconds : -new Date(clockMs).getTimezoneOffset() * 60;
+        return Math.floor((clockMs + off * 1000) / 3600000);
+    }
+    // The hour the current conditions were last applied in (applyWeather).
+    property int _appliedHour: -1
+    // As the hour turns, the current conditions follow it where they are a forecast
+    // hour themselves or have grown old: MET Norway's are its forecast for the hour it
+    // was fetched in, and a reading half an hour old or more (fetches failing, or a
+    // long refresh interval) says less about this hour than the forecast for it, as
+    // for a forecast restored from the cache (see _currentFromForecast).
+    onLocalHourChanged: Qt.callLater(_hourTurned)
+    function _hourTurned() {
+        var raw = _rawWeather;
+        if (!raw || localHour === _appliedHour) return;
+        if (providerId !== "metno" && Date.now() - lastGoodFetch < 30 * 60000) return;
+        if (_currentFromForecast(raw)) applyWeather(convertUnits(raw));
+    }
+
     // Continuous hourly timeline from now forward, with a day-break marker
     // ({ dayBreak: true, date, label }) inserted whenever the date rolls over: the
     // card layout's days, or `days` of them.
     function timeline(days) {
+        var _turn = localHour;   // worked out again as the hour turns (see localHour)
         var out = [];
         var now = locNow();
         var lastDate = "";
@@ -1398,9 +1863,13 @@ PlasmoidItem {
     // (so it matches the hourly cards) instead of the live `current` block when nothing's hovered.
     readonly property var currentHourSample: {
         if (!allHourly || !allHourly.length) return null;
+        var _turn = localHour;   // the next sample as the hour turns (see localHour)
         var hnow = locNow().getTime();
-        for (var ci = 0; ci < allHourly.length; ++ci)
-            if (new Date(allHourly[ci].time).getTime() + 3600000 >= hnow) return allHourly[ci];
+        // to the END of its sample: an hour, or a MET Norway block of six
+        for (var ci = 0; ci < allHourly.length; ++ci) {
+            var cs = allHourly[ci], cspan = cs.spanHours > 0 ? cs.spanHours : 1;
+            if (new Date(cs.time).getTime() + cspan * 3600000 >= hnow) return cs;
+        }
         return null;
     }
 
@@ -1425,6 +1894,7 @@ PlasmoidItem {
     // providers/grid.js as a pure function — see its header for why temperature
     // interpolates while everything categorical is held.
     function hourlyGrid(days) {
+        var _turn = localHour;   // worked out again as the hour turns (see localHour)
         return Grid.build(allHourly, dailyData, days, locNow().getTime());
     }
 
@@ -1615,6 +2085,8 @@ PlasmoidItem {
         }
         if (res.hourly && res.hourly.length)
             root.allHourly = res.hourly;
+        root._appliedHour = root.localHour;   // on the location's clock, set above
+        Qt.callLater(root.fetchAir);
     }
 
     // ── Data fetch ────────────────────────────────────────────────────────
@@ -1916,14 +2388,18 @@ PlasmoidItem {
                 + "&max_lon=" + Math.min(180,  lonMin + c).toFixed(3);
         var xhr = new XMLHttpRequest();
         xhr.timeout = 8000;   // don't hang on a half-up route at boot (see fetchWeather)
-        xhr.ontimeout = function () { if (gen === root._alertGen) root.weatherAlerts = []; };
+        // A failed fetch keeps the alerts shown, as a failed weather fetch keeps the
+        // forecast: clearing them took a warning off the header for a network blip,
+        // e.g. while Wi-Fi came back after a resume, until the next fetch. Only an
+        // answer from the server (or a new location, or alerts turned off) clears them.
+        xhr.ontimeout = function () {};
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE) return;
             if (gen !== root._alertGen) return;   // a later fetch already started → drop this
-            if (xhr.status !== 200) { root.weatherAlerts = []; return; }
+            if (xhr.status !== 200) return;
             var ids;
             try { ids = JSON.parse(xhr.responseText) || []; }
-            catch (e) { root.weatherAlerts = []; return; }
+            catch (e) { return; }
             if (!ids.length) { root.weatherAlerts = []; root._alertCache = {}; return; }
             // The list is in no particular order (not by date), so a cap cuts alerts at
             // random — it was 12, and one storm can put dozens in a cell: Bare Weather
@@ -2352,9 +2828,12 @@ PlasmoidItem {
         // rain) in that band → sleet (66 → wi-sleet). A SNOW code here is left ALONE
         // — it's a confident snow forecast, so consistent snow runs at 35–38 °F stay
         // snow instead of being blanket-converted to sleet. See DEVELOPMENT.
+        // Forecast snowfall wins over that guess, though not over an explicit freezing-
+        // rain code: the snow rule below was written for just this band, and never
+        // fired while this one came first.
         var mixCeil = (units === "fahrenheit") ? 39 : 4;
         var rainType = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || chanceUp;
-        if (!isNaN(temp) && temp > freezing && temp <= mixCeil && rainType)
+        if (!isNaN(temp) && temp > freezing && temp <= mixCeil && rainType && (!snowing || freezingRain))
             return 66;                                // → sleet icon (56/57/66/67 all map to sleet)
         // Near freezing, Open-Meteo can return a RAIN weather_code while still
         // forecasting snowfall (cm). The amount is the honest signal, so trust it
@@ -2471,20 +2950,38 @@ PlasmoidItem {
         return 232 / 160;                                           // others: ~1.45× to fill the empty box
     }
 
-    // ── UV index → text with WHO category ─────────────────────────────────
-    // UV index → "2.5 (Moderate)": the value to a decimal and its WHO category, the
-    // value alone in the category's colour when `colored` (styled text). Without
-    // `withLevel` (the panel's reading) just the value.
+    // ── UV index and dew point → text with their level ───────────────────
+    // The UV index's WHO category, and how muggy the air feels at a dew point — in the
+    // bands of their colours (uvColor, dewBand), so the word changes with the colour.
+    function uvLevel(uv) {
+        var v = Math.round(uv * 10) / 10;
+        return v <= 2  ? i18n("Low")
+             : v <= 5  ? i18n("Moderate")
+             : v <= 7  ? i18n("High")
+             : v <= 10 ? i18n("Very High") : i18n("Extreme");
+    }
+    function dewLevel(d) {
+        return [i18nc("@info how the air feels at a dew point", "Dry"),
+                i18nc("@info how the air feels at a dew point", "Comfortable"),
+                i18nc("@info how the air feels at a dew point", "Muggy"),
+                i18nc("@info how the air feels at a dew point", "Oppressive")][dewBand(d)];
+    }
+    // "2.5 (Moderate)", "14° (Comfortable)": the value, alone in its colour when
+    // `colored`, and its level after it (styled text). Without `withLevel` (the
+    // panel's reading) just the value.
     function uvIndexText(uv, colored, withLevel) {
         if (isNaN(uv)) return "—";
-        var v = Math.round(uv * 10) / 10;
-        var num = _tint("" + v, uvColor(uv), colored === true);
-        if (withLevel === false) return num;
-        var level = v <= 2  ? i18n("Low")
-                  : v <= 5  ? i18n("Moderate")
-                  : v <= 7  ? i18n("High")
-                  : v <= 10 ? i18n("Very High") : i18n("Extreme");
-        return num + " (" + level + ")";
+        var num = _tint("" + Math.round(uv * 10) / 10, uvColor(uv), colored === true);
+        return withLevel === false ? num : num + " (" + uvLevel(uv) + ")";
+    }
+    function dewPointText(d, colored, withLevel) {
+        if (isNaN(d)) return "—";
+        var num = _tint(tempStr(d), dewColor(d), colored === true);
+        return withLevel === false ? num : num + " (" + dewLevel(d) + ")";
+    }
+    // humidity, "75%": alone in its colour when `colored`
+    function humidityText(h, colored) {
+        return isNaN(h) ? "—" : _tint(Math.round(h) + "%", humidityColor(h), colored === true);
     }
 
     // ── Value colors ──────────────────────────────────────────────────────
@@ -2497,28 +2994,36 @@ PlasmoidItem {
         var t = (ft - lowTemp) / (highTemp - lowTemp);
         return t >= 0.5 ? "#ff6e40" : "#42a5f5";
     }
-    // Humidity: a "moisture" scale — dry amber → comfortable teal → muggy blue.
+    // Humidity: a "moisture" scale in four bands of the value as printed — low (under
+    // 30%) sand, moderate (to 60%) teal, high blue, and very high (from 90%, near
+    // saturation: mist, fog, rain) indigo. The colours read on a light theme as on a
+    // dark one.
+    readonly property var _humidityColors: ["#b8893a", "#1e9e8e", "#1e88e5", "#6673c6"]
+    function humidityBand(h) {
+        var r = Math.round(h);
+        return r < 30 ? 0 : r <= 60 ? 1 : r < 90 ? 2 : 3;
+    }
     function humidityColor(val) {
         var h = (val === undefined) ? humidity : val;
-        if (isNaN(h)) return Kirigami.Theme.textColor;
-        if (h < 30)  return "#d4a85f";
-        if (h <= 60) return "#4db6ac";
-        return "#1e88e5";
+        return isNaN(h) ? Kirigami.Theme.textColor : _humidityColors[humidityBand(h)];
     }
-    // Dew point: how muggy the air is — comfortable teal, muggy orange, oppressive red
-    // (from 16 °C and from 21 °C, the usual comfort bands).
+    // Dew point: how muggy the air feels, in the usual comfort bands of the value as
+    // printed — dry (under 10 °C) sand, comfortable teal, muggy (from 16 °C) orange and
+    // oppressive (from 21 °C) red. Each band has its name (dewLevel).
+    readonly property var _dewColors: ["#b8893a", "#1e9e8e", "#ef6c00", "#e53935"]
+    function dewBand(d) {
+        var r = Math.round(d), c = (units === "fahrenheit") ? (r - 32) * 5 / 9 : r;
+        return c < 10 ? 0 : c < 16 ? 1 : c < 21 ? 2 : 3;
+    }
     function dewColor(val) {
         var d = (val === undefined) ? dewPoint : val;
-        if (isNaN(d)) return Kirigami.Theme.textColor;
-        var c = (units === "fahrenheit") ? (d - 32) * 5 / 9 : d;
-        if (c < 16) return "#4db6ac";
-        if (c < 21) return "#fb8c00";
-        return "#e53935";
+        return isNaN(d) ? Kirigami.Theme.textColor : _dewColors[dewBand(d)];
     }
-    // UV: official WHO exposure-category colors.
+    // UV: official WHO exposure-category colors (and uvLevel's categories).
     function uvColor(val) {
         var uv = (val === undefined) ? uvIndex : val;
         if (isNaN(uv)) return Kirigami.Theme.textColor;
+        uv = Math.round(uv * 10) / 10;   // as printed, so the colour and the level agree
         if (uv <= 2)  return "#43a047";
         if (uv <= 5)  return "#eab308";
         if (uv <= 7)  return "#fb8c00";
@@ -2593,6 +3098,20 @@ PlasmoidItem {
             c.dailyDays = c.dailyDaysDefault;
             c.simpleDailyDays = c.simpleDailyDaysDefault;
             c.detailedViewDays = c.detailedViewDaysDefault;
+        }
+        // Air quality, visibility and pollen, new elements: at the end of an edited
+        // Detailed view list too, once (a list never edited has them already). Taken
+        // off again, they stay off.
+        if (!c.detailedAirElementsAdded) {
+            if (c.detailedViewElements) {
+                var dl = DetailedElements.parse(c.detailedViewElements), has = {};
+                dl.forEach(function (el) { has[el.id] = true; });
+                ["airQuality", "visibility", "pollen"].forEach(function (id) {
+                    if (!has[id]) dl.push({ id: id, shown: true });
+                });
+                c.detailedViewElements = DetailedElements.stringify(dl);
+            }
+            c.detailedAirElementsAdded = true;
         }
         restoreCache();
         fetchWeather();
@@ -2732,7 +3251,7 @@ PlasmoidItem {
     Timer {
         id: alertsDebounce
         interval: 400
-        onTriggered: root.fetchAlerts()
+        onTriggered: { root.fetchAlerts(); root.fetchAir(); }
     }
 
     compactRepresentation: CompactView { weatherRoot: root }
@@ -2866,6 +3385,8 @@ PlasmoidItem {
             if (shownLayout === root.popupLayout) return;
             // a drag that just ended is still the old layout's to store
             if (captureTimer.running) { captureTimer.stop(); captureSize(); }
+            _syncLastWinGeom();
+            _layoutSwitchMs = Date.now();
             _applying = true;   // the size changes from here on are no user's
             _holdW = Math.round(width);
             _holdH = Math.round(height);
@@ -3094,17 +3615,22 @@ PlasmoidItem {
             // from here on set only by showLayout (the assignments end the bindings)
             shownLayout = root.popupLayout;
             _sizedLayout = root.popupLayout;
+            _syncLastWinGeom();
             Qt.callLater(applySize);
             armFit();
         }
+        Component.onDestruction: _cancelPointerResync()
 
         Connections {
             target: root
             function onExpandedChanged()    {
                 if (root.expanded) {
                     fullRep._openedMs = Date.now();
+                    fullRep._syncLastWinGeom();
                     Qt.callLater(fullRep.applySize);
                     fullRep.armFit();
+                } else {
+                    fullRep._cancelPointerResync();
                 }
             }
             // The views stay warm (loaders below), so a switch just flips which is
@@ -3129,6 +3655,10 @@ PlasmoidItem {
         // The *Built latches keep a view alive once it exists. Without them, switching
         // before the warm-up began would drop the layout you just left (its `active`
         // would fall back to false) and build it again later.
+        //
+        // In a panel, the hidden ones wait for the popup's first opening: Plasma builds
+        // the popup's content at login, and building every layout then cost memory and
+        // startup work in every session, even those where the popup never opened.
         property bool warmHidden: false
         property bool detailBuilt: false
         property bool simpleBuilt: false
@@ -3138,6 +3668,7 @@ PlasmoidItem {
         Timer {
             interval: 400
             running: root.hasLocation && !fullRep.warmHidden && fullRep.shownLoader.status === Loader.Ready
+                     && (root.expanded || root.planar)
             onTriggered: fullRep.warmHidden = true
         }
         Loader {
@@ -3260,7 +3791,155 @@ PlasmoidItem {
                 var p = point.scenePosition;
                 if (Math.abs(p.x - lastAt.x) > 0.5 || Math.abs(p.y - lastAt.y) > 0.5) {
                     lastAt = Qt.point(p.x, p.y);
-                    root.layoutWheelHeld = false;
+                    // Absorb the single coordinate jump delivered when pointerResyncProbe
+                    // forces KWin to re-send wl_pointer.enter with the true position.
+                    if (fullRep._resyncAbsorbOne && Date.now() - fullRep._resyncEndedMs < 150) {
+                        fullRep._resyncAbsorbOne = false;
+                    } else {
+                        root.layoutWheelHeld = false;
+                    }
+                }
+            }
+        }
+
+        // Wayland pointer re-sync after layout resizes. KWin updates a focused window's
+        // input transformation silently without sending wl_pointer.motion, leaving Qt
+        // with a stale surface-local pointer position (which libplasma's
+        // EdgeEventForwarder then drops wheel events on when it falls outside the
+        // shrunk window). Briefly mapping and immediately hiding a transparent,
+        // non-activating Qt.ToolTip xdg_popup over the resized popup switches KWin's
+        // pointer focus away and back, causing KWin to emit wl_pointer.enter with the
+        // true surface-local coordinates — restoring hover, clicks and wheel delivery.
+        readonly property bool _isWayland: Qt.platform.pluginName.indexOf("wayland") === 0
+        readonly property var _popupWin: root.planar ? null : fullRep.Window.window
+        property double _layoutSwitchMs: 0
+        property double _resyncEndedMs: 0
+        property bool _resyncAbsorbOne: false
+        property int _lastWinX: 0
+        property int _lastWinY: 0
+        property int _lastWinW: 0
+        property int _lastWinH: 0
+
+        function _syncLastWinGeom() {
+            var win = _popupWin;
+            if (!win) return;
+            _lastWinX = Math.round(win.x);
+            _lastWinY = Math.round(win.y);
+            _lastWinW = Math.round(win.width);
+            _lastWinH = Math.round(win.height);
+        }
+
+        function _onWinGeomChanged() {
+            var win = _popupWin;
+            if (!win) return;
+            var nx = Math.round(win.x), ny = Math.round(win.y);
+            var nw = Math.round(win.width), nh = Math.round(win.height);
+            var movedOrShrank = _lastWinW > 0 && (
+                nx !== _lastWinX || ny !== _lastWinY
+                || nw < _lastWinW || nh < _lastWinH
+            );
+            _lastWinX = nx;
+            _lastWinY = ny;
+            _lastWinW = nw;
+            _lastWinH = nh;
+            if (!movedOrShrank) return;
+            if (!root.expanded || !win.visible) return;
+            if (Date.now() - _lastDragMs < 300) return;
+            if (!root.layoutWheelHeld && Date.now() - _layoutSwitchMs > 1500) return;
+            pointerResyncDelay.restart();
+        }
+
+        function _runPointerResync() {
+            var win = _popupWin;
+            if (!win || !win.visible || !root.expanded) return;
+            var w = Math.round(win.width);
+            var h = Math.round(win.height);
+            if (w <= 0 || h <= 0) return;
+            if (pointerResyncProbe.visible) {
+                pointerResyncProbe.visible = false;
+            }
+            probeWheel.acc = 0;
+            pointerResyncProbe.transientParent = win;
+            pointerResyncProbe.x = Math.round(win.x);
+            pointerResyncProbe.y = Math.round(win.y);
+            pointerResyncProbe.width = w;
+            pointerResyncProbe.height = h;
+            pointerResyncProbe.visible = true;
+            pointerResyncHide.restart();
+        }
+
+        function _hidePointerResync() {
+            pointerResyncHide.stop();
+            probeWheel.acc = 0;
+            if (!pointerResyncProbe.visible) return;
+            _resyncEndedMs = Date.now();
+            _resyncAbsorbOne = true;
+            pointerResyncProbe.visible = false;
+        }
+
+        function _cancelPointerResync() {
+            pointerResyncDelay.stop();
+            pointerResyncHide.stop();
+            _resyncAbsorbOne = false;
+            probeWheel.acc = 0;
+            if (pointerResyncProbe.visible) pointerResyncProbe.visible = false;
+        }
+
+        Connections {
+            target: fullRep._popupWin
+            enabled: fullRep._isWayland && fullRep._popupWin !== null
+            function onXChanged()      { fullRep._onWinGeomChanged(); }
+            function onYChanged()      { fullRep._onWinGeomChanged(); }
+            function onWidthChanged()  { fullRep._onWinGeomChanged(); }
+            function onHeightChanged() { fullRep._onWinGeomChanged(); }
+        }
+
+        // Coalesce resize + PopupPlasmaWindow reposition + buffer commit before bouncing
+        // pointer focus. Restarts automatically if fitToTabs() adjusts the width 60 ms later.
+        Timer {
+            id: pointerResyncDelay
+            interval: 25
+            onTriggered: fullRep._runPointerResync()
+        }
+        // Safety cap so the invisible probe can never linger if the pointer is outside
+        // the popup (e.g. switched via keyboard or already moved away).
+        Timer {
+            id: pointerResyncHide
+            interval: 60
+            onTriggered: fullRep._hidePointerResync()
+        }
+
+        Window {
+            id: pointerResyncProbe
+            visible: false
+            flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
+            color: "transparent"
+
+            Item {
+                anchors.fill: parent
+                HoverHandler {
+                    onHoveredChanged: {
+                        // Defer hiding by one event-loop turn so we don't tear down
+                        // the QWaylandWindow re-entrantly inside its own enter event.
+                        if (hovered && pointerResyncProbe.visible)
+                            Qt.callLater(fullRep._hidePointerResync);
+                    }
+                }
+                // Forward any fast wheel notch that lands during the single frame the
+                // probe is mapped, so rapid scrolling never loses a step.
+                WheelHandler {
+                    id: probeWheel
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    property real acc: 0
+                    onWheel: (wheel) => {
+                        wheel.accepted = true;
+                        var ad = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
+                        var dir = Wheel.step(probeWheel, ad);
+                        if (dir !== 0) {
+                            root.layoutWheelHeld = true;
+                            root.stepLayout(dir);
+                        }
+                    }
                 }
             }
         }

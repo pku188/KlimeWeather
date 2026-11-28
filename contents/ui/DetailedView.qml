@@ -75,8 +75,12 @@ Item {
     readonly property int index: {
         var t = weatherRoot ? weatherRoot.detailedFocusTime : "";
         if (!t || !hours.length) return 0;
-        for (var i = 0; i < hours.length; ++i)
+        for (var i = 0; i < hours.length; ++i) {
             if (hours[i].time >= t) return i;
+            // A stretched hour from a MET Norway 6-hour block (clicked in the graph)
+            // falls inside hours[i]'s span rather than starting the next block.
+            if (hours[i].spanHours > 1 && i + 1 < hours.length && hours[i + 1].time > t) return i;
+        }
         return hours.length - 1;
     }
     readonly property bool isNow: index === 0
@@ -86,10 +90,18 @@ Item {
     // The hour as new Date() reads the forecast's own times (the location's clock) —
     // now, to the minute, for the current hour — and as a true instant (main.qml's
     // clock, which ticks on each minute's turn).
+    // Shown, on the minute's clock; hidden (another layout, or the popup closed) on the
+    // steady one, so the sun and moon arcs and the moon's rise and set aren't worked
+    // out again every minute for nobody to see. Shown again, it is the minute's.
+    readonly property bool _live: visible && onScreen
+    readonly property real _clockNow: !weatherRoot ? Date.now()
+        : _live ? weatherRoot.clockMs : weatherRoot.measureSteady(weatherRoot._clock)
     readonly property var refDate: !weatherRoot ? new Date()
-        : isNow || !sample ? weatherRoot.locAt(weatherRoot.clockMs) : new Date(sample.time)
+        : isNow || !sample ? weatherRoot.locAt(_clockNow) : new Date(sample.time)
     readonly property real refUtcMs: !weatherRoot ? Date.now()
-        : isNow || !sample ? weatherRoot.clockMs : weatherRoot.sampleUtcMs(sample)
+        : isNow || !sample ? _clockNow
+        : _live ? weatherRoot.sampleUtcMs(sample)
+        : weatherRoot.measureSteady(function () { return weatherRoot.sampleUtcMs(sample); })
 
     // an hour before the one shown, and one after it (the hour buttons)
     readonly property bool canHourBack: index > 0
@@ -140,12 +152,14 @@ Item {
         return String(t).replace(/<[^>]*>/g, "").replace(/&#160;|&nbsp;/g, " ")
                         .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
     }
-    readonly property var textWidths: {
+    // On the steady clock (main.qml's measureSteady): the Date and Moon elements'
+    // values read the clock, which made this run again every minute.
+    readonly property var textWidths: weatherRoot ? weatherRoot.measureSteady(_measureTexts) : ({})
+    function _measureTexts() {
         var out = {};
         if (!weatherRoot || !visible) return out;
         var dayOf = {};
         for (var d = 0; d < weatherRoot.dailyData.length; ++d) dayOf[weatherRoot.dailyData[d].date] = d;
-        var arrow = weatherRoot.windArrowSize + Kirigami.Units.smallSpacing;
         for (var r = 0; r < rows.length; ++r) {
             for (var c = 0; c < rows[r].length; ++c) {
                 var id = rows[r][c];
@@ -157,14 +171,13 @@ Item {
                     // the weather: its condition over its temperature (DetailedElement)
                     var label = id === "weather"
                         ? weatherRoot.conditionText(weatherRoot.precipAwareCode(h.code, h.precip, h.precipAmt, h.snow, h.temp), h.day)
-                        : weatherRoot.metricLabel(id, di);
+                        : weatherRoot.metricLabel(id, di, h);
                     var value = id === "weather" ? weatherRoot.tempStr(h.temp)
                         : _plain(weatherRoot.metricValue(id, di, h, false));
                     var key = label + "|" + value;
                     if (seen[key]) continue;
                     seen[key] = true;
-                    w = Math.max(w, labelFont.advanceWidth(label),
-                                 valueFont.advanceWidth(value) + (id === "wind" ? arrow : 0));
+                    w = Math.max(w, labelFont.advanceWidth(label), valueFont.advanceWidth(value));
                 }
                 // the current hour shows the header's weather (DetailedElement)
                 if (id === "weather")

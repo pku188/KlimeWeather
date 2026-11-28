@@ -2,10 +2,9 @@
  * Uniform hourly grid — the graph's data source.
  * Copyright 2026  pku188 — SPDX-License-Identifier: GPL-2.0-or-later
  *
- * The graph is a CURVE: it needs evenly spaced points, and its sun-marker
- * x-mapping derives the step from samples[1] − samples[0], so a series that
- * silently changes resolution partway would misplace every marker after the
- * change. But the hourly model is NOT uniform under met.no — roughly the first
+ * The graph is a CURVE: it needs evenly spaced points, and it places its sun
+ * markers an hour per sample, so a series that silently changes resolution partway
+ * would misplace every marker after the change. But the hourly model is NOT uniform under met.no — roughly the first
  * 54 h are hourly, then it drops to 6-hour blocks (see spanHours in the provider
  * contract). The CARD layout renders those blocks as blocks, which is honest at
  * that range; the graph instead expands them onto a 1-hour grid here.
@@ -45,28 +44,34 @@
 function _pad(v) { return (v < 10 ? "0" : "") + v; }
 
 /*
- * A Date in the LOCATION's wall clock → the naive local ISO string the model
- * uses ("2026-06-16T14:00"). new Date(h.time) parses in that same frame, so
- * round-tripping through here is exact.
+ * The model's naive local times ("2026-06-16T14:00", the LOCATION's wall clock) as
+ * ms on a clock with no DST, and back. new Date(h.time) read them on the viewer's
+ * clock instead: on the night that clock changed, an hour apart came out as 0 h
+ * (spring) or 2 h (autumn), which divided by zero in the curve's slopes, and the
+ * hours expanded from a block across the change were labelled an hour out.
  */
-function localIso(d) {
-    return d.getFullYear() + "-" + _pad(d.getMonth() + 1) + "-" + _pad(d.getDate())
-         + "T" + _pad(d.getHours()) + ":" + _pad(d.getMinutes());
+function wallMs(iso) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(iso || "");
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : NaN;
+}
+function wallIso(ms) {
+    var d = new Date(ms);
+    return d.getUTCFullYear() + "-" + _pad(d.getUTCMonth() + 1) + "-" + _pad(d.getUTCDate())
+         + "T" + _pad(d.getUTCHours()) + ":" + _pad(d.getUTCMinutes());
 }
 
 /*
- * Day/night for an expanded hour, from that day's sunrise/sunset. Falls back to
- * the parent block's flag when the day has no sun times — polar day or polar
- * night, where the block's own flag is already the right answer.
+ * Day/night for an expanded hour (wallMs), from that day's sunrise/sunset. Falls
+ * back to the parent block's flag when the day has no sun times — polar day or
+ * polar night, where the block's own flag is already the right answer.
  */
-function dayAtLocal(dailyData, d, fallback) {
-    var date = localIso(d).substring(0, 10);
+function dayAtLocal(dailyData, ms, fallback) {
+    var date = wallIso(ms).substring(0, 10);
     for (var i = 0; i < dailyData.length; ++i) {
         if (dailyData[i].date !== date) continue;
         var sr = dailyData[i].sunrise, ss = dailyData[i].sunset;
         if (!sr || !ss) return fallback;
-        var t = d.getTime();
-        return (t >= new Date(sr).getTime() && t < new Date(ss).getTime()) ? 1 : 0;
+        return (ms >= wallMs(sr) && ms < wallMs(ss)) ? 1 : 0;
     }
     return fallback;
 }
@@ -81,7 +86,7 @@ function dayAtLocal(dailyData, d, fallback) {
 function pchipSlopes(samples, key) {
     var x = [], y = [];
     for (var i = 0; i < samples.length; ++i) {
-        x.push(new Date(samples[i].time).getTime() / 3600000);
+        x.push(wallMs(samples[i].time) / 3600000);
         y.push(samples[i][key]);
     }
     return pchipSlopesXY(x, y);
@@ -128,14 +133,18 @@ function build(allHourly, dailyData, days, nowMs) {
     var n = Math.min(days, dailyData.length);
     var cutoff = n > 0 ? dailyData[n - 1].date : "";
     var out = [];
-    var tempSlope = pchipSlopes(allHourly, "temp"), feelsSlope = pchipSlopes(allHourly, "feels");
-    var dewSlope = pchipSlopes(allHourly, "dew");
+    // The curves only shape the hours of blocks (spanHours > 1): with none — Open-
+    // Meteo, and MET Norway's first days — they aren't worked out at all.
+    var blocks = false;
+    for (var q = 0; q < allHourly.length && !blocks; ++q) blocks = allHourly[q].spanHours > 1;
+    var tempSlope = blocks ? pchipSlopes(allHourly, "temp") : [], feelsSlope = blocks ? pchipSlopes(allHourly, "feels") : [];
+    var dewSlope = blocks ? pchipSlopes(allHourly, "dew") : [];
     // The rain curve's shape (see the top of this file). The running total is known at
     // the start of every sample and after the last one; the chance at each sample's
     // middle.
     var cumX = [], cumY = [], chX = [], chY = [], total = 0, m;
-    for (m = 0; m < allHourly.length; ++m) {
-        var sm = allHourly[m], hm = new Date(sm.time).getTime() / 3600000;
+    for (m = 0; blocks && m < allHourly.length; ++m) {
+        var sm = allHourly[m], hm = wallMs(sm.time) / 3600000;
         var spm = sm.spanHours > 0 ? sm.spanHours : 1;
         cumX.push(hm);
         cumY.push(total);
@@ -144,7 +153,7 @@ function build(allHourly, dailyData, days, nowMs) {
         chY.push(sm.precip);
         if (m === allHourly.length - 1) { cumX.push(hm + spm); cumY.push(total); }
     }
-    var cumSlope = pchipSlopesXY(cumX, cumY), chSlope = pchipSlopesXY(chX, chY);
+    var cumSlope = blocks ? pchipSlopesXY(cumX, cumY) : [], chSlope = blocks ? pchipSlopesXY(chX, chY) : [];
 
     for (var i = 0; i < allHourly.length; ++i) {
         var s = allHourly[i];
@@ -154,21 +163,21 @@ function build(allHourly, dailyData, days, nowMs) {
         // flatten out for want of an endpoint. The trim happens below, on the
         // expanded points, so the leaked block shapes the tail without being shown.
         var nxt = (i + 1 < allHourly.length) ? allHourly[i + 1] : null;
-        var t0 = new Date(s.time).getTime();
+        var t0 = wallMs(s.time);
 
         for (var k = 0; k < span; ++k) {
             var pt = Object.assign({}, s);
             if (k > 0) {
-                var d = new Date(t0 + k * 3600000);
-                pt.time = localIso(d);
+                var hk = t0 + k * 3600000;
+                pt.time = wallIso(hk);
                 pt.date = pt.time.substring(0, 10);
                 // day/night can flip inside a 6-hour block, so re-derive it per hour
                 // rather than smearing the block's flag across a sunrise
-                pt.day = dayAtLocal(dailyData, d, s.day);
+                pt.day = dayAtLocal(dailyData, hk, s.day);
             }
             if (nxt && span > 1) {
                 // the curve between this block and the next, in the hours they are apart
-                var gap = (new Date(nxt.time).getTime() - t0) / 3600000;
+                var gap = (wallMs(nxt.time) - t0) / 3600000;
                 if (!isNaN(s.temp) && !isNaN(nxt.temp))
                     pt.temp = hermite(s.temp, nxt.temp, tempSlope[i], tempSlope[i + 1], gap, k / gap);
                 if (!isNaN(s.feels) && !isNaN(nxt.feels))
@@ -216,10 +225,13 @@ function build(allHourly, dailyData, days, nowMs) {
     // window has nothing to close on and comes up an hour short. That one extra
     // sample is only ever the right-hand endpoint; it is never a day the view
     // presents as its own.
+    // nowMs is a Date whose own (viewer's) clock reads the location's time (main.qml's
+    // locNow); the same reading on the wallMs clock:
+    var nowWall = nowMs - new Date(nowMs).getTimezoneOffset() * 60000;
     var kept = [];
     for (var j = 0; j < out.length; ++j) {
         var h = out[j];
-        if (new Date(h.time).getTime() + 3600000 < nowMs) continue;   // already gone
+        if (wallMs(h.time) + 3600000 < nowWall) continue;              // already gone
         kept.push(h);
         if (cutoff !== "" && h.date > cutoff) break;                  // the closing endpoint
     }

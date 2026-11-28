@@ -91,6 +91,16 @@
     <entry name="precipUnit" type="String">
       <default>auto</default>
     </entry>
+    <!-- visibility unit (the Detailed view's Visibility): auto (miles where the system
+         locale isn't metric, as the wind's mph), km or mi -->
+    <entry name="visibilityUnit" type="String">
+      <default>auto</default>
+    </entry>
+    <!-- the air quality index (the Detailed view's Air quality): auto (the US one where
+         the system locale is US imperial, else the European one), european or us -->
+    <entry name="airQualityIndex" type="String">
+      <default>auto</default>
+    </entry>
     <!-- Clock format: 0 follows the system default (the locale's own time format),
          1 = 12-hour, 2 = 24-hour. -1 = never chosen, as the system's: start-up stores
          a choice, carried over from use24Hour below so an upgrade keeps a deliberate
@@ -119,7 +129,7 @@
     <entry name="simpleDailyDays" type="Int">
       <default>5</default>
     </entry>
-    <!-- Graph zoom: 0 = 12 hours, 1 = 24 hours, 2 = 48 hours. -->
+    <!-- Graph zoom: 0 = 12 hours, 1 = 24 hours, 2 = 48 hours, 3 = daily overview. -->
     <entry name="graphZoom" type="Int">
       <default>1</default>
     </entry>
@@ -308,6 +318,11 @@
     </entry>
     <entry name="detailedViewElements" type="String">
       <default></default>
+    </entry>
+    <!-- One-time marker: air quality, visibility and pollen, new elements, were added
+         to the end of an edited detailedViewElements list (main.qml). -->
+    <entry name="detailedAirElementsAdded" type="Bool">
+      <default>false</default>
     </entry>
     <entry name="detailedViewFontSize" type="Int">
       <default>16</default>

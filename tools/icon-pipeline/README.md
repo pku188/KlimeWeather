@@ -45,9 +45,12 @@ settings' lists of elements, from the static package: flat as files (as drawn) a
 `flat.js` (its neutral lines, `FLAT_INK`, recoloured at run time, and its near-white
 clouds outlined as the light sets' are, in `OUTLINE_TOKEN`, swapped at run time; its wind
 in line's colours, `FLAT_AS_LINE`), line as `line.js`
-(its neutral greys, `LINE_INK`) and monochrome as `monochrome.js` (recoloured whole). Two
+(its neutral greys, `LINE_INK`) and monochrome as `monochrome.js` (recoloured whole). Three
 icons are redrawn: the precipitation sum's (`raindrops`) is each style's raindrop three
-times (`THREE_DROPS`), and the monochrome afternoon's solid cloud a ring (`MONO_RING`):
+times (`THREE_DROPS`), the visibility's fog has a smaller cloud and three lines
+(`FOG_CLOUD`, `FOG_LINES`), and the monochrome afternoon's solid cloud is a ring
+(`MONO_RING`). The pollen's wind with dust draws its pale dust darker on a light theme
+(`DUST`, `LIGHT_DUST`):
 
 ```fish
 python3 meteocons_packs.py --readings static/package ../../contents/icons/meteocons

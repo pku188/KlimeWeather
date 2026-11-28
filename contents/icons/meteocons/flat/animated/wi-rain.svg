@@ -16,9 +16,9 @@
 </g>
 <g id="Precipitation">
 <g id="Raindrops">
-<path id="Raindrop 1" d="M52 83V95" stroke="#0A5AD4" stroke-width="4" stroke-linecap="round" class="k0" />
-<path id="Raindrop 2" d="M64 83V95" stroke="#0A5AD4" stroke-width="4" stroke-linecap="round" opacity="0" class="k1" />
-<path id="Raindrop 3" d="M76 83V95" stroke="#0A5AD4" stroke-width="4" stroke-linecap="round" opacity="0" class="k2" />
+<path id="Raindrop 1" d="M52 83V95" stroke="#3B82F6" stroke-width="4" stroke-linecap="round" class="k0" />
+<path id="Raindrop 2" d="M64 83V95" stroke="#3B82F6" stroke-width="4" stroke-linecap="round" opacity="0" class="k1" />
+<path id="Raindrop 3" d="M76 83V95" stroke="#3B82F6" stroke-width="4" stroke-linecap="round" opacity="0" class="k2" />
 </g>
 </g>
 </g>

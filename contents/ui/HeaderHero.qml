@@ -39,7 +39,10 @@ RowLayout {
     // otherwise moved with every reading — a hover across the graph slid them back
     // and forth. Worked out once per forecast and settings change, and only while
     // the header is shown (the layout warming up in the background skips it).
-    readonly property real elementsSteadyWidth: {
+    // On the steady clock (main.qml's measureSteady): the Date element's readings
+    // read the clock, which made this run again every minute.
+    readonly property real elementsSteadyWidth: weatherRoot ? weatherRoot.measureSteady(_measureElements) : 0
+    function _measureElements() {
         if (!weatherRoot || !visible || !metrics || !metrics.length) return 0;
         var hours = readingHours || [], days = Math.min(readingDays, weatherRoot.dailyData.length);
         var gap = Kirigami.Units.smallSpacing, widest = 0, icons = weatherRoot.elementsAsIcons;

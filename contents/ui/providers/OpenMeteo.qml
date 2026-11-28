@@ -22,7 +22,8 @@
  *   provider whose API has no timezone; one that reports its own may ignore it.
  *
  * UNITS are fixed, whatever the user picked: temperatures in °C, wind in km/h,
- * precipitation in mm, snowfall in cm, air pressure in hPa (at sea level). main.qml converts to the user's units once,
+ * precipitation in mm, snowfall in cm, air pressure in hPa (at sea level), visibility
+ * in metres. main.qml converts to the user's units once,
  * for every provider (convertUnits) — so no provider converts on its own, and
  * switching °C/°F re-applies the data already held instead of fetching again.
  *
@@ -33,7 +34,8 @@
  *                uvIndex, precipRate, windSpeed, windGust, cloudCover, pressure },
  *     daily:  [ { date, code, hi, lo, snowSum, precipSum, sunrise, sunset } ],
  *     hourly: [ { time, date, spanHours, temp, feels, code, day, humidity, dew, uv,
- *                 precip, precipAmt, snow, cloud, wind, gust, windDir, pressure } ]
+ *                 precip, precipAmt, snow, cloud, wind, gust, windDir, pressure,
+ *                 vis (visibility in metres, optional) } ]
  *   }
  * `code` is a WMO weather code in BOTH arrays — the icon packs, conditionText,
  * conditionStem and precipAwareCode are all keyed on it, so a provider whose
@@ -131,7 +133,7 @@ QtObject {
              + "&longitude=" + ctx.lon
              + "&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,dew_point_2m,is_day,uv_index,precipitation,wind_speed_10m,wind_gusts_10m,cloud_cover,pressure_msl"
              + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,snowfall_sum,sunrise,sunset"
-             + "&hourly=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,dew_point_2m,uv_index,precipitation_probability,precipitation,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,pressure_msl"
+             + "&hourly=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,dew_point_2m,uv_index,precipitation_probability,precipitation,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,pressure_msl,visibility"
              // a chosen model, and best_match to fill in what it leaves out (see parse)
              + (chosenModel ? "&models=" + chosenModel + ",best_match" : "")
              + "&forecast_days=" + ctx.forecastDays
@@ -249,7 +251,8 @@ QtObject {
                 hWind = column(hh, "wind_speed_10m", chosen),
                 hGust = ahead(column(hh, "wind_gusts_10m", chosen)),
                 hWindDir = column(hh, "wind_direction_10m", chosen),
-                hPressure = column(hh, "pressure_msl", chosen);
+                hPressure = column(hh, "pressure_msl", chosen),
+                hVis = column(hh, "visibility", chosen);
             for (var hi = 0; hi < hh.time.length - 1; ++hi)
                 out.hourly.push({
                     time:    hh.time[hi],
@@ -269,7 +272,8 @@ QtObject {
                     wind:    valueAt(hWind, hi),
                     gust:    valueAt(hGust, hi),
                     windDir: valueAt(hWindDir, hi, 0),
-                    pressure: valueAt(hPressure, hi)   // hPa at sea level
+                    pressure: valueAt(hPressure, hi),   // hPa at sea level
+                    vis:     valueAt(hVis, hi)   // metres; not every model has it
                 });
 
             // Open-Meteo's daily code, precipitation, snowfall and chance are those

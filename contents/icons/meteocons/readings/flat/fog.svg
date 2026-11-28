@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+<g id="fog" clip-path="url(#clip0_2045_39785)">
+<g id="Sky">
+<g id="Clouds">
+<g id="Cloud">
+<path id="Cloud_2" d="M84.0553 49.4514C85.7997 43.9291 82.043 38.0814 75.4065 35.8893C68.7616 33.6945 60.8291 35.6825 57.0363 40.5269C53.7676 38.975 49.5412 39.0669 46.3862 40.7595C43.2392 42.4477 41.5797 45.5086 42.2259 48.4723C36.9384 49.2611 33.139 53.2036 33.6467 57.4446C34.1546 61.6866 38.8226 65.0011 44.2046 65C57.621 65 71.0726 65 84.5023 65C89.8739 65 94.4 61.4713 94.4 57.2169C94.4 52.8209 89.5949 49.2604 84.0553 49.4514Z" fill="#E6EFFC" />
+</g>
+</g>
+</g>
+<g id="Precipitation">
+<path id="Line 3" d="M40 71H88" stroke="#E2E8F0" stroke-width="3" stroke-miterlimit="10" stroke-linecap="round" />
+<path id="Line 2" d="M32 81H80" stroke="#E2E8F0" stroke-width="3" stroke-miterlimit="10" stroke-linecap="round" />
+<path id="Line 1" d="M46 91H94" stroke="#E2E8F0" stroke-width="3" stroke-miterlimit="10" stroke-linecap="round" />
+</g>
+</g>
+<defs>
+<clipPath id="clip0_2045_39785">
+<rect width="128" height="128" fill="white" />
+</clipPath>
+</defs>
+</svg>

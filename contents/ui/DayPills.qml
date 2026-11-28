@@ -4,14 +4,16 @@
  * over them steps a day per notch, down = later, matching the direction the view
  * itself scrolls.
  *
- * Past five days (Forecast days over 5) they show five days at a time, between two
- * arrows: a sliding window. The days shown follow the selected day, moving only as
- * far as it takes, so the wheel slides them a day at a time once it passes either
+ * Past five days (Forecast days over 5) they show up to five days at a time, between
+ * two arrows: a sliding window. The days shown follow the selected day, moving only
+ * as far as it takes, so the wheel slides them a day at a time once it passes either
  * end. An arrow picks the nearest day left out on its side, which brings it in; at
  * either end of the forecast that side's arrow is greyed out. Each day carries its
  * date under its name, which also keeps the pills about as wide wherever the window
- * is. On one row only: where it doesn't fit beside the Weather Elements, the views move
- * it under the header (fitsBeside). Up to five days, the names alone.
+ * is. On one row only: in a popup too narrow for five days beside the Weather
+ * Elements, the window shows fewer (windowSize), down to one, and only where even
+ * that doesn't fit do the views move it under the header (fitsBeside). Up to five
+ * days, the names alone.
  * Copyright 2026  pku188 — SPDX-License-Identifier: GPL-2.0-or-later
  */
 import QtQuick
@@ -28,9 +30,18 @@ PillRow {
     // the days there are pills for: as many as asked, as far as the forecast goes
     readonly property int dayCount: weatherRoot && weatherRoot.dailyData
                                     ? Math.min(count, weatherRoot.dailyData.length) : 0
-    // how many days the window shows, and whether there are more than that
-    readonly property int windowSize: 5
-    readonly property bool windowed: dayCount > windowSize
+    // Whether there are more days than the five shown at most, and how many the
+    // window shows: five, or as many as fit beside the Weather Elements on one row
+    // (wrapWidth) where five don't. The pills then keep their place in the header, and
+    // the graph its height, rather than moving under the header as a row of their own.
+    readonly property int maxWindow: 5
+    readonly property bool windowed: dayCount > maxWindow
+    readonly property int windowSize: {
+        if (!windowed || wrapWidth <= 0) return maxWindow;
+        for (var k = maxWindow; k > 1; --k)
+            if (_widestFor(k) <= wrapWidth) return k;
+        return 1;
+    }
     // The first day shown. Moves as little as it takes to keep the selected day in,
     // and keeps the window full at the end.
     property int firstDay: 0
@@ -45,6 +56,7 @@ PillRow {
     }
     onSelectedDayChanged: keepSelectedShown()
     onDayCountChanged: keepSelectedShown()
+    onWindowSizeChanged: keepSelectedShown()
     Component.onCompleted: keepSelectedShown()
 
     readonly property int _first: windowed ? firstDay : 0
@@ -109,19 +121,26 @@ PillRow {
         function onExpandedChanged() { days.releaseHold(); }
     }
 
-    // The widest the row gets, windowed, over every place the window can be: whether
-    // it fits beside the Weather Elements is decided at that width, so sliding the
-    // window never moves the pills under the header and back.
-    readonly property real widestWidth: {
-        if (!windowed || !weatherRoot) return 0;
-        var _font = fontPx, root = weatherRoot, widest = 0;
-        for (var f = 0; f + windowSize <= dayCount; ++f) {
-            var w = 2 * pillWidth("", "", "arrow") + (windowSize + 1) * spacing;
-            for (var i = f; i < f + windowSize; ++i) w += pillWidth(root.dayName(i, true), _date(i), "");
+    // Each day's pill width, windowed (its name, with its date under it).
+    readonly property var _dayWidths: {
+        if (!windowed || !weatherRoot) return [];
+        var _font = fontPx, out = [];
+        for (var i = 0; i < dayCount; ++i) out.push(pillWidth(weatherRoot.dayName(i, true), _date(i), ""));
+        return out;
+    }
+    // The widest a window of k days gets, over every place it can be: how many days
+    // the window shows, and whether it fits beside the Weather Elements, are decided
+    // at that width, so sliding the window never changes either.
+    function _widestFor(k) {
+        var widest = 0, arrows = 2 * pillWidth("", "", "arrow") + (k + 1) * spacing;
+        for (var f = 0; f + k <= _dayWidths.length; ++f) {
+            var w = arrows;
+            for (var i = f; i < f + k; ++i) w += _dayWidths[i];
             widest = Math.max(widest, w);
         }
         return widest;
     }
+    readonly property real widestWidth: windowed ? _widestFor(windowSize) : 0
     // Whether the pills fit beside the Weather Elements (wrapWidth): windowed on one
     // row at its widest, otherwise on at most two rows.
     readonly property bool fitsBeside: windowed ? (wrapWidth <= 0 || widestWidth <= wrapWidth) : rows <= 2

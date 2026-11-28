@@ -25,6 +25,12 @@ Line's white rings are drawn in LIGHT_LINE instead (an outline traced both edges
 a ring and made the cloud a tube), and so are every style's fog lines (LIGHT_FOG):
 a white line outlined read as a hollow bar.
 
+The other way round, Meteocons' raindrops (DROP, a deep blue) were made for a light
+background and all but vanished on a dark one: the colour styles' sets for dark
+themes (the ones outside light/) draw them in DARK_DROP, and the light sets keep them
+as drawn. The reading icons' drops (humidity's, the raindrops', the dew point's) are
+deep blues too, and are drawn in DARK_DROP on a dark theme as well (READING_DROPS).
+
 It also writes the still line and monochrome weather icons the widget shows a
 second time, as a JavaScript module of SVG strings, for the panel, which draws them
 bolder than the files (see Weights below; WIDGET_STEMS, WEATHER_JS_STYLES):
@@ -53,7 +59,7 @@ nearly white — so on a dark or a light theme some of it vanished. Its set
 (line.js, like monochrome.js a module of SVG strings) has those greys
 (LINE_INK) in currentColor, which the widget draws in the theme's text colour;
 its colours stay as drawn. Its stroked lines grow with the weight the widget draws
-them at (see Weights below). Its clouds and wind (LINE_AS_WEATHER) are
+them at (see Weights below). Its clouds, fog and wind (LINE_AS_WEATHER) are
 drawn as the line weather icons draw them instead, in LINE_WHITE_TOKEN, which the
 widget swaps for LIGHT_LINE on a light theme and LINE_WHITE on a dark one; the
 afternoon's solid cloud becomes the weather icons' ring (LINE_RING units wide).
@@ -63,7 +69,8 @@ or setting sun or moon, the "UV", the night's "zz" and the umbrella's handle nea
 black, the wind and the dashed outline of the moon's dark part nearly white — which
 vanished on a dark or a light theme. Its set (flat.js) has those greys (FLAT_INK)
 in currentColor, drawn in the theme's text colour as the line style's are, but
-for the wind (FLAT_AS_LINE), drawn in LINE_WHITE_TOKEN as the line style's wind; its
+for the wind and the fog's lines (FLAT_AS_LINE), drawn in LINE_WHITE_TOKEN as the line
+style's; its
 colours and its solid neutral shapes (the barometer's dial) stay as drawn. Its
 near-white clouds, all but lost on a light theme, get the light sets' outline
 (LIGHT_OUTLINE), drawn in OUTLINE_TOKEN, which the widget swaps for LIGHT_OUTLINE on
@@ -84,7 +91,11 @@ icons draw their clouds: solid, it read as a dark blot on a light theme.
 The precipitation sum's icon ("raindrops") is redrawn in every style: Meteocons'
 two drops, one behind the other, read as something else entirely, so it is the
 style's own raindrop three times instead — a main drop and two smaller ones beside
-it (THREE_DROPS).
+it (THREE_DROPS). The visibility's ("fog") is redrawn too: Meteocons' fog with its
+cloud smaller and flatter, and three staggered lines under it instead of two
+(FOG_CLOUD, FOG_LINES). The
+pollen's ("wind-dust") keeps its art, but its pale dust is drawn darker on a light
+theme (DUST, LIGHT_DUST).
 
 Weights. Meteocons' 2–4 unit lines came out under a pixel wide at the widget's
 sizes, so the widget draws its line and monochrome icons bolder — by how much
@@ -162,8 +173,8 @@ STEMS = {
 }
 
 
-# The readings' icons, under their Meteocons names; the weather icon's in the
-# settings' lists of elements; the Detailed view's moon — its phases, moonrise and
+# The readings' icons, under their Meteocons names (the visibility's is the fog, the
+# pollen's the wind with dust); the weather icon's in the settings' lists of elements; the Detailed view's moon — its phases, moonrise and
 # moonset — and the time-of-day icons before its date line (TIME_ICONS).
 MOON_PHASES = ("moon-new", "moon-waxing-crescent", "moon-first-quarter", "moon-waxing-gibbous",
                "moon-full", "moon-waning-gibbous", "moon-last-quarter", "moon-waning-crescent")
@@ -171,7 +182,7 @@ TIME_ICONS = ("time-night", "time-late-night", "time-morning", "time-late-mornin
               "time-afternoon", "time-late-afternoon", "time-evening", "time-late-evening")
 READINGS = ("thermometer", "humidity", "uv-index", "raindrop", "raindrops", "umbrella",
             "snowflake", "cloudy", "barometer", "wind", "sunrise", "sunset",
-            "thermometer-raindrop", "partly-cloudy-day") + MOON_PHASES + ("moonrise", "moonset") + TIME_ICONS
+            "thermometer-raindrop", "partly-cloudy-day", "fog", "wind-dust") + MOON_PHASES + ("moonrise", "moonset") + TIME_ICONS
 READING_STYLES = ("monochrome", "flat", "line")
 # The line style's neutral greys (see the module's docstring): drawn in the theme's
 # text colour (currentColor) instead.
@@ -195,16 +206,25 @@ LIGHT_OUTLINE_WIDTH = 2
 # line's white rings and lines: between the back cloud's #94A3B8 and slate #64748B, so
 # the front cloud stays the strongest, as its white is on a dark theme.
 LIGHT_LINE = "#7C8BA1"
+# The raindrops (see the module's docstring): as drawn, which the light sets keep, and
+# lighter for a dark theme, where the deep blue all but vanished on Breeze Dark.
+DROP = "#0A5AD4"
+DARK_DROP = "#3B82F6"
+# The reading icons' drops, in each colour style's own deep blue: in line.js and
+# flat.js in a token each, which the widget swaps for the colour as drawn on a light
+# theme and DARK_DROP on a dark one. (Style: (as drawn, token).)
+READING_DROPS = {"line": ("#1D4ED8", "readingDropLine"), "flat": ("#2563EB", "readingDropFlat")}
 # The line reading icons drawn as the line weather icons are (see the module's
 # docstring): their clouds and wind, grey on a light theme and white on a dark one.
-LINE_AS_WEATHER = ("cloudy", "partly-cloudy-day", "time-afternoon", "wind")
+LINE_AS_WEATHER = ("cloudy", "partly-cloudy-day", "time-afternoon", "wind", "fog", "wind-dust")
 LINE_WHITE_TOKEN = "lineWhite"
 LINE_WHITE = "#E6EFFC"   # the line style's cloud, as drawn
 LINE_RING = 4            # its cloud's ring, units of 128 wide
 # The flat reading icons drawn in the line icons' colours rather than the text colour:
-# the wind, its near-white lines (FLAT_INK's #E2E8F0) in LINE_WHITE_TOKEN — grey on a
-# light theme, white on a dark one — as the line style's wind (LINE_AS_WEATHER).
-FLAT_AS_LINE = ("wind",)
+# the wind and the fog, their near-white lines (FLAT_INK's #E2E8F0) in LINE_WHITE_TOKEN
+# — grey on a light theme, white on a dark one — as the line style's (LINE_AS_WEATHER)
+# and the light sets' fog lines.
+FLAT_AS_LINE = ("wind", "fog", "wind-dust")
 FLAT_AS_LINE_INK = {"#E2E8F0"}
 # The flat reading icons' cloud outline in flat.js: the widget swaps it for
 # LIGHT_OUTLINE on a light theme and "none" on a dark one, where the cloud shows.
@@ -229,6 +249,7 @@ WIDGET_STEMS = tuple(s for s in STEMS if s not in
                      ("wi-day-rain", "wi-day-sleet", "wi-day-snow", "wi-day-thunderstorm"))
 LINE_FOG_TOKEN = "lineFog"
 LINE_FOG = "#E2E8F0"     # the line style's fog lines, as drawn
+LINE_DROP_TOKEN = "lineDrop"   # its raindrops: DROP on a light theme, DARK_DROP on a dark one
 # The monochrome icons whose cloud is solid, drawn as the monochrome weather icons draw
 # theirs instead: a ring MONO_RING units wide inside the cloud's outline (and the icon's
 # extra weight on top). The afternoon's solid cloud read as a dark blot on a light theme.
@@ -243,6 +264,28 @@ MONO_RING = 3
 # three centred in the box. Only the drop's outline is scaled, not its line's width.
 DROP_ORIGIN = (64.5, 94)
 THREE_DROPS = ((52.5, 95.8, 0.92), (83.5, 65.8, 0.56), (86.5, 95.8, 0.40))
+# The visibility's icon ("fog"). Meteocons draws a cloud the size of the cloudy one's
+# and two lines under it, one under the other; the widget draws the cloud smaller and
+# flatter, a bank of fog rather than a cloud, and three lines staggered as a fog's
+# drift: the cloud (its bottom's middle at FOG_ORIGIN as drawn) scaled by FOG_CLOUD's
+# first two, across and up, with its bottom moved to y FOG_CLOUD[2], and a line for
+# each of FOG_LINES — its y, and how far it is moved right (left when negative) —
+# as long and as wide as drawn. The whole about the box's middle, as the other
+# reading icons are. The lines are 10 units apart, not Meteocons' 8: drawn bolder at
+# the header's size, three at 8 ran into one grey bar. The line and monochrome clouds
+# are rings (LINE_RING wide): the scaling takes off a stroke's worth, given back
+# round it (fog_ring).
+FOG_ORIGIN = (64, 89)
+FOG_CLOUD = (0.76, 0.6, 65)
+FOG_LINES = ((71, 0), (81, -8), (91, 6))
+# The pollen's icon ("wind-dust"): its dust, a pale yellow (DUST) that all but
+# vanished on a light theme, in DUST_TOKEN in line.js and flat.js, which the widget
+# swaps for LIGHT_DUST on a light theme and DUST on a dark one; and in the line style
+# its dots grow with the weight as its lines do (the monochrome style's do anyway),
+# or the bolder lines dwarfed them.
+DUST = "#FCD966"
+LIGHT_DUST = "#CA8A04"
+DUST_TOKEN = "lineDust"
 
 
 def fail(path, msg):
@@ -456,7 +499,12 @@ def build(src_anim, src_static, out):
                 luminance_masks(tree.getroot(), path)
                 if kind == "animated":
                     rewrite_animations(tree.getroot(), path)
-                tree.write(os.path.join(dest, stem + ".svg"), encoding="unicode")
+                if style in LIGHT_STYLES:
+                    dark = copy.deepcopy(tree)
+                    recolour(dark.getroot(), DROP, DARK_DROP)
+                    dark.write(os.path.join(dest, stem + ".svg"), encoding="unicode")
+                else:
+                    tree.write(os.path.join(dest, stem + ".svg"), encoding="unicode")
                 written += 1
                 if style in LIGHT_STYLES:
                     light = os.path.join(out, style, "light", kind)
@@ -592,6 +640,18 @@ def outline_behind(root, colour, width):
         par.insert(list(par).index(el), c)
 
 
+def recolour(root, old, new):
+    """Paint `old` (a #RRGGBB colour, in any case) as `new` wherever the artwork uses
+    it: its fills, strokes, stop colours and style text."""
+    pattern = re.compile(re.escape(old), re.IGNORECASE)
+    for el in root.iter():
+        for k, v in el.attrib.items():
+            if pattern.search(v):
+                el.set(k, pattern.sub(new, v))
+        if el.text and pattern.search(el.text):
+            el.text = pattern.sub(new, el.text)
+
+
 def light_set(root, style):
     """The light theme's form of a colour style's icon (see the module's docstring)."""
     if style != "line":
@@ -653,16 +713,16 @@ def ring_inside(root, ring):
         par.remove(el)
 
 
-def _place_path(d, cx, by, s, path):
-    """Path data `d` (absolute M, L, C and Z only) scaled by `s` about DROP_ORIGIN and
-    moved there to (cx, by)."""
+def _place_path(d, cx, by, s, path, origin=DROP_ORIGIN, sy=None):
+    """Path data `d` (absolute M, L, C and Z only) scaled by `s` about `origin`
+    (DROP_ORIGIN) — by `sy` up and down when given — and moved there to (cx, by)."""
     out = []
     for cmd, args in re.findall(r"([A-Za-z])([^A-Za-z]*)", d):
         if cmd not in "MLCZ":
             fail(path, "drop path command %r is not handled" % cmd)
         nums = [float(v) for v in re.findall(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", args)]
-        pts = ["%s %s" % (_fmt(cx + s * (nums[i] - DROP_ORIGIN[0])),
-                          _fmt(by + s * (nums[i + 1] - DROP_ORIGIN[1])))
+        pts = ["%s %s" % (_fmt(cx + s * (nums[i] - origin[0])),
+                          _fmt(by + (s if sy is None else sy) * (nums[i + 1] - origin[1])))
                for i in range(0, len(nums), 2)]
         out.append(cmd + " ".join(pts))
     return "".join(out)
@@ -689,6 +749,49 @@ def three_drops(root, path):
             g.set("id", "raindrops")
 
 
+def fog_lines(root, path):
+    """The fog with its cloud smaller and flatter and three staggered lines under it
+    (FOG_CLOUD, FOG_LINES): the visibility's icon."""
+    paths = [el for el in root.iter() if el.tag == "{%s}path" % SVG]
+    clouds = [el for el in paths if (el.get("id") or "").startswith("Cloud")]
+    lines = [el for el in paths if (el.get("id") or "").startswith("Line ")]
+    if len(clouds) != 1 or len(lines) != 2:
+        fail(path, "expected the fog as a cloud and two lines")
+    cloud = clouds[0]
+    cloud.set("d", _place_path(cloud.get("d"), FOG_ORIGIN[0], FOG_CLOUD[2], FOG_CLOUD[0], path,
+                               FOG_ORIGIN, FOG_CLOUD[1]))
+    m = re.fullmatch(r"M(\S+) (\S+)H(\S+)", lines[0].get("d"))
+    if not m:
+        fail(path, "expected the fog's lines as M x y H x")
+    x1, x2 = float(m.group(1)), float(m.group(3))
+    parent = {c: p for p in root.iter() for c in p}
+    par = parent[lines[0]]
+    at = list(par).index(lines[0])
+    for el in lines:
+        par.remove(el)
+    # top to bottom, numbered from the bottom as Meteocons numbers them
+    for n, (y, dx) in enumerate(FOG_LINES):
+        c = copy.deepcopy(lines[0])
+        c.set("id", "Line %d" % (len(FOG_LINES) - n))
+        c.set("d", "M%s %sH%s" % (_fmt(x1 + dx), _fmt(y), _fmt(x2 + dx)))
+        par.insert(at + n, c)
+
+
+def fog_ring(root):
+    """Give the fog's smaller cloud (fog_lines) its ring's width back where it is a
+    ring (line, monochrome: a shape filled evenodd): a stroke of its own colour, as
+    wide as the scaling took off (LINE_RING units less FOG_CLOUD's share of them, the
+    mean of its two scales: the flattened ring is a little thinner across its top
+    than its sides), half of it on each side. Monochrome marks it to grow with the weight afterwards,
+    as its filled outlines do; line leaves its rings as drawn."""
+    for el in root.iter():
+        if (el.tag == "{%s}path" % SVG and (el.get("id") or "").startswith("Cloud")
+                and el.get("fill-rule") == "evenodd"):
+            el.set("stroke", el.get("fill"))
+            el.set("stroke-width", _fmt(LINE_RING * (1 - (FOG_CLOUD[0] + FOG_CLOUD[1]) / 2)))
+            el.set("stroke-linejoin", "round")
+
+
 def drop_label(root):
     """Take out the hour range a time-of-day icon prints under its artwork ("12-15"):
     unreadable at a line's height, and the date line beside it says the hour."""
@@ -711,6 +814,8 @@ def build_readings(src_static, out):
             drop_label(tree.getroot())
         if name == "raindrops":
             three_drops(tree.getroot(), path)
+        if name == "fog":
+            fog_lines(tree.getroot(), path)
         return tree, path
 
     for style in READING_STYLES:
@@ -722,16 +827,27 @@ def build_readings(src_static, out):
                     ink_to_current(tree.getroot(), FLAT_AS_LINE_INK, LINE_WHITE_TOKEN)
                 ink_to_current(tree.getroot(), FLAT_INK)
                 outline_behind(tree.getroot(), OUTLINE_TOKEN, LIGHT_OUTLINE_WIDTH)
+                if name == "wind-dust":
+                    recolour(tree.getroot(), DUST, DUST_TOKEN)
+                recolour(tree.getroot(), *READING_DROPS["flat"])
                 flat[name] = ET.tostring(tree.getroot(), encoding="unicode")
             elif style == "line":
                 if name in LINE_AS_WEATHER:
                     ink_to_current(tree.getroot(), LINE_INK, LINE_WHITE_TOKEN)
                 ink_to_current(tree.getroot())
                 mark_weight(tree.getroot(), fills=False)
+                if name == "fog":
+                    fog_ring(tree.getroot())   # after: as wide at every weight
+                if name == "wind-dust":
+                    mark_weight(tree.getroot(), {DUST})
+                    recolour(tree.getroot(), DUST, DUST_TOKEN)
                 # the ring after: as wide as the weather icons' at every weight
                 ring_solid_clouds(tree.getroot(), LINE_WHITE_TOKEN, LINE_RING)
+                recolour(tree.getroot(), *READING_DROPS["line"])
                 line[name] = ET.tostring(tree.getroot(), encoding="unicode")
             else:
+                if name == "fog":
+                    fog_ring(tree.getroot())   # before: grows with the weight
                 if name not in MONO_AS_DRAWN:
                     mark_weight(tree.getroot(), {"currentColor"})
                     if name in MONO_RING_CLOUDS:
@@ -767,9 +883,12 @@ def write_line_js(dest, line):
                  "// icon pack's \"Meteocons (line)\": their neutral greys in currentColor, which\n"
                  "// the widget swaps for the theme's text colour, their clouds and wind in\n"
                  "// \"%s\", which it swaps for %s on a light theme and %s on a dark one, as\n"
-                 "// the line weather icons draw them, their colours as drawn.\n"
+                 "// the line weather icons draw them, the pollen's dust in \"%s\" (%s on a\n"
+                 "// light theme, %s on a dark one), their drops in \"%s\" (%s on a light\n"
+                 "// theme, %s on a dark one), their colours as drawn.\n"
                  "// Generated by tools/icon-pipeline/meteocons_packs.py --readings; edit that, not this.\n"
-                 % (LINE_WHITE_TOKEN, LIGHT_LINE, LINE_WHITE) + WEIGHT_NOTE +
+                 % (LINE_WHITE_TOKEN, LIGHT_LINE, LINE_WHITE, DUST_TOKEN, LIGHT_DUST, DUST,
+                    READING_DROPS["line"][1], READING_DROPS["line"][0], DARK_DROP) + WEIGHT_NOTE +
                  "var svg = {\n")
         for name in READINGS:
             js.write("    %s: %s,\n" % (json.dumps(name), json.dumps(line[name])))
@@ -780,9 +899,9 @@ def write_weather_js(out):
     """weather.js: the still line and monochrome weather icons the panel draws
     (WEATHER_JS_STYLES, WIDGET_STEMS), from the files build() wrote, as SVG text, so
     the widget can draw them bolder than the files (contents/ui/iconweights.js
-    `panel`): their lines marked to grow (mark_weight), and line's near-white clouds
-    and fog lines in LINE_WHITE_TOKEN and LINE_FOG_TOKEN (see the widget's
-    _tintedIcon)."""
+    `panel`): their lines marked to grow (mark_weight), and line's near-white clouds,
+    fog lines and raindrops in LINE_WHITE_TOKEN, LINE_FOG_TOKEN and LINE_DROP_TOKEN
+    (see the widget's _tintedIcon)."""
     with open(os.path.join(out, "weather.js"), "w") as js:
         js.write(".pragma library\n"
                  "// Meteocons' still line and monochrome weather icons (MIT, see ATTRIBUTION.md), as\n"
@@ -790,9 +909,11 @@ def write_weather_js(out):
                  "// SVG text, so they can be drawn bolder. Monochrome in currentColor, which the\n"
                  "// widget swaps for the panel's text colour; line's clouds in \"%s\" and fog\n"
                  "// lines in \"%s\", which it swaps for %s on a light theme, as line/light/\n"
-                 "// draws them, and %s and %s on a dark one.\n"
+                 "// draws them, and %s and %s on a dark one; its raindrops in \"%s\":\n"
+                 "// %s on a light theme, %s on a dark one.\n"
                  "// Generated by tools/icon-pipeline/meteocons_packs.py; edit that, not this.\n"
-                 % (LINE_WHITE_TOKEN, LINE_FOG_TOKEN, LIGHT_LINE, LINE_WHITE, LINE_FOG) + WEIGHT_NOTE)
+                 % (LINE_WHITE_TOKEN, LINE_FOG_TOKEN, LIGHT_LINE, LINE_WHITE, LINE_FOG,
+                    LINE_DROP_TOKEN, DROP, DARK_DROP) + WEIGHT_NOTE)
         for style in WEATHER_JS_STYLES:
             js.write("var %s = {\n" % style)
             for stem in WIDGET_STEMS:
@@ -808,6 +929,7 @@ def write_weather_js(out):
                             if (el.get("fill") or "").upper() != LINE_WHITE:
                                 fail(path, "unexpected cloud paint %s" % el.get("fill"))
                             el.set("fill", LINE_WHITE_TOKEN)
+                    recolour(root, DARK_DROP, LINE_DROP_TOKEN)   # the dark set's drops
                     mark_weight(root)
                 else:
                     mark_weight(root, {"currentColor"})
@@ -822,10 +944,12 @@ def write_flat_js(dest, flat):
                  "// icon pack's \"Meteocons (flat)\": their neutral lines in currentColor, which\n"
                  "// the widget swaps for the theme's text colour, and an outline round their\n"
                  "// near-white clouds in \"%s\", which it swaps for %s on a light theme\n"
-                 "// and \"none\" on a dark one; the wind in \"%s\", as the line icons' (line.js);\n"
-                 "// the rest as drawn (flat/).\n"
+                 "// and \"none\" on a dark one; the wind and the fog's lines in \"%s\", and the\n"
+                 "// pollen's dust in \"%s\", as the line icons' (line.js); the drops in \"%s\"\n"
+                 "// (%s on a light theme, %s on a dark one); the rest as drawn (flat/).\n"
                  "// Generated by tools/icon-pipeline/meteocons_packs.py --readings; edit that, not this.\n"
-                 "var svg = {\n" % (OUTLINE_TOKEN, LIGHT_OUTLINE, LINE_WHITE_TOKEN))
+                 "var svg = {\n" % (OUTLINE_TOKEN, LIGHT_OUTLINE, LINE_WHITE_TOKEN, DUST_TOKEN,
+                                     READING_DROPS["flat"][1], READING_DROPS["flat"][0], DARK_DROP))
         for name in READINGS:
             js.write("    %s: %s,\n" % (json.dumps(name), json.dumps(flat[name])))
         js.write("};\n")

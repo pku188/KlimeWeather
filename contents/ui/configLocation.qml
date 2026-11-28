@@ -49,6 +49,18 @@ ScrollView {
         cfg_locationConfigured = true;   // dismisses the first-run hint
     }
 
+    // A coordinate as typed, with a point or a comma before its decimals ("52,2297"
+    // is how Polish, German and many other locales write it), within ±limit; NaN
+    // for anything else. The fields used DoubleValidator, which follows the system
+    // locale: there it took only the comma, and parseFloat stopped at it, so
+    // "52,2297" was stored as 52, the location moved by up to 111 km.
+    function parseCoord(text, limit) {
+        var s = String(text).trim().replace(",", ".");
+        if (!/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+        var v = parseFloat(s);
+        return Math.abs(v) <= limit ? v : NaN;
+    }
+
     // Geocoding is Open-Meteo only (forward search below) — no reverse lookup,
     // so naming from raw coordinates is not auto-filled.
 
@@ -343,7 +355,7 @@ ScrollView {
         padding: Kirigami.Units.largeSpacing
         preferredWidth: Kirigami.Units.gridUnit * 22
         onAccepted: {
-            var lat = parseFloat(editLat.text), lon = parseFloat(editLon.text);
+            var lat = page.parseCoord(editLat.text, 90), lon = page.parseCoord(editLon.text, 180);
             if (isNaN(lat) || isNaN(lon) || editName.text.trim().length === 0) return;
             page.editSaved(page._editIndex, editName.text.trim(), lat, lon);
         }
@@ -356,13 +368,14 @@ ScrollView {
                 id: editLat
                 Kirigami.FormData.label: i18n("Latitude:")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
-                validator: DoubleValidator { bottom: -90; top: 90; decimals: 6 }
+                // a sign, digits and a point or a comma (see parseCoord)
+                validator: RegularExpressionValidator { regularExpression: /^[-+]?\d{0,3}(?:[.,]\d{0,8})?$/ }
             }
             TextField {
                 id: editLon
                 Kirigami.FormData.label: i18n("Longitude:")
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
-                validator: DoubleValidator { bottom: -180; top: 180; decimals: 6 }
+                validator: RegularExpressionValidator { regularExpression: /^[-+]?\d{0,3}(?:[.,]\d{0,8})?$/ }
             }
         }
     }
@@ -500,8 +513,15 @@ ScrollView {
                 // location in use is shown by the highlight in Saved locations
                 placeholderText: ""
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
-                validator: DoubleValidator { bottom: -90; top: 90; decimals: 6 }
-                onTextEdited: { page.cfg_latitude = parseFloat(text) || 0; page.cfg_locationTimezone = ""; page.cfg_locationConfigured = true; }
+                // a sign, digits and a point or a comma (see parseCoord)
+                validator: RegularExpressionValidator { regularExpression: /^[-+]?\d{0,3}(?:[.,]\d{0,8})?$/ }
+                // staged only while it is a coordinate: not yet one ("-") or out of
+                // range ("95"), the one staged before stays
+                onTextEdited: {
+                    var v = page.parseCoord(text, 90);
+                    if (isNaN(v)) return;
+                    page.cfg_latitude = v; page.cfg_locationTimezone = ""; page.cfg_locationConfigured = true;
+                }
                 // swallow Enter so it doesn't trigger the config dialog's default
                 // button (which would close it)
                 Keys.onReturnPressed: function (e) { e.accepted = true; }
@@ -515,8 +535,12 @@ ScrollView {
                 Layout.maximumWidth: page.manualFieldW
                 placeholderText: ""
                 inputMethodHints: Qt.ImhFormattedNumbersOnly
-                validator: DoubleValidator { bottom: -180; top: 180; decimals: 6 }
-                onTextEdited: { page.cfg_longitude = parseFloat(text) || 0; page.cfg_locationTimezone = ""; page.cfg_locationConfigured = true; }
+                validator: RegularExpressionValidator { regularExpression: /^[-+]?\d{0,3}(?:[.,]\d{0,8})?$/ }
+                onTextEdited: {
+                    var v = page.parseCoord(text, 180);
+                    if (isNaN(v)) return;
+                    page.cfg_longitude = v; page.cfg_locationTimezone = ""; page.cfg_locationConfigured = true;
+                }
                 Keys.onReturnPressed: function (e) { e.accepted = true; }
                 Keys.onEnterPressed:  function (e) { e.accepted = true; }
             }

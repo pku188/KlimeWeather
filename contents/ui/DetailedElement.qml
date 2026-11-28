@@ -1,7 +1,9 @@
 /*
  * One element of the Detailed view (see DetailedView), for the hour the view shows:
  *  - a reading: its icon, and beside it its name over its value — the name level
- *    with the icon's top, the value with its bottom;
+ *    with the icon's top, the value with its bottom. Pressure and wind draw an
+ *    instrument in the icon's place: a gauge whose needle points at the hour's
+ *    pressure, and a compass whose arrow shows where the wind comes from and blows to;
  *  - the sun: the day's length over sunrise and sunset, an arc between them with
  *    the sun where it is at that hour, and how long until it next rises or sets;
  *  - the moon: its phase's name over an arc like the sun's, between the rise and the
@@ -158,9 +160,61 @@ Item {
             readonly property var hour: el.isNow && el.elementId === "date" ? null : el.sample
             readonly property string value: el.weatherRoot
                 ? el.weatherRoot.metricValue(el.elementId, el.dayIdx, hour, el.coloredValues) : ""
-            ElementIcon {
-                name: el.weatherRoot ? el.weatherRoot.metricIconAt(el.elementId, reading.hour) : ""
+            // the icon, or one drawn in its place: the pressure's gauge and the wind's
+            // compass — which also takes over the wind's direction arrow after its
+            // value — and the air quality's gauge
+            Loader {
                 Layout.alignment: Qt.AlignVCenter
+                sourceComponent: el.elementId === "pressure" ? gaugeIcon
+                               : el.elementId === "wind" ? compassIcon
+                               : el.elementId === "airQuality" ? airIcon : plainIcon
+            }
+            Component {
+                id: plainIcon
+                ElementIcon { name: el.weatherRoot ? el.weatherRoot.metricIconAt(el.elementId, reading.hour) : "" }
+            }
+            Component {
+                id: gaugeIcon
+                PressureGauge {
+                    hPa: el.weatherRoot ? el.weatherRoot._at(reading.hour, "pressure", el.weatherRoot.pressure) : NaN
+                }
+            }
+            Component {
+                id: compassIcon
+                WindCompass {
+                    from: reading.hour && reading.hour.windDir !== undefined && reading.hour.windDir !== null
+                          ? reading.hour.windDir : NaN
+                    // as still as the value says: "0 km/h"
+                    calm: {
+                        var ws = el.weatherRoot ? el.weatherRoot._at(reading.hour, "wind", el.weatherRoot.windSpeed) : NaN;
+                        return !isNaN(ws) && el.weatherRoot.windNum(ws) === 0;
+                    }
+                }
+            }
+            Component {
+                id: airIcon
+                AirGauge { aqi: el.weatherRoot ? el.weatherRoot.airIndex(el.weatherRoot._airAt(reading.hour)) : NaN }
+            }
+            // Air quality and pollen: everything behind the value — each pollutant, each
+            // pollen type — in a tooltip, on hover.
+            readonly property string detail: !el.weatherRoot ? ""
+                : el.elementId === "airQuality" ? el.weatherRoot.airDetail(hour)
+                : el.elementId === "pollen" ? el.weatherRoot.pollenDetail(hour) : ""
+            HoverHandler { id: readingHover }
+            ToolTip {
+                id: detailTip
+                parent: reading
+                visible: readingHover.hovered && reading.detail.length > 0
+                delay: Kirigami.Units.toolTipDelay
+                contentItem: Label {
+                    // the tooltip's own colours (see AlertIndicator)
+                    Kirigami.Theme.colorSet: detailTip.Kirigami.Theme.colorSet
+                    Kirigami.Theme.inherit: false
+                    color: Kirigami.Theme.textColor
+                    textFormat: Text.RichText
+                    text: reading.detail
+                    font: detailTip.font
+                }
             }
             ColumnLayout {
                 spacing: 0
@@ -169,33 +223,17 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
-                    text: el.weatherRoot ? el.weatherRoot.metricLabel(el.elementId, el.dayIdx) : ""
+                    text: el.weatherRoot ? el.weatherRoot.metricLabel(el.elementId, el.dayIdx, reading.hour) : ""
                     font.pixelSize: el.fontPx
                     opacity: 0.7
                 }
-                RowLayout {
-                    spacing: Kirigami.Units.smallSpacing
-                    Label {
-                        Layout.maximumWidth: el.textWidth > 0 ? el.textWidth - (arrow.visible ? arrow.width + parent.spacing : 0) : -1
-                        elide: Text.ElideRight
-                        textFormat: Text.StyledText
-                        text: reading.value.length ? reading.value : "—"
-                        font.pixelSize: el.fontPx
-                        font.weight: el.fontWeight
-                    }
-                    // the wind's direction, as after the Weather Elements' wind
-                    Kirigami.Icon {
-                        id: arrow
-                        visible: el.elementId === "wind" && !!el.sample && !isNaN(el.sample.windDir)
-                        source: Qt.resolvedUrl("../icons/wind-direction.svg")
-                        isMask: true
-                        color: Kirigami.Theme.textColor
-                        roundToIconSize: false
-                        rotation: el.weatherRoot && el.sample ? el.weatherRoot.windArrowRotation(el.sample.windDir) : 0
-                        Layout.preferredWidth: el.weatherRoot ? el.weatherRoot.windArrowSize : 21
-                        Layout.preferredHeight: Layout.preferredWidth
-                        Layout.alignment: Qt.AlignVCenter
-                    }
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    textFormat: Text.StyledText
+                    text: reading.value.length ? reading.value : "—"
+                    font.pixelSize: el.fontPx
+                    font.weight: el.fontWeight
                 }
             }
         }
@@ -430,6 +468,281 @@ Item {
         }
     }
 
+    // ── the pressure gauge ──
+    // In the barometer icon's place: a dial three quarters round, low pressure at its
+    // left end and high at its right, its needle at the hour's pressure (at sea level,
+    // as both providers give it). The scale runs from 963 to 1063 hPa with the standard
+    // 1013 at the top, marked by a gap in the ring; beyond its ends the needle rests on
+    // them. In colour the ring is the scale itself — purple for a deep low, blue for
+    // rain, green about normal, amber for fair weather and orange for a strong high —
+    // else it is faint, and bright from the top to the needle: how far the pressure is
+    // below or above normal. The needle swings to a new hour's pressure, and up from the
+    // low end as the element comes in.
+    component PressureGauge: Canvas {
+        id: gauge
+        property real hPa: NaN
+        readonly property real low: 963
+        readonly property real high: 1063
+        // how far along the scale the needle points: 0 at the low end, 1 at the high
+        property real at: isNaN(hPa) ? 0.5 : Math.max(0, Math.min(1, (hPa - low) / (high - low)))
+        Behavior on at {
+            NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+        }
+        readonly property real sweep: el.arcSweep
+        readonly property bool colored: el.coloredIcons
+        readonly property color lineColor: Kirigami.Theme.textColor
+        // the scale's colours, low to high
+        readonly property var stops: [[0, "#7e57c2"], [0.25, "#42a5f5"], [0.5, "#66bb6a"],
+                                      [0.75, "#ffb300"], [1, "#f4511e"]]
+        function scaleColor(t) {
+            for (var i = 1; i < stops.length; ++i) {
+                if (t > stops[i][0] && i < stops.length - 1) continue;
+                var a = Qt.color(stops[i - 1][1]), b = Qt.color(stops[i][1]);
+                var u = Math.max(0, Math.min(1, (t - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0])));
+                return Qt.rgba(a.r + (b.r - a.r) * u, a.g + (b.g - a.g) * u, a.b + (b.b - a.b) * u, 1);
+            }
+            return lineColor;
+        }
+        implicitWidth: el.iconSize
+        implicitHeight: el.iconSize
+        onAtChanged: requestPaint()
+        onHPaChanged: requestPaint()
+        onSweepChanged: requestPaint()
+        onColoredChanged: requestPaint()
+        onLineColorChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            var ctx = getContext("2d");
+            ctx.reset();
+            var size = Math.min(width, height), cx = width / 2, cy = height / 2;
+            var lw = Math.max(2, size * 0.065), R = size / 2 - lw / 2 - 0.5;
+            if (R <= 0) return;
+            // the ring from its low end (bottom left) round over the top to its high
+            // end (bottom right); `gap`: half the opening at the top, as an angle
+            var start = 0.75 * Math.PI, span = 1.5 * Math.PI, top = 1.5 * Math.PI, gap = lw * 0.6 / R;
+            var c = lineColor, known = !isNaN(hPa), needle = start + span * at * sweep, i;
+            ctx.lineWidth = lw;
+            ctx.lineCap = "butt";
+            if (colored) {
+                // short pieces, each in the colour of its place on the scale, a hair
+                // over their neighbours so no seam shows between them
+                var halves = [[start, top - gap], [top + gap, start + span]], n = 24, over = 0.01;
+                for (var h = 0; h < 2; ++h) {
+                    var a0 = halves[h][0], a1 = halves[h][1];
+                    for (i = 0; i < n; ++i) {
+                        var s0 = a0 + (a1 - a0) * i / n, s1 = a0 + (a1 - a0) * (i + 1) / n;
+                        ctx.strokeStyle = scaleColor(((s0 + s1) / 2 - start) / span);
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, R, s0 - (i > 0 ? over : 0), s1 + (i < n - 1 ? over : 0), false);
+                        ctx.stroke();
+                    }
+                }
+            } else {
+                ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.3);
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, start, top - gap, false);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, top + gap, start + span, false);
+                ctx.stroke();
+                if (known && (needle < top - gap || needle > top + gap)) {
+                    ctx.strokeStyle = c;
+                    ctx.beginPath();
+                    if (needle < top) ctx.arc(cx, cy, R, needle, top - gap, false);
+                    else ctx.arc(cx, cy, R, top + gap, needle, false);
+                    ctx.stroke();
+                }
+            }
+            if (!known) return;
+            // the needle, from a short tail past the hub to just inside the ring
+            var reach = R - lw * 1.5, tail = size * 0.1, dx = Math.cos(needle), dy = Math.sin(needle);
+            ctx.strokeStyle = c;
+            ctx.lineWidth = Math.max(1.5, size * 0.055);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(cx - tail * dx, cy - tail * dy);
+            ctx.lineTo(cx + reach * dx, cy + reach * dy);
+            ctx.stroke();
+            ctx.fillStyle = c;
+            ctx.beginPath();
+            ctx.arc(cx, cy, Math.max(2, size * 0.085), 0, 2 * Math.PI, false);
+            ctx.fill();
+        }
+    }
+
+    // ── the wind compass ──
+    // In the wind icon's place: a compass with north up (its longest mark), a dot on its
+    // rim where the wind comes from and an arrow through the middle the way it blows,
+    // trailing a thin line back to the dot — read from the dot along the arrow. A calm
+    // hour (one the value shows as 0) has a small ring in the middle, as a weather map
+    // marks calm, and no arrow. In colour the dot and the arrow are blue, a darker one on
+    // a light theme to stand out from it; else in the text colour. The arrow turns the
+    // short way round to a new hour's wind, and in from north as the element comes in.
+    component WindCompass: Canvas {
+        id: compass
+        property real from: NaN     // degrees, where the wind comes from: 0 north, 90 east
+        property bool calm: false
+        property real bearing: isNaN(from) ? 0 : from
+        Behavior on bearing {
+            RotationAnimation {
+                duration: Kirigami.Units.longDuration
+                direction: RotationAnimation.Shortest
+                easing.type: Easing.OutCubic
+            }
+        }
+        readonly property real sweep: el.arcSweep
+        readonly property color lineColor: Kirigami.Theme.textColor
+        readonly property color accent: !el.coloredIcons ? lineColor
+            : el.weatherRoot && el.weatherRoot.lightTheme ? "#0288d1" : "#4fc3f7"
+        implicitWidth: el.iconSize
+        implicitHeight: el.iconSize
+        onBearingChanged: requestPaint()
+        onFromChanged: requestPaint()
+        onCalmChanged: requestPaint()
+        onSweepChanged: requestPaint()
+        onAccentChanged: requestPaint()
+        onLineColorChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            var ctx = getContext("2d");
+            ctx.reset();
+            var size = Math.min(width, height), cx = width / 2, cy = height / 2, c = lineColor, k;
+            var lw = Math.max(1.5, size * 0.045), R = size / 2 - lw / 2 - 0.5;
+            if (R <= 0) return;
+            var shown = !calm && !isNaN(from);
+            // the dot's place on the canvas (0 is east there, and north up): turned in
+            // from north the short way round as the element comes in
+            var turn = (((bearing % 360) + 540) % 360 - 180) * sweep;
+            var src = turn * Math.PI / 180 - Math.PI / 2;
+            var dotR = Math.max(2, size * 0.085), gap = shown ? (dotR + lw) / R : 0;
+            // the rim, open round the dot
+            ctx.lineWidth = lw;
+            ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.45);
+            ctx.beginPath();
+            ctx.arc(cx, cy, R, src + gap, src + 2 * Math.PI - gap, false);
+            ctx.stroke();
+            // the marks of north, east, south and west
+            ctx.lineCap = "round";
+            for (k = 0; k < 4; ++k) {
+                var m = -Math.PI / 2 + k * Math.PI / 2, r0 = R - lw * 1.2, r1 = R - lw * (k === 0 ? 3 : 2.2);
+                ctx.lineWidth = lw * (k === 0 ? 1.1 : 0.8);
+                ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, k === 0 ? 1 : 0.55);
+                ctx.beginPath();
+                ctx.moveTo(cx + r0 * Math.cos(m), cy + r0 * Math.sin(m));
+                ctx.lineTo(cx + r1 * Math.cos(m), cy + r1 * Math.sin(m));
+                ctx.stroke();
+            }
+            if (calm) {
+                ctx.strokeStyle = accent;
+                ctx.lineWidth = lw;
+                ctx.beginPath();
+                ctx.arc(cx, cy, size * 0.12, 0, 2 * Math.PI, false);
+                ctx.stroke();
+                return;
+            }
+            if (!shown) return;
+            // along (u) and across (p) the way the wind blows
+            var ux = -Math.cos(src), uy = -Math.sin(src), px = -uy, py = ux;
+            function at(along, across) { return [cx + ux * along + px * across, cy + uy * along + py * across]; }
+            // the arrow: the shape of the Weather Elements' wind arrow, its tip ahead of
+            // the middle, its notched back behind it
+            var tipD = R * 0.58, backD = R * 0.42, halfW = R * 0.44, notch = R * 0.165;
+            var back = at(-(backD - notch), 0), toDot = at(-(R - dotR), 0);
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = lw * 0.9;
+            ctx.beginPath();
+            ctx.moveTo(back[0], back[1]);
+            ctx.lineTo(toDot[0], toDot[1]);
+            ctx.stroke();
+            var tip = at(tipD, 0), right = at(-backD, halfW), left = at(-backD, -halfW);
+            ctx.fillStyle = accent;
+            ctx.beginPath();
+            ctx.moveTo(tip[0], tip[1]);
+            ctx.lineTo(right[0], right[1]);
+            ctx.lineTo(back[0], back[1]);
+            ctx.lineTo(left[0], left[1]);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(cx - ux * R, cy - uy * R, dotR, 0, 2 * Math.PI, false);
+            ctx.fill();
+        }
+    }
+
+    // ── the air quality gauge ──
+    // In the Air quality element: a dial three quarters round as the pressure's, in
+    // six equal parts, one per band of the index in use (main.qml aqiColors), its
+    // needle at the hour's index — along its band, so each band reads as wide whatever
+    // its span. Monochrome, the ring is faint and bright from its start to the needle.
+    // The needle swings to a new hour's index, and up from the start as the element
+    // comes in.
+    component AirGauge: Canvas {
+        id: airGauge
+        property real aqi: NaN
+        property real at: !isNaN(aqi) && el.weatherRoot ? el.weatherRoot.aqiFraction(aqi) : 0
+        Behavior on at {
+            NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+        }
+        readonly property real sweep: el.arcSweep
+        readonly property bool colored: el.coloredIcons
+        readonly property var colors: el.weatherRoot ? el.weatherRoot.aqiColors : []
+        readonly property color lineColor: Kirigami.Theme.textColor
+        implicitWidth: el.iconSize
+        implicitHeight: el.iconSize
+        onAtChanged: requestPaint()
+        onAqiChanged: requestPaint()
+        onSweepChanged: requestPaint()
+        onColoredChanged: requestPaint()
+        onColorsChanged: requestPaint()
+        onLineColorChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            var ctx = getContext("2d");
+            ctx.reset();
+            var size = Math.min(width, height), cx = width / 2, cy = height / 2;
+            var lw = Math.max(2, size * 0.065), R = size / 2 - lw / 2 - 0.5;
+            if (R <= 0 || !colors.length) return;
+            var start = 0.75 * Math.PI, span = 1.5 * Math.PI, n = colors.length, gap = lw * 0.35 / R;
+            var c = lineColor, known = !isNaN(aqi), needle = start + span * at * sweep, i;
+            ctx.lineWidth = lw;
+            ctx.lineCap = "butt";
+            for (i = 0; i < n; ++i) {
+                // each band its part of the ring, a hair of gap between them
+                var a0 = start + span * i / n + (i > 0 ? gap : 0), a1 = start + span * (i + 1) / n - (i < n - 1 ? gap : 0);
+                if (colored) {
+                    ctx.strokeStyle = colors[i];
+                } else {
+                    ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.3);
+                }
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, a0, a1, false);
+                ctx.stroke();
+                if (!colored && known && needle > a0) {
+                    ctx.strokeStyle = c;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, R, a0, Math.min(a1, needle), false);
+                    ctx.stroke();
+                }
+            }
+            if (!known) return;
+            var reach = R - lw * 1.5, tail = size * 0.1, dx = Math.cos(needle), dy = Math.sin(needle);
+            ctx.strokeStyle = c;
+            ctx.lineWidth = Math.max(1.5, size * 0.055);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(cx - tail * dx, cy - tail * dy);
+            ctx.lineTo(cx + reach * dx, cy + reach * dy);
+            ctx.stroke();
+            ctx.fillStyle = c;
+            ctx.beginPath();
+            ctx.arc(cx, cy, Math.max(2, size * 0.085), 0, 2 * Math.PI, false);
+            ctx.fill();
+        }
+    }
+
     // ── the moon ──
     // As the sun: the phase's name above, the moon's pass across the sky — the one the
     // hour falls in, or the next while it is down — and how long until it sets or rises.
@@ -449,7 +762,7 @@ Item {
                 : rises && sets ? Math.max(0, Math.min(1, (el.refUtcMs - pass.riseMs) / (pass.setMs - pass.riseMs)))
                 : 0.5
             function clock(ms) {
-                return isNaN(ms) || !el.weatherRoot ? "—" : el.weatherRoot._sunClock(Solar.toLocalIso(ms, el.utcOffset)) || "—";
+                return isNaN(ms) || !el.weatherRoot ? "—" : el.weatherRoot._sunClock(Solar.toLocalIso(ms + 30000, el.utcOffset)) || "—";
             }
 
             Label {
