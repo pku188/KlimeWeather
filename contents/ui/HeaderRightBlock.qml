@@ -22,6 +22,9 @@
  * or, past five days, when their sliding window doesn't fit on one even showing a
  * single day (it shows fewer days where five don't fit) — and show them on a row of
  * their own under the header instead.
+ *
+ * In the Weather graph the day pills' row starts with the range buttons (rangeShown):
+ * all four where they fit beside the day pills, else one showing the range.
  * Copyright 2026  pku188 — SPDX-License-Identifier: GPL-2.0-or-later
  */
 import QtQuick
@@ -51,8 +54,33 @@ ColumnLayout {
     readonly property int pillsSecondLineHeight: pills.secondLineHeight
     property int pillCount: 0
     property int selectedDay: -1
-    signal dayClicked(int index)
+    signal dayClicked(int index, bool byArrow)   // see DayPills
     signal dayStepped(int delta)
+
+    // The Weather graph's range buttons (RangePills), in the day pills' row before
+    // them, a separator between (up to five days); the other layouts have none.
+    property bool rangeShown: false
+    // the room for that row: from the Weather Elements to the plates' end
+    readonly property real pillsRoom: plateEnd - (pillsLeftBound - viewX)
+    // All four range buttons where they fit on one row beside the day pills (at the
+    // width the day pills want, not the width they get, and at the full gap, so the
+    // answer never changes the room it is worked out for); else one, showing the range
+    // (compact). The room the range takes then, without the gap.
+    readonly property bool rangeFull: pills.oneRowWidth + Kirigami.Units.largeSpacing * 2 + range.fullWidth <= pillsRoom
+    readonly property real rangeSlot: rangeShown ? (rangeFull ? range.fullWidth : range.compactWidth) : 0
+    // Where the view lets them (pillsSlideWhenTight: the Weather graph and the
+    // Detailed view), up to five
+    // day pills slide in a window between arrows when their names don't fit on one
+    // row beside the range (at the full gap) — rather than wrapping onto a second row.
+    property bool pillsSlideWhenTight: false
+    readonly property bool pillsSlide: pillsSlideWhenTight && !pills.byCount
+        && pills.namesWidth + (rangeShown ? rangeSlot + Kirigami.Units.largeSpacing * 2 : 0) > pillsRoom
+    // The gap between the range buttons and the day pills. Half as wide when the day
+    // pills open with an arrow (past five days, or sliding): the arrow takes the
+    // separator's place and brings air of its own round its glyph, so the full gap set
+    // the range apart from the arrow farther than from the first day without one.
+    readonly property real rangeGap: (pills.byCount || pillsSlide) ? Kirigami.Units.largeSpacing : Kirigami.Units.largeSpacing * 2
+    readonly property real rangeRoom: rangeShown ? rangeSlot + rangeGap : 0
 
     // Middle of the location's capitals from the block's top; the view aligns the
     // block so this sits level with the toolbar buttons.
@@ -158,6 +186,8 @@ ColumnLayout {
             readonly property var root: block.weatherRoot
             x: block.plateEnd - implicitWidth
             wrapWidth: block.plateEnd - (block.pillsLeftBound - block.viewX)
+            // on a shared track, reading apart from the day pills under them
+            segmented: true
             // in the order of popupLayouts: the layouts' short names, which the buttons
             // always show (the long ones in a narrow popup wrapped, or swapped back and
             // forth with these)
@@ -165,6 +195,8 @@ ColumnLayout {
                      i18nc("the Weather graph layout's button", "Graph"),
                      i18nc("the Detailed view layout's button", "Details")]
             selectedIndex: root ? root.popupLayouts.indexOf(root.popupLayout) : -1
+            // each with its key in the popup: 1, 2, 3
+            tooltips: root ? labels.map(function (l, i) { return root.keyedTip(l, String(i + 1)); }) : []
             fontPx: root ? root.layoutButtonFontSize : Kirigami.Theme.defaultFont.pixelSize
             onPicked: (index) => { if (root) root.setLayout(root.popupLayouts[index]); }
             // and the wheel keeps switching them until the pointer moves (main.qml
@@ -190,13 +222,35 @@ ColumnLayout {
             visible: pillsLine.shown
             // rows are right-aligned within the pills' own width
             x: block.plateEnd - implicitWidth
-            // from the room beside the Weather Elements to the plates' end
-            wrapWidth: block.plateEnd - (block.pillsLeftBound - block.viewX)
+            // from the room beside the Weather Elements to the plates' end, less the
+            // range buttons' room in the Weather graph
+            wrapWidth: block.pillsRoom - block.rangeRoom
+            slide: block.pillsSlide
             weatherRoot: block.weatherRoot
             count: block.pillCount
             selectedDay: block.selectedDay
-            onDayClicked: (index) => block.dayClicked(index)
+            onDayClicked: (index, byArrow) => block.dayClicked(index, byArrow)
             onDayStepped: (delta) => block.dayStepped(delta)
+        }
+        // The range buttons end a gap before the day pills' plates, level with their
+        // first row, with a faint separator in the middle of the gap. Where the day
+        // pills open with an arrow (past five days, or sliding), the gap goes without one.
+        RangePills {
+            id: range
+            visible: pillsLine.shown && block.rangeShown
+            compact: !block.rangeFull
+            weatherRoot: block.weatherRoot
+            x: pills.x - block.rangeGap - implicitWidth
+            y: Math.round((pills.rowHeight - rowHeight) / 2)
+        }
+        Rectangle {
+            visible: range.visible && !pills.windowed
+            width: 1
+            height: Math.round(range.rowHeight * 0.6)
+            x: pills.x - Math.round(block.rangeGap / 2)
+            y: range.y + Math.round((range.rowHeight - height) / 2)
+            color: Kirigami.Theme.textColor
+            opacity: 0.25
         }
     }
 

@@ -73,8 +73,15 @@ function _sun(d) {
     var eps = RAD * (23.4392911 - 0.013004167 * T);
     var m = RAD * (357.5291 + 0.98560028 * d);   // mean anomaly
     var c = RAD * (1.9148 * Math.sin(m) + 0.02 * Math.sin(2 * m) + 0.0003 * Math.sin(3 * m));
-    var l = m + c + RAD * 102.9372 + Math.PI;     // ecliptic longitude
-    return { ra: _ra(l, 0, eps), dec: _dec(l, 0, eps) };
+    // ecliptic longitude: from the perihelion's longitude of date (Meeus Ch. 25: it
+    // moves 1.71946° a century, precession and its own advance), with aberration and
+    // the leading nutation term, so it is apparent and of date as the moon's below is.
+    // From the fixed J2000 perihelion the sun sat ~0.46° behind in 2026, and new and
+    // full moons (_elongation) came ~55 minutes early.
+    var om = RAD * (125.04452 - 1934.136261 * T);
+    var l = m + c + RAD * 102.9372 + Math.PI
+          + RAD * (1.71946 * T - 20.4898 / 3600 - (17.20 / 3600) * Math.sin(om));
+    return { ra: _ra(l, 0, eps), dec: _dec(l, 0, eps), lon: l };
 }
 
 function _moon(d) {
@@ -111,7 +118,7 @@ function _moon(d) {
     var l = RAD * (Lp + sl * 1e-6 + dPsi);
     var b = RAD * (sb * 1e-6);
     var km = 385000.56 + sr * 1e-3;
-    return { ra: _ra(l, b, eps), dec: _dec(l, b, eps), km: km, dPsi: dPsi, eps: eps };
+    return { ra: _ra(l, b, eps), dec: _dec(l, b, eps), km: km, dPsi: dPsi, eps: eps, lon: l };
 }
 
 // Signed height (radians) of the moon's upper limb above the apparent horizon at `ms` (UTC).
@@ -146,6 +153,59 @@ function phase(ms) {
 // The phases' Meteocons icons, in order from the new moon.
 var PHASES = ["moon-new", "moon-waxing-crescent", "moon-first-quarter", "moon-waxing-gibbous",
               "moon-full", "moon-waning-gibbous", "moon-last-quarter", "moon-waning-crescent"];
+var SYNODIC_DAYS = 29.530588853;
+
+// The moon's elongation east of the sun along the ecliptic, as a fraction of the
+// cycle: 0 at the new moon and 0.5 at the full moon, which is how those moments are
+// defined. It grows steadily with time, as phase() doesn't near those two moments:
+// the sun-moon-earth angle it is read from never quite reaches 0° or 180° (the moon
+// passes above or below the line), so phase() jumps across 0.5 and 0 instead.
+function _elongation(ms) {
+    var d = _days(ms);
+    var e = (_moon(d).lon - _sun(d).lon) / (2 * Math.PI);
+    return e - Math.floor(e);
+}
+// The moment within three days of `guess` (UTC ms) that the elongation reaches
+// `target` (0 new moon, 0.5 full moon), by bisection: the moon's uneven motion keeps
+// it within about half a day of an estimate at the mean rate.
+function _phaseMoment(guess, target) {
+    var lo = guess - 3 * DAY_MS, hi = guess + 3 * DAY_MS;
+    for (var i = 0; i < 26; ++i) {   // six days halved 26 times: to the second
+        var mid = (lo + hi) / 2;
+        if (((_elongation(mid) - target + 1.5) % 1) - 0.5 < 0) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+}
+// UTC ms of the first time after `ms` (dir +1), or the last at or before it (dir -1),
+// that the moon reaches `target` (0 new moon, 0.5 full moon).
+function _phaseFrom(ms, target, dir) {
+    var ahead = target - _elongation(ms);
+    ahead -= Math.floor(ahead);                       // the cycle's share still to go, 0–1
+    var share = dir > 0 ? (ahead > 0 ? ahead : 1) : ahead - 1;
+    var t = _phaseMoment(ms + share * SYNODIC_DAYS * DAY_MS, target);
+    // an estimate just across the moment finds the other side's: one cycle on
+    if (dir > 0 && t <= ms) t = _phaseMoment(t + SYNODIC_DAYS * DAY_MS, target);
+    if (dir < 0 && t > ms)  t = _phaseMoment(t - SYNODIC_DAYS * DAY_MS, target);
+    return t;
+}
+
+/*
+ * Extended phase info for the Detailed view's Moon tooltip: illumination %,
+ * lunar age in days since the last new moon, and the next full & new moon UTC
+ * timestamps.
+ */
+function phaseDetails(ms) {
+    var p = phase(ms);
+    return {
+        phase:      p.phase,
+        lit:        p.lit,
+        litPct:     Math.round(p.lit * 100),
+        index:      p.index,
+        ageDays:    (ms - _phaseFrom(ms, 0, -1)) / DAY_MS,
+        nextFullMs: _phaseFrom(ms, 0.5, 1),
+        nextNewMs:  _phaseFrom(ms, 0, 1)
+    };
+}
 
 // The first time from `fromMs` on (dir +1) or back (dir -1) that the moon crosses the
 // horizon, within a day and a half; NaN if it doesn't. Steps by 10 minutes to bracket

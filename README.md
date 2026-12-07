@@ -22,7 +22,7 @@ This is a fork of [Bare Weather](https://github.com/bvlthvzvr/BareWeather), pres
 
 ### Readouts you pick
 
-- Up to **10 days** of forecast with a wide range of **Weather Elements**: air pressure, air quality, cloud cover, date, dew point, feels like, high/low temperature, humidity, moon phase, pollen, hourly or daily precipitation, snowfall, sunrise/sunset, UV index, visibility, and wind (with a direction arrow).
+- Up to **10 days** of forecast with a wide range of **Weather Elements**: air pressure, air quality, cloud cover, date, dew point, feels like, high/low temperature, humidity, moon phase, pollen, hourly or daily precipitation, snowfall, sunrise/sunset, sunshine, UV index, visibility, and wind (with a direction arrow).
 - Display any Weather Elements on your **panel**, arranged in any order via drag-and-drop. On a vertical panel, they automatically wrap onto multiple lines.
 - Customizable units and time format, following your system locale by default.
 

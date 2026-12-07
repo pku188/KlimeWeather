@@ -1,7 +1,8 @@
 /*
- * A step back and a step forward, left of the refresh button where the Weather graph
- * has its zoom (WeatherToolbar): the Detailed view's previous and next hour, the Daily
- * forecast's hourly cards a mouse wheel notch either way. The wheel does both too, but a touchpad's fine steps make
+ * A step back and a step forward, left of the refresh button (WeatherToolbar): the
+ * Detailed view's previous and next hour, the Daily forecast's hourly cards and the
+ * Weather graph a mouse wheel notch either way (in the graph's overview, a day). The
+ * wheel does all of it too, but a touchpad's fine steps make
  * that hard to do a step at a time. At either end the button that would go further is
  * disabled: no hover plate, no tooltip, dimmed.
  * Copyright 2026  pku188 — SPDX-License-Identifier: GPL-2.0-or-later
@@ -27,7 +28,8 @@ Row {
         enabled: steps.canBack
         disabledOpacity: 0.5
         onClicked: steps.stepped(-1)
-        ToolTip.text: steps.backText
+        // with the key that does the same (the popup's Left / Right)
+        ToolTip.text: steps.root ? steps.root.keyedTip(steps.backText, "←") : steps.backText
     }
     ToolbarButton {
         glyphSize: steps.iconSize
@@ -35,6 +37,6 @@ Row {
         enabled: steps.canForward
         disabledOpacity: 0.5
         onClicked: steps.stepped(1)
-        ToolTip.text: steps.forwardText
+        ToolTip.text: steps.root ? steps.root.keyedTip(steps.forwardText, "→") : steps.forwardText
     }
 }

@@ -57,6 +57,102 @@ Item {
     implicitWidth: loader.item ? loader.item.implicitWidth : 0
     implicitHeight: loader.item ? loader.item.implicitHeight : 0
 
+    // Extra breakdown shown in a rich-text hover tooltip for elements that expose one.
+    readonly property string detailText: loader.item && loader.item.detail ? loader.item.detail : ""
+    readonly property bool hasDetail: detailText.length > 0
+    // The tooltip shows on hover after the usual delay, and a click shows it at once
+    // or hides it. One hidden by a click stays hidden while the pointer stays (hover
+    // alone would bring it back after the delay); leaving the element hides it and
+    // resets both. On a touch screen a tap shows it, and it goes with a second tap or
+    // a tap anywhere else (the tooltip's own close policy, see onClosed).
+    property bool tipPinned: false      // shown by a click
+    property bool tipDismissed: false   // hidden by a click while hovered
+    // the hover highlight and the info cues, lit while hovered or shown by a tap
+    readonly property bool tipLit: elHover.hovered || tipPinned
+    function toggleTip() {
+        if (detailTip.visible) {
+            tipPinned = false;
+            tipDismissed = true;
+        } else {
+            tipDismissed = false;
+            tipPinned = true;   // its delay drops to 0 with this
+            // A hover's delay may be running already, which a new delay doesn't
+            // restart: opening now shows it without waiting for that.
+            detailTip.open();
+        }
+    }
+    HoverHandler {
+        id: elHover
+        enabled: el.hasDetail
+        onHoveredChanged: if (!hovered) { el.tipPinned = false; el.tipDismissed = false; }
+    }
+    TapHandler {
+        enabled: el.hasDetail
+        onTapped: el.toggleTip()
+    }
+    Rectangle {
+        z: -1
+        anchors.fill: parent
+        anchors.margins: -Kirigami.Units.smallSpacing
+        radius: Kirigami.Units.cornerRadius * 1.5
+        color: el.tipLit && el.hasDetail
+               ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
+                         Kirigami.Theme.textColor.b, 0.06)
+               : "transparent"
+        Behavior on color { ColorAnimation { duration: 150 } }
+    }
+    ToolTip {
+        id: detailTip
+        parent: el
+        visible: el.hasDetail && !el.tipDismissed && (el.tipPinned || elHover.hovered)
+        delay: el.tipPinned ? 0 : Kirigami.Units.toolTipDelay
+        // closed by the tooltip itself (Escape, or a press elsewhere): no longer pinned
+        onClosed: el.tipPinned = false
+        contentItem: Label {
+            // the tooltip's own colours (see AlertIndicator)
+            Kirigami.Theme.colorSet: detailTip.Kirigami.Theme.colorSet
+            Kirigami.Theme.inherit: false
+            color: Kirigami.Theme.textColor
+            textFormat: Text.RichText
+            text: el.detailText
+            font: detailTip.font
+        }
+    }
+
+    // Subtle visual cue beside elements that contain extra information in their tooltip.
+    component InfoCue: Item {
+        id: cue
+        property bool hovered: false
+        property int size: Math.max(10, Math.round(el.fontPx * 0.78))
+        implicitWidth: size
+        implicitHeight: size
+        opacity: hovered ? 0.88 : 0.34
+        Behavior on opacity { NumberAnimation { duration: 140 } }
+        Rectangle {
+            anchors.fill: parent
+            radius: width / 2
+            color: "transparent"
+            border.width: 1
+            border.color: Kirigami.Theme.textColor
+            Rectangle {
+                width: Math.max(1.5, Math.round(parent.width * 0.15))
+                height: width
+                radius: width / 2
+                color: Kirigami.Theme.textColor
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round(parent.height * 0.21)
+            }
+            Rectangle {
+                width: Math.max(1.5, Math.round(parent.width * 0.15))
+                height: Math.max(3, Math.round(parent.height * 0.33))
+                radius: width / 2
+                color: Kirigami.Theme.textColor
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Math.round(parent.height * 0.46)
+            }
+        }
+    }
+
     Loader {
         id: loader
         sourceComponent: el.elementId === "sun" ? sunComponent
@@ -195,37 +291,34 @@ Item {
                 id: airIcon
                 AirGauge { aqi: el.weatherRoot ? el.weatherRoot.airIndex(el.weatherRoot._airAt(reading.hour)) : NaN }
             }
-            // Air quality and pollen: everything behind the value — each pollutant, each
-            // pollen type — in a tooltip, on hover.
-            readonly property string detail: !el.weatherRoot ? ""
-                : el.elementId === "airQuality" ? el.weatherRoot.airDetail(hour)
-                : el.elementId === "pollen" ? el.weatherRoot.pollenDetail(hour) : ""
-            HoverHandler { id: readingHover }
-            ToolTip {
-                id: detailTip
-                parent: reading
-                visible: readingHover.hovered && reading.detail.length > 0
-                delay: Kirigami.Units.toolTipDelay
-                contentItem: Label {
-                    // the tooltip's own colours (see AlertIndicator)
-                    Kirigami.Theme.colorSet: detailTip.Kirigami.Theme.colorSet
-                    Kirigami.Theme.inherit: false
-                    color: Kirigami.Theme.textColor
-                    textFormat: Text.RichText
-                    text: reading.detail
-                    font: detailTip.font
-                }
-            }
+            // Rich-text breakdown shown on hover (pressure trend, cloud layers, UV peak,
+            // wind Beaufort, sunshine/solar stats, air pollutants + dust, pollen).
+            readonly property string detail: el.weatherRoot
+                ? el.weatherRoot.metricDetail(el.elementId, el.dayIdx, hour) : ""
             ColumnLayout {
                 spacing: 0
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredWidth: el.textWidth > 0 ? el.textWidth : -1
-                Label {
+                RowLayout {
+                    id: labelRow
                     Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: el.weatherRoot ? el.weatherRoot.metricLabel(el.elementId, el.dayIdx, reading.hour) : ""
-                    font.pixelSize: el.fontPx
-                    opacity: 0.7
+                    spacing: 4
+                    Label {
+                        Layout.maximumWidth: el.textWidth > 0
+                            ? Math.max(0, el.textWidth - (readingCue.visible ? readingCue.implicitWidth + labelRow.spacing : 0))
+                            : Number.POSITIVE_INFINITY
+                        elide: Text.ElideRight
+                        text: el.weatherRoot ? el.weatherRoot.metricLabel(el.elementId, el.dayIdx, reading.hour) : ""
+                        font.pixelSize: el.fontPx
+                        opacity: 0.7
+                    }
+                    InfoCue {
+                        id: readingCue
+                        visible: el.hasDetail
+                        hovered: el.tipLit
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 Label {
                     Layout.fillWidth: true
@@ -245,6 +338,7 @@ Item {
         RowLayout {
             id: weatherBlock
             spacing: el.iconGap
+            readonly property string detail: ""
             readonly property var hour: el.sample
             // The current hour shows what the header does — the current temperature
             // rather than the hour's forecast, which can round a degree apart. Another
@@ -323,12 +417,21 @@ Item {
             // how far along its arc the sun is: 0 at sunrise, 1 at sunset
             readonly property real along: !known ? 0 : up ? (t - rise.getTime()) / (set.getTime() - rise.getTime())
                                         : (t < rise.getTime() ? 0 : 1)
+            readonly property string detail: el.weatherRoot ? el.weatherRoot.sunDetail(el.dayIdx, el.day) : ""
 
-            Label {
+            RowLayout {
                 Layout.alignment: Qt.AlignHCenter
-                text: sunBlock.known ? el.duration(sunBlock.set.getTime() - sunBlock.rise.getTime()) : "—"
-                font.pixelSize: el.fontPx
-                font.weight: el.fontWeight
+                spacing: 5
+                Label {
+                    text: sunBlock.known ? el.duration(sunBlock.set.getTime() - sunBlock.rise.getTime()) : "—"
+                    font.pixelSize: el.fontPx
+                    font.weight: el.fontWeight
+                }
+                InfoCue {
+                    visible: el.hasDetail
+                    hovered: el.tipLit
+                    Layout.alignment: Qt.AlignVCenter
+                }
             }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
@@ -764,12 +867,21 @@ Item {
             function clock(ms) {
                 return isNaN(ms) || !el.weatherRoot ? "—" : el.weatherRoot._sunClock(Solar.toLocalIso(ms + 30000, el.utcOffset)) || "—";
             }
+            readonly property string detail: el.weatherRoot ? el.weatherRoot.moonDetail(el.refUtcMs, el.utcOffset) : ""
 
-            Label {
+            RowLayout {
                 Layout.alignment: Qt.AlignHCenter
-                text: el.weatherRoot ? el.weatherRoot.moonPhaseNames[moonBlock.phase.index] : ""
-                font.pixelSize: el.fontPx
-                font.weight: el.fontWeight
+                spacing: 5
+                Label {
+                    text: el.weatherRoot ? el.weatherRoot.moonPhaseNames[moonBlock.phase.index] : ""
+                    font.pixelSize: el.fontPx
+                    font.weight: el.fontWeight
+                }
+                InfoCue {
+                    visible: el.hasDetail
+                    hovered: el.tipLit
+                    Layout.alignment: Qt.AlignVCenter
+                }
             }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter

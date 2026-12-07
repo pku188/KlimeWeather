@@ -11,11 +11,15 @@
 // on the first row, then the hour's weather and temperature ("weather"), then the
 // rest of the Weather Elements, and last the air: its quality, visibility and pollen
 // (the Detailed view's own).
-var all = ["sun", "date", "moon", "weather", "feelsLike", "hiLo", "wind", "precipRate", "precipSum", "pressure",
-           "uv", "cloud", "dewPoint", "humidity", "snowSum", "airQuality", "visibility", "pollen"];
+var all = ["sun", "date", "moon", "weather", "feelsLike", "hiLo", "wind", "precipRate", "precipSum",
+        "pressure", "dewPoint", "humidity", "uv", "sunshine", "cloud", "airQuality", "visibility", "snowSum",
+        "solar", "pollen"];
+// Elements omitted from the default Detailed view list so they appear in the
+// top "Add to view" list (Appearance → Detailed view) until added.
+var defaultHidden = ["solar", "pollen"];
 
-// The stored list, without unknown or repeated ids; never edited (empty): all of them,
-// in the order above.
+// The stored list, without unknown or repeated ids; never edited (empty): all of them
+// except defaultHidden, in the order above.
 function parse(json) {
     if (json) {
         var list;
@@ -31,7 +35,8 @@ function parse(json) {
             return out;
         }
     }
-    return all.map(function (id) { return { id: id, shown: true }; });
+    return all.filter(function (id) { return defaultHidden.indexOf(id) < 0; })
+              .map(function (id) { return { id: id, shown: true }; });
 }
 
 // The list as stored.

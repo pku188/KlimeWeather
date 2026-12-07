@@ -212,7 +212,7 @@ Item {
         dealRun++;
         if (!iconsLive) iconsLiveTimer.restart();
     }
-    Component.onCompleted: { syncTimelineModel(); redeal(); }
+    Component.onCompleted: { syncTimelineModel(); if (visible && onScreen) redeal(); }
     onVisibleChanged: if (visible) redeal()
     Connections {
         target: full.weatherRoot
@@ -222,7 +222,7 @@ Item {
                 hourlyFlick.contentX = 0;   // always reopen on today's tab
                 full.chosenDay = -1;
                 dayTabsBox.keepSelectedShown(false);   // today's tab in view at once
-                full.redeal();
+                if (full.visible) full.redeal();
             }
         }
     }
@@ -438,6 +438,18 @@ Item {
         scrollToDay(to);
     }
 
+    // Home / 0 in the popup: back to the current hour, the strip's start, with today
+    // selected again as the strip there shows it.
+    function goNow() {
+        pendingDay = -1;
+        chosenDay = -1;
+        if (_stripTarget < 0.5) return;
+        scrollAnim.stop();
+        scrollAnim.duration = scrollAnim.quickMs;
+        scrollAnim.from = hourlyFlick.contentX;
+        scrollAnim.to = 0;
+        scrollAnim.start();
+    }
     function scrollToDay(dayIdx) {
         var target = Math.min(dayCardX(dayIdx),
                               Math.max(0, hourlyFlick.contentWidth - hourlyFlick.width));
@@ -721,11 +733,16 @@ Item {
                             required property var modelData
 
                             // the widest of its contents (see dayTabsBox.tabContentWidth)
-                            readonly property real contentWidth: Math.max(
-                                Math.ceil(tabNameBold.advanceWidth(tabName.text)),
-                                !weatherRoot || weatherRoot.showDayDate ? tabDate.implicitWidth : 0,
-                                weatherRoot ? weatherRoot.dailyIconSize : 24,
-                                tabHiLo.implicitWidth)
+                            // (it reads the bold font too, so a new font measures
+                            // again: advanceWidth() is a call a binding doesn't watch)
+                            readonly property real contentWidth: {
+                                var _font = tabNameBold.font;
+                                return Math.max(
+                                    Math.ceil(tabNameBold.advanceWidth(tabName.text)),
+                                    !weatherRoot || weatherRoot.showDayDate ? tabDate.implicitWidth : 0,
+                                    weatherRoot ? weatherRoot.dailyIconSize : 24,
+                                    tabHiLo.implicitWidth);
+                            }
                             onContentWidthChanged: Qt.callLater(dayTabsBox.measureTabs)
                             Component.onCompleted: Qt.callLater(dayTabsBox.measureTabs)
                             // in view, or partly while the strip slides: its icon may play

@@ -21,9 +21,15 @@ Item {
 
     property var weatherRoot
 
-    readonly property bool vertical: !!weatherRoot && weatherRoot.panelVertical
-    readonly property real thickness: vertical ? width : height
-    readonly property int iconPx: Math.round(thickness * (weatherRoot ? weatherRoot.panelIconPercent : 130) / 100)
+    readonly property bool inTray: !!weatherRoot && weatherRoot.inSystemTray
+    readonly property bool vertical: !inTray && !!weatherRoot && weatherRoot.panelVertical
+    readonly property real thickness: inTray ? Math.min(width, height) : (vertical ? width : height)
+    readonly property bool _trayUsesMeteocons: !!weatherRoot && weatherRoot.hasLocation && weatherRoot.heroCode >= 0
+        && (!weatherRoot.panelColorIcon || weatherRoot.iconPackIsMeteocons
+            || (weatherRoot.iconPackIsMask && weatherRoot.elementWeatherPack(true) !== null))
+    readonly property int iconPx: inTray
+        ? Math.max(1, Math.round(thickness * (_trayUsesMeteocons ? 1.22 : 1.0)))
+        : Math.round(thickness * (weatherRoot ? weatherRoot.panelIconPercent : 130) / 100)
     readonly property int tempPx: Math.round(thickness * (weatherRoot ? weatherRoot.panelFontPercent : 72) / 100)
     readonly property int secondaryPx: Math.round(thickness * (weatherRoot ? weatherRoot.panelSecondaryPercent : 37) / 100)
     // Space between two elements on a line: none beside the weather icon, whose
@@ -45,30 +51,53 @@ Item {
 
     // The elements shown, in order. With no location just the pin, which opens the
     // settings; with every element hidden the weather icon, so there is always
-    // something to click.
+    // something to click. Inside the System Tray's square icon cell, only one item
+    // fits cleanly: the weather icon by default, or the temperature alone if the user
+    // hid the icon and kept temperature on.
     readonly property var shownIds: {
         if (!weatherRoot) return [];
         if (!weatherRoot.hasLocation) return ["icon"];
         var ids = weatherRoot.panelElements.filter(function (el) { return el.shown; })
                                            .map(function (el) { return el.id; });
+        if (inTray) {
+            if (ids.indexOf("icon") < 0 && ids.indexOf("temp") >= 0) return ["temp"];
+            return ["icon"];
+        }
         return ids.length > 0 ? ids : ["icon"];
     }
 
     // The panel gives the widget exactly what the elements take along the panel, so
     // nothing is clipped and nothing overlaps the neighbours; across it, the panel's
-    // thickness.
+    // thickness. In the System Tray the tray owns our square slot, so don't pin Layout.*
+    // to contentWidth/contentHeight.
     property real contentWidth: 0
     property real contentHeight: 0
-    Layout.minimumWidth:    vertical ? 0 : contentWidth
-    Layout.preferredWidth:  vertical ? -1 : contentWidth
-    Layout.maximumWidth:    vertical ? Infinity : contentWidth
-    Layout.minimumHeight:   vertical ? contentHeight : 0
-    Layout.preferredHeight: vertical ? contentHeight : -1
-    Layout.maximumHeight:   vertical ? contentHeight : Infinity
+    implicitWidth:  inTray ? Kirigami.Units.iconSizes.smallMedium : contentWidth
+    implicitHeight: inTray ? Kirigami.Units.iconSizes.smallMedium : contentHeight
+    Layout.minimumWidth:    inTray ? 0 : (vertical ? 0 : contentWidth)
+    Layout.preferredWidth:  inTray ? -1 : (vertical ? -1 : contentWidth)
+    Layout.maximumWidth:    inTray ? Infinity : (vertical ? Infinity : contentWidth)
+    Layout.minimumHeight:   inTray ? 0 : (vertical ? contentHeight : 0)
+    Layout.preferredHeight: inTray ? -1 : (vertical ? contentHeight : -1)
+    Layout.maximumHeight:   inTray ? Infinity : (vertical ? contentHeight : Infinity)
 
+    // Left-click toggles the popup on a normal panel; in the System Tray, let left-click
+    // pass through to Plasma's tray item handler so switching between tray applets works
+    // natively. Middle-click refreshes weather and alerts in both places.
     MouseArea {
         anchors.fill: parent
-        onClicked: if (weatherRoot) weatherRoot.expanded = !weatherRoot.expanded
+        acceptedButtons: compact.inTray ? Qt.MiddleButton : (Qt.LeftButton | Qt.MiddleButton)
+        onClicked: (mouse) => {
+            if (!weatherRoot) return;
+            if (mouse.button === Qt.MiddleButton) {
+                if (!weatherRoot.loading) {
+                    weatherRoot.fetchWeather();
+                    weatherRoot.fetchAlerts();
+                }
+            } else {
+                weatherRoot.expanded = !weatherRoot.expanded;
+            }
+        }
     }
 
     Repeater {
@@ -81,7 +110,7 @@ Item {
             iconPx: compact.iconPx
             tempPx: compact.tempPx
             secondaryPx: compact.secondaryPx
-            maxWidth: compact.vertical ? compact.width : Infinity
+            maxWidth: (compact.vertical || compact.inTray) ? compact.width : Infinity
             onImplicitWidthChanged: compact.scheduleLayout()
             onImplicitHeightChanged: compact.scheduleLayout()
             onPresentChanged: compact.scheduleLayout()
@@ -93,7 +122,7 @@ Item {
     // In the secondary font, so they scale with it.
     Repeater {
         id: separators
-        model: compact.separator.length > 0 ? Math.max(0, compact.shownIds.length - 1) : 0
+        model: !compact.inTray && compact.separator.length > 0 ? Math.max(0, compact.shownIds.length - 1) : 0
         delegate: Text {
             visible: false
             text: compact.separator
@@ -107,6 +136,7 @@ Item {
     }
     onWidthChanged: scheduleLayout()
     onHeightChanged: scheduleLayout()
+    onInTrayChanged: scheduleLayout()
     onGapChanged: scheduleLayout()
     onSpacingChanged: scheduleLayout()
 
@@ -160,6 +190,16 @@ Item {
                 el.y = y + Math.round((height - el.implicitHeight) / 2);
                 x += el.implicitWidth;
             }
+        }
+        if (compact.inTray) {
+            if (items.length > 0) {
+                var solo = items[0];
+                solo.x = Math.round((compact.width - solo.implicitWidth) / 2);
+                solo.y = Math.round((compact.height - solo.implicitHeight) / 2);
+            }
+            compact.contentWidth = compact.width;
+            compact.contentHeight = compact.height;
+            return;
         }
         // the lines: one on a horizontal panel
         var lines = [], line = null;

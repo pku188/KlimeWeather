@@ -14,6 +14,11 @@
  * Elements, the window shows fewer (windowSize), down to one, and only where even
  * that doesn't fit do the views move it under the header (fitsBeside). Up to five
  * days, the names alone.
+ *
+ * Up to five days the window also opens where a view asks for it (slide): in the
+ * Weather graph and the Detailed view, when the names don't fit on one row beside the
+ * Weather Elements (and the graph's range buttons). As many days as fit then show between the arrows, without dates,
+ * instead of the pills wrapping onto a second row.
  * Copyright 2026  pku188 — SPDX-License-Identifier: GPL-2.0-or-later
  */
 import QtQuick
@@ -24,7 +29,9 @@ PillRow {
     property var weatherRoot: null
     property int count: 0
     property int selectedDay: -1
-    signal dayClicked(int index)
+    // A day picked: by its own pill, or by an arrow bringing it in (byArrow), which
+    // the graph's overview tells apart (a day's pill opens its hours there).
+    signal dayClicked(int index, bool byArrow)
     signal dayStepped(int delta)
 
     // the days there are pills for: as many as asked, as far as the forecast goes
@@ -35,10 +42,15 @@ PillRow {
     // (wrapWidth) where five don't. The pills then keep their place in the header, and
     // the graph its height, rather than moving under the header as a row of their own.
     readonly property int maxWindow: 5
-    readonly property bool windowed: dayCount > maxWindow
+    // Windowed for the count (past five days, with dates), or because the view asks
+    // for it up to five days (slide, without dates), when the names don't fit.
+    property bool slide: false
+    readonly property bool byCount: dayCount > maxWindow
+    readonly property bool windowed: byCount || (slide && dayCount > 1)
     readonly property int windowSize: {
-        if (!windowed || wrapWidth <= 0) return maxWindow;
-        for (var k = maxWindow; k > 1; --k)
+        var cap = byCount ? maxWindow : dayCount;
+        if (!windowed || wrapWidth <= 0) return cap;
+        for (var k = cap; k > 1; --k)
             if (_widestFor(k) <= wrapWidth) return k;
         return 1;
     }
@@ -75,9 +87,10 @@ PillRow {
         if (days.windowed) out.push("");
         return out;
     }
-    // windowed, each day's date under its name, in the system's date format
+    // windowed for the count, each day's date under its name, in the system's date
+    // format (a window for want of room shows the names alone)
     subLabels: {
-        if (!windowed) return [];
+        if (!byCount) return [];
         var out = [""];
         for (var i = _first; i < _first + windowSize; ++i) out.push(_date(i));
         out.push("");
@@ -106,11 +119,11 @@ PillRow {
             // move this arrow from under the pointer: the row keeps its width (and the
             // arrow its place) until the pointer leaves it.
             days.holdWidth();
-            days.dayClicked(days._first - 1);
+            days.dayClicked(days._first - 1, true);
         } else if (days.windowed && index === days.labels.length - 1) {
-            if (days._moreAfter) days.dayClicked(days._first + days.windowSize);
+            if (days._moreAfter) days.dayClicked(days._first + days.windowSize, true);
         } else {
-            days.dayClicked(days._first + index - days._lead);
+            days.dayClicked(days._first + index - days._lead, false);
         }
     }
     onStepped: (delta) => days.dayStepped(delta)
@@ -121,12 +134,20 @@ PillRow {
         function onExpandedChanged() { days.releaseHold(); }
     }
 
-    // Each day's pill width, windowed (its name, with its date under it).
+    // Each day's pill width: its name, with its date under it past five days. Whatever
+    // the room or the window, so the views can decide from it whether the pills slide
+    // without that decision changing what it is worked out from.
     readonly property var _dayWidths: {
-        if (!windowed || !weatherRoot) return [];
-        var _font = fontPx, out = [];
-        for (var i = 0; i < dayCount; ++i) out.push(pillWidth(weatherRoot.dayName(i, true), _date(i), ""));
+        if (!weatherRoot) return [];
+        var _font = measuredIn, out = [];   // a new font measures again (PillRow)
+        for (var i = 0; i < dayCount; ++i) out.push(pillWidth(weatherRoot.dayName(i, true), byCount ? _date(i) : "", ""));
         return out;
+    }
+    // every day side by side, without arrows
+    readonly property real namesWidth: {
+        var w = 0;
+        for (var i = 0; i < _dayWidths.length; ++i) w += _dayWidths[i];
+        return _dayWidths.length ? w + (_dayWidths.length - 1) * spacing : 0;
     }
     // The widest a window of k days gets, over every place it can be: how many days
     // the window shows, and whether it fits beside the Weather Elements, are decided
@@ -141,6 +162,11 @@ PillRow {
         return widest;
     }
     readonly property real widestWidth: windowed ? _widestFor(windowSize) : 0
+    // The pills' width on one row as they would be with all the room they want: five
+    // days at their widest past five days, else every day side by side. Whatever the
+    // room, so a view can decide what else fits beside them (the graph's range buttons)
+    // without that decision changing the room it is made for.
+    readonly property real oneRowWidth: byCount ? _widestFor(Math.min(maxWindow, dayCount)) : namesWidth
     // Whether the pills fit beside the Weather Elements (wrapWidth): windowed on one
     // row at its widest, otherwise on at most two rows.
     readonly property bool fitsBeside: windowed ? (wrapWidth <= 0 || widestWidth <= wrapWidth) : rows <= 2

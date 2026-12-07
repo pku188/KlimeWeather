@@ -86,6 +86,11 @@
     <entry name="pressureUnit" type="String">
       <default>auto</default>
     </entry>
+    <!-- air pressure reference level: seaLevel (mean sea level, standard) or surface
+         (station pressure at the location's elevation) -->
+    <entry name="pressureReference" type="String">
+      <default>seaLevel</default>
+    </entry>
     <!-- precipitation unit: auto (follows the system locale's measurement system), mm
          or in. Snowfall follows it: centimetres with mm, inches with in. -->
     <entry name="precipUnit" type="String">
@@ -324,6 +329,11 @@
     <entry name="detailedAirElementsAdded" type="Bool">
       <default>false</default>
     </entry>
+    <!-- One-time marker: sunshine duration and solar radiation were added to the end
+         of an edited detailedViewElements list (main.qml). -->
+    <entry name="detailedSolarElementsAdded" type="Bool">
+      <default>false</default>
+    </entry>
     <entry name="detailedViewFontSize" type="Int">
       <default>16</default>
     </entry>
@@ -387,11 +397,18 @@
     <entry name="graphSlideMsWide" type="Int">
       <default>1000</default>
     </entry>
+    <!-- How long the graph curves take to rise into shape when the view opens, as a
+         PERCENTAGE of the original pace (as cardDealDurationPercent and
+         detailedEntrancePercent): lower is faster, 0 = no animation.
+         See revealDuration in SimpleView.qml. -->
+    <entry name="graphEntrancePercent" type="Int">
+      <default>100</default>
+    </entry>
     <entry name="detailPopupWidth" type="Int">
       <default>868</default>
     </entry>
     <entry name="detailPopupHeight" type="Int">
-      <default>480</default>
+      <default>500</default>
     </entry>
     <entry name="simplePopupWidth" type="Int">
       <default>868</default>
@@ -404,7 +421,7 @@
       <default>0</default>
     </entry>
     <entry name="simplePopupHeight" type="Int">
-      <default>480</default>
+      <default>500</default>
     </entry>
     <!-- Latches true when the user manually resizes the Simple popup's WIDTH, so
          auto-fit-to-day-tabs stops overriding their size. Cleared when the day
@@ -440,6 +457,11 @@
     <!-- Simple-layout graph new-day marker label font (the "Fri, 18/09" at midnight) -->
     <entry name="simpleDayMarkerFontSize" type="Int">
       <default>14</default>
+    </entry>
+    <!-- Simple-layout graph precipitation labels' font (the chance, and the amount or
+         snowfall over it): pixel size -->
+    <entry name="simplePrecipFontSize" type="Int">
+      <default>13</default>
     </entry>
     <!-- Simple-layout graph colouring: 0 = temp+precip, 1 = temp only,
          2 = precip only, 3 = none (flat neutral), 4 = precip plus the temperature
@@ -478,6 +500,11 @@
     <!-- use the colored icon variant in the panel instead of the one-colour icon drawn
          in the panel's text colour -->
     <entry name="panelColorIcon" type="Bool">
+      <default>false</default>
+    </entry>
+    <!-- weather-specific text colours on the panel (cold-to-hot temperature, blue
+         precipitation, the UV scale's green to red, …). Off, they follow the theme. -->
+    <entry name="panelColorText" type="Bool">
       <default>false</default>
     </entry>
     <!-- What the panel shows, in order (Appearance → Panel → Panel Elements): a JSON list
@@ -537,6 +564,12 @@
     </entry>
     <entry name="panelElementSeparatorText" type="String">
       <default></default>
+    </entry>
+    <!-- What shows when hovering the widget on the panel or in the System Tray
+         (Appearance → Panel → Hover tooltip): 0 = Off, 1 = Compact (city, temp and
+         condition), 2 = Extended (rich summary card with key readings and alerts). -->
+    <entry name="panelTooltipMode" type="Int">
+      <default>1</default>
     </entry>
     <!-- condition-icon pack: a bundled Meteocons style ("meteocons-fill", "-flat", "-line",
          "-monochrome"), "system" (theme weather-* icons), or "custom" -->

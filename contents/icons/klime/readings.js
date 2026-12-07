@@ -33,12 +33,50 @@ function _gauge(ringWidth, needleWidth, colored) {
         + "<circle cx=\"64\" cy=\"64\" r=\"6\" fill=\"currentColor\"/></svg>";
 }
 
+// Sunshine duration: a bright sun with eight crisp rays on the 128-unit box.
+var _sunRays = "M64 20v12M64 96v12M20 64h12M96 64h12M32.9 32.9l8.5 8.5M86.6 86.6l8.5 8.5M95.1 32.9l-8.5 8.5M41.4 86.6l-8.5 8.5";
+function _sunshine(strokeW, colored, filled) {
+    var col = colored ? "#F59E0B" : "currentColor";
+    var disc = filled
+        ? "<circle cx=\"64\" cy=\"64\" r=\"22\" fill=\"#FBBF24\" stroke=\"#F59E0B\" stroke-width=\"3\"/>"
+        : "<circle cx=\"64\" cy=\"64\" r=\"21\" stroke=\"" + col + "\" stroke-width=\"" + strokeW + "\"/>";
+    return _head + disc
+        + "<path d=\"" + _sunRays + "\" stroke=\"" + col + "\" stroke-width=\"" + strokeW
+        + "\" stroke-linecap=\"round\"/></svg>";
+}
+
+// Solar radiation: a warm sun beaming down onto a sleek angled solar panel grid.
+var _solarRays = "M64 17v9M39 27l6 6M89 27l-6 6M29 51h9M90 51h9";
+function _solar(strokeW, colored, filled) {
+    var sunCol = colored ? "#F59E0B" : "currentColor";
+    var sun = filled
+        ? "<path d=\"M46 54a18 18 0 0 1 36 0\" fill=\"#FBBF24\" stroke=\"#F59E0B\" stroke-width=\"3\"/>"
+        : "<path d=\"M46 54a18 18 0 0 1 36 0\" stroke=\"" + sunCol + "\" stroke-width=\"" + strokeW
+          + "\" stroke-linecap=\"round\"/>";
+    var panelFill = filled ? " fill=\"#3B82F6\" fill-opacity=\"0.28\"" : "";
+    var panelStroke = colored ? "currentColor" : "currentColor";
+    var grid = "<path d=\"M30 66h68l8 34H22l8-34z\"" + panelFill + " stroke=\"" + panelStroke + "\" stroke-width=\"" + strokeW
+             + "\" stroke-linejoin=\"round\"/>"
+             + "<path d=\"M26 83h76M48 66l-4 34M80 66l4 34\" stroke=\"" + panelStroke + "\" stroke-width=\"" + strokeW
+             + "\" stroke-linecap=\"round\"/>";
+    return _head + sun
+        + "<path d=\"" + _solarRays + "\" stroke=\"" + sunCol + "\" stroke-width=\"" + strokeW
+        + "\" stroke-linecap=\"round\"/>"
+        + grid + "</svg>";
+}
+
 var monochrome = {
-    "air-quality": _gauge("+5", "+5", false)
+    "air-quality": _gauge("+5", "+5", false),
+    "sunshine":    _sunshine("+5", false, false),
+    "solar":       _solar("+4", false, false)
 };
 var line = {
-    "air-quality": _gauge("+6", "+5", true)
+    "air-quality": _gauge("+6", "+5", true),
+    "sunshine":    _sunshine("+6", true, false),
+    "solar":       _solar("+4", true, false)
 };
 var flat = {
-    "air-quality": _gauge("7", "6", true)
+    "air-quality": _gauge("7", "6", true),
+    "sunshine":    _sunshine("7", true, true),
+    "solar":       _solar("5", true, true)
 };

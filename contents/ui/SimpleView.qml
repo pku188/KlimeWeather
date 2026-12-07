@@ -28,7 +28,7 @@ Item {
     property bool iconsLive: false
     Timer {
         id: iconsLiveTimer
-        interval: revealAnim.duration + 50
+        interval: simple.revealDuration + 50
         onTriggered: if (simple.onScreen && simple.visible) simple.iconsLive = true
     }
 
@@ -202,18 +202,29 @@ Item {
     property bool _wasDailyOverview: zoom === 3
     property bool _dailyBuilt: false
     property int dailyHoveredDay: -1
+    // The curves rise into shape again (revealAnim) only when a zoom change crosses
+    // between the hourly graph and the overview, a different chart; between 12, 24
+    // and 48 hours they redraw at once.
     onZoomChanged: {
-        var crossedOverview = (dailyOverview !== _wasDailyOverview);
-        _wasDailyOverview = dailyOverview;
+        // Whether the NEW zoom is the overview, from zoom itself: this handler runs
+        // before the dailyOverview binding has caught up with the new zoom, and its
+        // old value put every decision here one switch late (the reveal played on
+        // leaving the overview and on the switch after it, never on entering it, and
+        // the hours opened from the overview at 48 hours stayed off the picked day).
+        // pointsVisible can lag the same way; where the window's width changes,
+        // onPointsVisibleChanged places it again once that has caught up.
+        var overviewNow = zoom === 3;
+        var crossedOverview = (overviewNow !== _wasDailyOverview);
+        _wasDailyOverview = overviewNow;
         posAnim.stop(); cancelDayMorph();
         hoverX = NaN;
         dailyHoveredDay = -1;
         if (dailyOverviewLoader.item) dailyOverviewLoader.item.hoveredDay = -1;
-        if (!dailyOverview && chosenDay >= 0) {
+        if (!overviewNow && chosenDay >= 0) {
             var max = Math.max(0, (samples ? samples.length : 0) - pointsVisible);
             hourPos = Math.max(0, Math.min(max, dayFirstSampleIndex(chosenDay)));
         }
-        if (crossedOverview && visible && onScreen) revealAnim.restart();
+        if (crossedOverview && visible && onScreen) playReveal();
     }
     // Representative hourly sample for day `idx` when inspecting a day in the
     // multi-day overview: current hour for today, midday (or first hour) for later days.
@@ -340,6 +351,7 @@ Item {
     // hours in a popup of the usual width, ~10 px a side at 48.
     TextMetrics {
         id: hourLabelMetrics
+        font.family: Kirigami.Theme.defaultFont.family
         font.pixelSize: weatherRoot ? weatherRoot.simpleHourFontSize : 11
         // two digits either way: "22:00", or "10 PM"
         text: new Date(2000, 0, 1, 22, 0).toLocaleTimeString(Qt.locale(),
@@ -347,6 +359,7 @@ Item {
     }
     TextMetrics {
         id: tempLabelMetrics
+        font.family: Kirigami.Theme.defaultFont.family
         font.bold: true
         font.pixelSize: weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13
         text: weatherRoot ? weatherRoot.tempStr(-10) : "-10°"
@@ -408,11 +421,14 @@ Item {
     readonly property int filmCount: Math.floor(poolSize / labelStride) + 3
     function filmG(i) { return filmBase + i * labelStride; }
 
-    readonly property var dayStartsInWindow: {
+    // Global sample indices of every midnight across the forecast (at most dayCount,
+    // i.e. 3–10 items — like sunMarkerModel). Keeping this static across scrolls
+    // avoids destroying and recreating dayMarkerRep's delegates (and their nested
+    // ~40-dash Repeaters) whenever a midnight enters or leaves the visible window.
+    readonly property var allDayStarts: {
         var out = [];
-        var extra = Math.ceil(2 * dayMarkerHalfW / colW);
-        for (var k = -1 - extra; k <= poolSize + extra; ++k)
-            if (isDayStart(windowBase + k)) out.push(windowBase + k);
+        for (var g = 0; g < samples.length; ++g)
+            if (isDayStart(g)) out.push(g);
         return out;
     }
     // the two window frames the position sits between + the blend. Keyed on the
@@ -729,10 +745,12 @@ Item {
         var t = _readoutTexts(s);
         return t.slot + "|" + t.pct;
     }
-    // The readout labels' fonts, as roGroup draws them: snow and the chance bold, the
-    // rain amount smaller.
-    FontMetrics { id: readoutBoldFont; font.bold: true; font.pixelSize: simple.graphReadoutFontSize }
-    FontMetrics { id: readoutAmtFont; font.pixelSize: Math.round(simple.graphReadoutFontSize * 0.85) }
+    // The readout labels' fonts, as roGroup draws them: snow bold, the chance regular,
+    // the rain amount smaller.
+    // In the system font by name, so they change with it (see readoutPlan).
+    FontMetrics { id: readoutBoldFont; font.family: Kirigami.Theme.defaultFont.family; font.bold: true; font.pixelSize: simple.graphReadoutFontSize }
+    FontMetrics { id: readoutPctFont; font.family: Kirigami.Theme.defaultFont.family; font.pixelSize: simple.graphReadoutFontSize }
+    FontMetrics { id: readoutAmtFont; font.family: Kirigami.Theme.defaultFont.family; font.pixelSize: Math.round(simple.graphReadoutFontSize * 0.85) }
     // Least room between two readouts' labels, across and up or down.
     readonly property real readoutGap: Math.round(Kirigami.Units.smallSpacing * 1.5)
     // What an hour's readout covers: its width, and the top and bottom of what it
@@ -741,11 +759,10 @@ Item {
     function _readoutBox(s) {
         var t = _readoutTexts(s);
         var slotW = !t.slot ? 0 : (snowCm(s) >= 0.1 ? readoutBoldFont : readoutAmtFont).advanceWidth(t.slot);
-        var w = Math.max(slotW, t.pct ? readoutBoldFont.advanceWidth(t.pct) : 0);
+        var w = Math.max(slotW, t.pct ? readoutPctFont.advanceWidth(t.pct) : 0);
         var slotH = showPrecipAmt ? readoutRowH : 0;
         var chanceRow = showPrecipPct && weatherRoot.hasPrecipChance(s);
-        var frac = Math.max(0, Math.min(1, weatherRoot.precipWashPct(s) / 100));
-        var top = plotH - frac * precipMaxFrac * plotH - 14 - (slotH + 1 + (chanceRow ? readoutRowH : 0));
+        var top = precipY(weatherRoot.precipWashPct(s)) - 14 - (slotH + 1 + (chanceRow ? readoutRowH : 0));
         // an empty row is transparent: the label runs from the first row that prints
         // to the last
         return { w: w,
@@ -758,6 +775,10 @@ Item {
         // belt-and-braces readoutRowsByHour uses
         if (!samples || !samples.length || !weatherRoot) return null;
         var _unit = weatherRoot.precipImperial;
+        // and the fonts the labels are measured in (_readoutBox): advanceWidth() is a
+        // function call, which a binding doesn't watch, so a new font would otherwise
+        // keep the widths of the old one
+        var _fonts = [readoutBoldFont.font, readoutPctFont.font, readoutAmtFont.font];
         if (showPrecipAmt === undefined || showPrecipPct === undefined) return null;
         var n = samples.length, shown = [], cand = [], i, j, k;
         for (i = 0; i < n; ++i) shown.push(false);
@@ -790,6 +811,120 @@ Item {
             }
         }
         return shown;
+    }
+    // Whether a precipitation readout with this box (plot coordinates) would land on a
+    // temperature label, a new-day marker or a sunrise/sunset marker, within 2 px (the
+    // `boxes` _clashBoxes collects).
+    // With a large Precipitation font there can be no room left above those for the
+    // readout to clear them (readoutTopFor, markerLift, sunMarkerLift each move the
+    // label they place, but stop at the plot's top), and the readout is then left out
+    // (roGroup.clash). Read at where the others settle, not where the entrance
+    // animation has them, and from what places them, never from whether a readout
+    // shows, so hiding one can't move what it was tested against.
+    function readoutClash(x, y, w, h, boxes) {
+        var gap = 2;
+        for (var i = 0; i < boxes.length; ++i) {
+            var b = boxes[i];
+            if (x < b[0] + b[2] + gap && b[0] < x + w + gap && y < b[1] + b[3] + gap && b[1] < y + h + gap)
+                return true;
+        }
+        return false;
+    }
+    // What readoutClash tests against, as [x, y, width, height] boxes: the labelled
+    // temperature labels, and the new-day and sun markers on screen, where they settle.
+    function _clashBoxes() {
+        var out = [], i;
+        for (i = 0; i < tempLabelRep.count; ++i) {
+            var t = tempLabelRep.itemAt(i);
+            if (t && t.labelled)
+                out.push([t.x, curTempY(i) - t.height - Kirigami.Units.smallSpacing, t.width, t.height]);
+        }
+        var tLabelH = (weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13) * 1.4;
+        for (i = 0; i < dayMarkerRep.count; ++i) {
+            var m = dayMarkerRep.itemAt(i);
+            if (m && m.visible)
+                out.push([m.x, Math.max(0, m.settledCy - tLabelH - m.height - m.settledLift), m.width, m.height]);
+        }
+        for (i = 0; i < sunMarkerRep.count; ++i) {
+            var sm = sunMarkerRep.itemAt(i);
+            if (sm && sm.visible)
+                out.push([sm.x, Math.max(0, Math.min(plotH - sm.height, sm.settledY)), sm.width, sm.height]);
+        }
+        return out;
+    }
+    // Which columns' readouts readoutClash leaves out, one flag each (roGroup.clash),
+    // worked out for all of them in one pass via Qt.callLater. Triggered only from
+    // primary state/setting/font changes (rather than watching derived per-frame curve
+    // arrays, which used to re-fire 6–8× per frame and allocate a new array each time),
+    // plus sunMarkerRep's belowF flip animation.
+    property var readoutClashes: []
+    readonly property font clashDefaultFont: Kirigami.Theme.defaultFont
+    function _scheduleClashCheck() {
+        if (visible && !dailyOverview) Qt.callLater(_updateReadoutClashes);
+    }
+    Connections {
+        target: simple
+        function onHourPosChanged()              { simple._scheduleClashCheck(); }
+        function onDayMorphTChanged()            { simple._scheduleClashCheck(); }
+        function onLblMorphTChanged()            { simple._scheduleClashCheck(); }
+        function onLabelBaseChanged()            { simple._scheduleClashCheck(); }
+        function onReadoutPlanChanged()          { simple._scheduleClashCheck(); }
+        function onSamplesChanged()              { simple._scheduleClashCheck(); }
+        function onAllDayStartsChanged()         { simple._scheduleClashCheck(); }
+        function onSunMarkerModelChanged()       { simple._scheduleClashCheck(); }
+        function onPlotWChanged()                { simple._scheduleClashCheck(); }
+        function onPlotHChanged()                { simple._scheduleClashCheck(); }
+        function onEdgeInsetChanged()            { simple._scheduleClashCheck(); }
+        function onNPtsChanged()                 { simple._scheduleClashCheck(); }
+        function onGraphReadoutFontSizeChanged() { simple._scheduleClashCheck(); }
+        function onShowPrecipAmtChanged()        { simple._scheduleClashCheck(); }
+        function onShowPrecipPctChanged()        { simple._scheduleClashCheck(); }
+        function onDayMarkerShowsDateChanged()   { simple._scheduleClashCheck(); }
+        function onSunMarkerFontPxChanged()      { simple._scheduleClashCheck(); }
+        function onVisibleChanged()              { simple._scheduleClashCheck(); }
+        function onDailyOverviewChanged()        { simple._scheduleClashCheck(); }
+        function onClashDefaultFontChanged()     { simple._scheduleClashCheck(); }
+    }
+    Connections {
+        target: simple.weatherRoot
+        function onSimpleGraphTempFontSizeChanged() { simple._scheduleClashCheck(); }
+        function onSimpleDayMarkerFontSizeChanged() { simple._scheduleClashCheck(); }
+        function onUse24HourChanged()               { simple._scheduleClashCheck(); }
+        function onUnitsChanged()                   { simple._scheduleClashCheck(); }
+        function onPrecipImperialChanged()          { simple._scheduleClashCheck(); }
+    }
+    function _updateReadoutClashes() {
+        if (!visible || dailyOverview) return;
+        var out = [], changed = readoutClashes.length !== roRep.count, boxes = null;
+        var slotH = showPrecipAmt ? readoutRowH : 0;
+        for (var i = 0; i < roRep.count; ++i) {
+            var g = roRep.itemAt(i), c = false;
+            if (g && g.planned) {
+                var hasTop = showPrecipAmt && (g.snowOn || g.amtOn);
+                var hasBot = showPrecipPct && g.pctOn;
+                if (hasTop || hasBot) {
+                    if (!boxes) boxes = _clashBoxes();
+                    // Test only the visible text rows (skipping a transparent empty top
+                    // slot or inactive bottom row, and using the active label width so
+                    // an invisible latched string never causes a false clash).
+                    var top = Math.max(0, readoutTopFor(curTempY(i), curPrecipY(i), g.height));
+                    // (the Column's 1 px spacing stays even when the slot is 0 px tall)
+                    var visTop = hasTop ? top : top + slotH + 1;
+                    var visBot = hasBot ? top + g.height : top + slotH;
+                    var visH = Math.max(0, visBot - visTop);
+                    if (visH > 0) {
+                        var visW = g.visWidth();
+                        if (!(visW > 0)) visW = g.width;
+                        var gx = Math.max(0, Math.min(plotW - g.width, xAt(i) - g.width / 2))
+                               + (g.width - visW) / 2;
+                        c = readoutClash(gx, visTop, visW, visH, boxes);
+                    }
+                }
+            }
+            out.push(c);
+            if (c !== (readoutClashes[i] === true)) changed = true;
+        }
+        if (changed) readoutClashes = out;   // a pass that changes nothing wakes nothing
     }
     function readoutShownAt(g) {
         if (!readoutPlan) return true;
@@ -949,7 +1084,7 @@ Item {
     // of columns, so a readout there would otherwise jumble with its time. Returns
     // the tallest readout (in lines) among the marker's neighbouring columns, ×0,
     // so dry columns keep the marker tight to the temp number.
-    function sunMarkerLift(px, mh) {
+    function sunMarkerLift(px, mh, cy) {
         // off-plot markers aren't drawn, so their lift is irrelevant — skip the
         // 3-column scan entirely for markers outside the plot.
         if (nPts < 1 || isNaN(px) || px < 0 || px > plotW) return 0;
@@ -957,7 +1092,7 @@ Item {
         // where the marker would sit with no lift at all — the box the readouts
         // below are tested against. Working from the UNLIFTED position keeps this
         // out of a circle with the delegate's own y.
-        var baseTop = curveYAtX(px) - tempLabelH - mh - sunMarkGap;
+        var baseTop = (cy !== undefined ? cy : curveYAtX(px)) - tempLabelH - mh - sunMarkGap;
         var col = Math.round((px - edgeInset) / (innerW / nPts) - 0.5), lift = 0;
         for (var c = col - 1; c <= col + 1; ++c) {
             var g = Math.round(hourPos) + c;
@@ -978,9 +1113,13 @@ Item {
 
     readonly property real plotW:      Math.max(1, graphArea.width)
     readonly property real inset:      Kirigami.Units.gridUnit * 0.7   // edge breathing room
-    // plotH grows with topReserve so the temp curve keeps the same pixel
-    // amplitude (range = 0.68·plotH − topReserve) — the extra room is purely
-    // headroom for the new-day marker above a peak, the curve is not flattened.
+    // The room above the curve's highest point (topReserve) holds the temperature
+    // labels and the markers over them. Its floor (baseReserve) is what a sunrise or
+    // sunset marker needs to sit over a peak instead of dropping below the line: the
+    // temperature label, the marker's glyph and time, its gap, and the 2 px its
+    // wantBelow test keeps. It follows the Weather graph fonts, and the full plot
+    // height grows with it, so the curve keeps its size (range = 0.87·curveH −
+    // baseReserve): larger fonts make the view taller rather than the curve flatter.
     // When the day pills need a row of their own under the header (pillsUnderHeader),
     // or reach far enough below the hero to make the header taller (pillsBelowHeroRaw), or
     // larger toolbar icons push the hero down (heroDrop), the plot gives that height
@@ -992,15 +1131,42 @@ Item {
     // them at any day count (pillsKeepSecondLine, PillRow's secondLineRoom), and the
     // view is that much taller for it rather than the plot shorter. Given back, it
     // shrank the graph whenever the dates came in, however tall the popup.
-    readonly property real plotH:      Kirigami.Units.gridUnit * 14.0
+    // That is the height the view asks for (plotBaseH, in graphArea's preferred
+    // height). In a popup taller than that, the plot takes what it gave back from the
+    // spare height, up to its full height (plotFullH): graphArea fills the height up to
+    // that, and plotH follows the height graphArea gets. Wrapped pills in a narrow
+    // popup made a tall one's graph shorter for nothing, the spare going into the gaps
+    // between the rows.
+    // Spare height past the full plot goes into the headroom (headroomExtra), up to
+    // headroomExtraMax: enough for a sun marker to rise over a readout beside it as
+    // well. The curves are scaled to the plot without it (curveH), so it lowers them
+    // without stretching them; any more spare goes into the gaps as before.
+    readonly property real plotFullH:  Kirigami.Units.gridUnit * 14.0 + (baseReserve - Kirigami.Units.gridUnit * 4.1)
+    readonly property real plotBaseH:  plotFullH
                                        - (pillsUnderHeader ? underHeaderRow.implicitHeight
                                                              - underHeaderPills.secondLineHeight
                                                              + underHeaderRow.Layout.topMargin
                                                              + content.spacing : 0)
                                        - pillsBelowHeroUndated - Math.max(0, toolbar.heroDrop)
-    readonly property real topReserve: Kirigami.Units.gridUnit * 4.1   // room for temp labels + the new-day marker above the peak
-    readonly property real precipBandH: plotH * 0.13                   // bottom margin the temp curve keeps clear (smaller → taller, more dramatic temp curve)
-    readonly property real precipMaxFrac: 0.70                         // precip fill rises to this fraction of plotH at 100% chance — high chances overlap the temp curve, low ones stay a sliver near the floor
+    // the graph's rows under the plot (the icons, the times) and its margins: graphArea
+    // is the plot and these
+    readonly property real graphRowsH: iconRowH + timeRowH + Kirigami.Units.smallSpacing * 2
+                                       + Kirigami.Units.gridUnit * 0.5
+    readonly property real headroomExtraMax: (showPrecipAmt ? readoutRowH : 0) + 1
+                                             + (showPrecipPct ? readoutRowH : 0) + markerClearGap
+    readonly property real plotH:      Math.max(plotBaseH, Math.min(plotFullH + headroomExtraMax, graphArea.height - graphRowsH))
+    readonly property real headroomExtra: Math.max(0, plotH - plotFullH)
+    readonly property real curveH:     plotH - headroomExtra            // what the curves are scaled to
+    // a sun marker's glyph and time, stacked as the sunMarkerRep delegate stacks them
+    readonly property real sunMarkerH: {
+        var sz = Math.round(sunMarkerFontPx * 3.1);
+        return sz - Math.round(sz * 0.22) + sunTimeProbe.implicitHeight;
+    }
+    readonly property real baseReserve: Math.max(Kirigami.Units.gridUnit * 4.1,
+        Math.ceil((weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13) * 1.4 + sunMarkerH + sunMarkGap + 3))
+    readonly property real topReserve: baseReserve + headroomExtra   // room for temp labels + markers above the peak
+    readonly property real precipBandH: curveH * 0.13                  // bottom margin the temp curve keeps clear (smaller → taller, more dramatic temp curve)
+    readonly property real precipMaxFrac: 0.70                         // precip fill rises to this fraction of curveH at 100% chance — high chances overlap the temp curve, low ones stay a sliver near the floor
     readonly property real markerGap:   Kirigami.Units.gridUnit * 1.9  // base gap between a new-day marker and the temp curve/label
     // The new-day line's dash pattern, and a run long enough to reach the floor
     // from the highest a marker can sit. Fixed so the Repeater never rebuilds its
@@ -1025,14 +1191,24 @@ Item {
     readonly property int dayMarkerDateFontPx: Math.round((weatherRoot ? weatherRoot.simpleDayMarkerFontSize : 12) * 5 / 6)
     readonly property int dayMarkerDatePull: Math.round(Kirigami.Units.smallSpacing / 2)
     readonly property bool dayMarkerShowsDate: weatherRoot ? weatherRoot.showDayMarkerDate : true
+    // a sun marker's time label, measured for the room it needs (sunMarkerH)
+    Label {
+        id: sunTimeProbe
+        visible: false
+        text: "0:00"
+        font.bold: true
+        font.pixelSize: simple.sunMarkerFontPx
+    }
     TextMetrics {
         id: dayMarkerDayMetrics
+        font.family: Kirigami.Theme.defaultFont.family
         font.bold: true
         font.pixelSize: weatherRoot ? weatherRoot.simpleDayMarkerFontSize : 12
         text: (weatherRoot && samples.length) ? weatherRoot.weekdayText(samples[0].date) : ""
     }
     TextMetrics {
         id: dayMarkerDateMetrics
+        font.family: Kirigami.Theme.defaultFont.family
         font.pixelSize: simple.dayMarkerDateFontPx
         text: (weatherRoot && samples.length) ? weatherRoot.monthDayText(samples[0].date) : ""
     }
@@ -1062,13 +1238,13 @@ Item {
     // used to land on belongs to a neighbouring hour. `shift` is how far the
     // marker's centre sits off its line — non-zero only while a plot edge holds
     // it in (dayMarkerX) — and the hours it covers shift with it.
-    function markerLift(g, shift) {
+    function markerLift(g, shift, cy) {
         var lift = markerGap;
         if (nPts < 1) return lift;
         var colW = innerW / nPts;
         var tLabelH = (weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13) * 1.4;
         // where the marker's bottom edge would sit with no lift at all
-        var bottom = markerCurveY(g, hourX(g)) - tLabelH;
+        var bottom = (cy !== undefined ? cy : markerCurveY(g, hourX(g))) - tLabelH;
         // half the width of the two boxes that must not meet: the marker, and a
         // readout label (~3.4 character-widths). markerRamp softens the cutoff, so an hour just out of reach
         // asks for part of the clearance rather than none.
@@ -1098,8 +1274,13 @@ Item {
     // grows with the configurable hour-axis font so a larger size never clips
     readonly property real timeRowH: Math.max(Math.round(Kirigami.Units.gridUnit * 1.2),
                                               Math.round((weatherRoot ? weatherRoot.simpleHourFontSize : 11) * 1.5))
-    // font for the per-hour readout labels on the graph (precip % + snow amount)
-    readonly property int graphReadoutFontSize: 13
+    // The precipitation labels' font size (Appearance → Graph → Precipitation font):
+    // the chance at it, snowfall at it in bold, the rain amount a step smaller. Their
+    // rows (readoutRowH), the widths they are measured at (readoutBoldFont,
+    // readoutPctFont, readoutAmtFont) and so which of them show without overlapping
+    // (readoutPlan), and the room the temperature labels and the markers keep from them
+    // all follow it; and the overview's labels (DailyOverviewGraph's readoutFontPx).
+    readonly property int graphReadoutFontSize: weatherRoot ? weatherRoot.simplePrecipFontSize : 13
     // how long a precip/snow readout takes to fade as it crosses its visibility
     // threshold while scrolling. Asymmetric: a quick fade IN, a slower lingering fade
     // OUT. Each Behavior picks via its own on-flag — at fade start the flag already
@@ -1133,21 +1314,23 @@ Item {
     // curve column x: the curve is `nPts` columns wide (24 hourly / 12 every-2h).
     function xAt(i) { return xAtFor(i, nPts); }
     // entrance reveal factor: 0 = curves flat on the baseline, 1 = full shape.
-    // Baked into the y-mappings so the canvas, value labels and new-day markers
-    // all rise from the ground together.
+    // The Canvas paints once at settled coordinates and rises on the GPU via a
+    // vertical Scale transform anchored to plotH, so the 700 ms entrance triggers
+    // zero CPU Canvas repaints. Labels and markers rise via revealY() without
+    // distorting text or re-running lift/clearance scans.
     property real reveal: 1
+    function revealY(y) { return plotH + (y - plotH) * reveal; }
     function tempY(t) {
         var hi = topReserve, lo = plotH - precipBandH;
-        var y = (tmax === tmin) ? (hi + lo) / 2
-                                : hi + (tmax - t) / (tmax - tmin) * (lo - hi);
-        return plotH + (y - plotH) * reveal;
+        return (tmax === tmin) ? (hi + lo) / 2
+                               : hi + (tmax - t) / (tmax - tmin) * (lo - hi);
     }
     // height tracks the ABSOLUTE chance (0-100), not the window max, so a high
     // chance genuinely rises into the temp zone (overlap) while a dry window stays
-    // a low sliver. Capped at precipMaxFrac of plotH at 100%.
+    // a low sliver. Capped at precipMaxFrac of curveH at 100%.
     function precipY(p) {
         var frac = Math.max(0, Math.min(1, (isNaN(p) ? 0 : p) / 100));
-        return plotH - frac * precipMaxFrac * plotH * reveal;
+        return plotH - frac * precipMaxFrac * curveH;
     }
     function curTempY(i)   { return tempY(curTemps[i]); }
     function curPrecipY(i) { return precipY(curPrecip[i]); }
@@ -1163,17 +1346,17 @@ Item {
     function colYAtX(px, kind) {
         var n = nPts;
         if (n === 0) return topReserve;
-        function yAt(i) { return kind === 0 ? curTempY(i) : kind === 1 ? curPrecipY(i) : silY(i); }
-        if (px <= xAt(0))     return yAt(0);
-        if (px >= xAt(n - 1)) return yAt(n - 1);
-        for (var i = 0; i < n - 1; ++i) {
-            var x0 = xAt(i), x1 = xAt(i + 1);
-            if (px >= x0 && px <= x1) {
-                var f = (px - x0) / Math.max(1e-6, x1 - x0);
-                return yAt(i) + (yAt(i + 1) - yAt(i)) * f;
-            }
-        }
-        return yAt(n - 1);
+        if (n === 1) return kind === 0 ? curTempY(0) : kind === 1 ? curPrecipY(0) : silY(0);
+        // Columns are uniformly spaced (xAt(i) = edgeInset + (i + 0.5) * innerW / n):
+        // O(1) direct indexing instead of scanning all columns.
+        var step = innerW / n;
+        var fi = step > 0 ? ((px - edgeInset) / step - 0.5) : 0;
+        if (fi <= 0) return kind === 0 ? curTempY(0) : kind === 1 ? curPrecipY(0) : silY(0);
+        if (fi >= n - 1) return kind === 0 ? curTempY(n - 1) : kind === 1 ? curPrecipY(n - 1) : silY(n - 1);
+        var i = Math.floor(fi), f = fi - i;
+        var y0 = kind === 0 ? curTempY(i) : kind === 1 ? curPrecipY(i) : silY(i);
+        var y1 = kind === 0 ? curTempY(i + 1) : kind === 1 ? curPrecipY(i + 1) : silY(i + 1);
+        return y0 + (y1 - y0) * f;
     }
     function curveYAtX(px) { return colYAtX(px, 2); }
     // The curve under new-day line `g` at x `lx`. Between the outer columns that
@@ -1477,15 +1660,25 @@ Item {
     // entrance animation: the curves rise from the baseline into shape (no
     // day-scrolling). Plays when the view is created (layout switch recreates
     // it via the Loader) and again every time the popup is opened (the view
-    // survives a close, so watch `expanded`).
+    // survives a close, so watch `expanded`). Scaled by Appearance → Weather
+    // graph → Graph entrance duration (0 turns the animation off).
+    readonly property int revealDuration: Math.round(700 * (weatherRoot ? weatherRoot.graphEntrancePercent : 100) / 100)
     NumberAnimation {
         id: revealAnim
         target: simple
         property: "reveal"
         from: 0
         to: 1
-        duration: 700
+        duration: simple.revealDuration
         easing.type: Easing.OutCubic
+    }
+    function playReveal() {
+        if (revealDuration <= 0) {
+            revealAnim.stop();
+            reveal = 1;
+        } else {
+            revealAnim.restart();
+        }
     }
     function entranceReveal() {
         posAnim.stop(); flickAnim.stop();
@@ -1493,10 +1686,10 @@ Item {
         chosenDay = -1;
         dailyHoveredDay = -1;
         if (dailyOverviewLoader.item) dailyOverviewLoader.item.hoveredDay = -1;
-        revealAnim.restart();
+        playReveal();
         if (!iconsLive) iconsLiveTimer.restart();
     }
-    Component.onCompleted: entranceReveal()
+    Component.onCompleted: if (visible && onScreen) entranceReveal()
 
     // Top of the header row, in view coordinates (the content's top margin). The header
     // content is positioned from the shared geometry in WeatherToolbar, which is in view
@@ -1531,14 +1724,26 @@ Item {
         if (dailyOverviewLoader.item) dailyOverviewLoader.item.hoveredDay = -1;
     }
     onVisibleChanged: {
-        if (visible) entranceReveal();
-        else clearHoverState();
+        if (visible) {
+            if (onScreen) entranceReveal();
+        } else {
+            clearHoverState();
+        }
     }
     Connections {
         target: simple.weatherRoot
         function onExpandedChanged() {
-            if (simple.weatherRoot.expanded) simple.entranceReveal();
-            else simple.clearHoverState();
+            if (simple.weatherRoot.expanded) {
+                if (simple.visible) {
+                    simple.entranceReveal();
+                } else {
+                    posAnim.stop(); flickAnim.stop();
+                    simple.hourPos = 0;   // still reopen on today when switched to later
+                    simple.chosenDay = -1;
+                }
+            } else {
+                simple.clearHoverState();
+            }
         }
     }
 
@@ -1661,6 +1866,17 @@ Item {
         morphToA = win.map(function(s) { return simple.precipMm(s); });
         simple.dayMorphT = 0;
     }
+    // A day picked from the day pills. In the overview a day's own pill opens that
+    // day's hours, as a click on its column of the chart does, while an arrow (past
+    // five days) only moves the selection to the day it brings in; in the hours, the
+    // graph goes to the day either way.
+    // Home / 0 in the popup: back to the current hour, where the timeline starts
+    // (today's first hour), panning there as a day pick does; in the overview, today.
+    function goNow() { goToDay(0); }
+    function pickDay(index, byArrow) {
+        if (dailyOverview && !byArrow) openDayFromOverview(index);
+        else goToDay(index);
+    }
     function goToDay(idx) {
         // Cancel any in-flight pan/morph (a fling, a wheel notch, or a prior tap):
         // morphAnim and flickMorphAnim BOTH drive dayMorphT, so a leftover flick
@@ -1696,6 +1912,21 @@ Item {
     // morph: cross-fade the curve in place to targetW while flickAnim pans the strip
     // there. Repeated notches (a fast scroll) chain via the in-flight flickAnim target.
     // Touchpad pixel-scroll stays a 1:1 slide — it's continuous, so it can't morph.
+    // The toolbar's arrows and the Left / Right keys: as far as a wheel notch over the
+    // graph goes, and the same way (chained off a pan in flight, from a whole hour);
+    // in the overview a day.
+    function stepGraph(delta) {
+        if (dailyOverview) { stepDay(delta); return; }
+        var baseh = flickAnim.running ? flickAnim.to : posAnim.running ? posAnim.to : hourPos;
+        var targetW = clampHour(Math.round(baseh) + delta * scrollHours);
+        if (targetW === Math.round(baseh)) return;
+        chosenDay = -1;
+        notchMorph(targetW);
+    }
+    // Enter in the overview opens the selected day's hours, as a click on it does.
+    function activateSelectedDay() {
+        if (dailyOverview) openDayFromOverview(selectedDay);
+    }
     function notchMorph(targetW) {
         morphAnim.stop(); posAnim.stop();
         _snapMorph(targetW);
@@ -1715,8 +1946,16 @@ Item {
         root: weatherRoot
         // the location line is centred on the top buttons; see WeatherToolbar.topDrop
         lineCap: rightBlock.capCenter
-        // the zoom, 12 / 24 / 48 hours, beside refresh
-        showZoom: true
+        // A step back and forward beside refresh, as in the other two layouts (the
+        // range has its own buttons, RangePills): a wheel notch's worth of hours, or
+        // in the overview a day.
+        stepButtons: true
+        canStepBack: simple.dailyOverview ? simple.selectedDay > 0 : simple.hourPos > 0.01
+        canStepForward: simple.dailyOverview ? simple.selectedDay < simple.dayCount - 1
+                                             : simple.hourPos < simple.maxHourPos - 0.01
+        stepBackText: simple.dailyOverview ? i18n("Previous day") : i18n("Earlier hours")
+        stepForwardText: simple.dailyOverview ? i18n("Next day") : i18n("Later hours")
+        onStepped: (delta) => simple.stepGraph(delta)
     }
 
     ColumnLayout {
@@ -1801,7 +2040,11 @@ Item {
                 providerFontSize: weatherRoot ? weatherRoot.providerFontSize : 16
                 pillCount: weatherRoot ? weatherRoot.graphDays : 0
                 selectedDay: simple.selectedDay
-                onDayClicked: (index) => simple.goToDay(index)
+                // the range buttons before the day pills, which slide between arrows
+                // where they would wrap
+                rangeShown: true
+                pillsSlideWhenTight: true
+                onDayClicked: (index, byArrow) => simple.pickDay(index, byArrow)
                 onDayStepped: (delta) => simple.stepDay(delta)
             }
         }
@@ -1820,14 +2063,35 @@ Item {
             implicitHeight: underHeaderPills.implicitHeight + underHeaderPills.secondLineRoom
             // where the plates end: level with the pills in the header block
             readonly property real plateEnd: width - (toolbar.rightInset - rightBlock.pillsOverhang)
+            // The range buttons at the row's left edge, level with the hero, all four
+            // where they fit beside the day pills (at the width those want, and the full
+            // gap), else one; and the day pills sliding between arrows where their names
+            // don't fit beside the range either, as in the header (HeaderRightBlock's
+            // pillsSlide, rangeGap).
+            readonly property real rangeLeft: toolbar.heroRowX - simple.pad
+            readonly property real fullGap: Kirigami.Units.largeSpacing * 2
+            readonly property bool rangeFull: rangeLeft + underHeaderRange.fullWidth + fullGap
+                                              + underHeaderPills.oneRowWidth <= plateEnd
+            readonly property real rangeSlot: rangeFull ? underHeaderRange.fullWidth : underHeaderRange.compactWidth
+            readonly property bool pillsSlide: !underHeaderPills.byCount
+                                               && rangeLeft + rangeSlot + fullGap + underHeaderPills.namesWidth > plateEnd
+            readonly property real rangeGap: (underHeaderPills.byCount || pillsSlide) ? Kirigami.Units.largeSpacing : fullGap
+            readonly property real rangeRoom: rangeLeft + rangeSlot + rangeGap
+            RangePills {
+                id: underHeaderRange
+                compact: !underHeaderRow.rangeFull
+                weatherRoot: simple.weatherRoot
+                x: underHeaderRow.rangeLeft
+            }
             DayPills {
                 id: underHeaderPills
                 x: underHeaderRow.plateEnd - implicitWidth
-                wrapWidth: underHeaderRow.plateEnd
+                wrapWidth: underHeaderRow.plateEnd - underHeaderRow.rangeRoom
+                slide: underHeaderRow.pillsSlide
                 weatherRoot: simple.weatherRoot
                 count: weatherRoot ? weatherRoot.graphDays : 0
                 selectedDay: simple.selectedDay
-                onDayClicked: (index) => simple.goToDay(index)
+                onDayClicked: (index, byArrow) => simple.pickDay(index, byArrow)
                 onDayStepped: (delta) => simple.stepDay(delta)
             }
         }
@@ -1843,9 +2107,12 @@ Item {
             // lift the whole graph (curve + icon/time rows) up slightly, less the air the
             // views keep under the header
             Layout.topMargin: -Math.round(Kirigami.Units.gridUnit * 0.6) + toolbar.contentGap
-            Layout.preferredHeight: simple.plotH + simple.iconRowH + simple.timeRowH
-                                    + Kirigami.Units.smallSpacing * 2
-                                    + Kirigami.Units.gridUnit * 0.5
+            // asks for the plot's base height, and takes spare height up to its full
+            // height and the extra headroom over it (see plotH): from the base, not
+            // plotH, which follows this height
+            Layout.preferredHeight: simple.plotBaseH + simple.graphRowsH
+            Layout.maximumHeight: simple.plotFullH + simple.headroomExtraMax + simple.graphRowsH
+            Layout.fillHeight: true
             clip: true
 
             // wheel scroll: touchpad pixels = 1:1 slide; mouse notch = discrete jump that morphs
@@ -1859,6 +2126,13 @@ Item {
                 property real acc: 0
                 onWheel: (wheel) => {
                     wheel.accepted = true;
+                    // Ctrl + wheel: a shorter or longer range, a step a notch (down =
+                    // longer, as over the range buttons); the overview does the same
+                    if ((wheel.modifiers & Qt.ControlModifier) !== 0) {
+                        var zd = Wheel.step(graphWheel, wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x);
+                        if (zd !== 0 && simple.weatherRoot) simple.weatherRoot.setGraphZoom(simple.zoom + zd);
+                        return;
+                    }
                     var pd = wheel.pixelDelta.x !== 0 ? wheel.pixelDelta.x
                            : wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y : 0;
                     // a touchpad gesture slides 1:1; a wheel notch steps, even if it
@@ -2011,8 +2285,16 @@ Item {
                         // CPU into an image, so onPaint skips what it needn't draw.
                         // Threaded keeps that paint off the GUI thread (noticeably
                         // smoother during a continuous drag than Cooperative).
+                        // Entrance reveal runs purely on the GPU via vertical Scale
+                        // anchored to the bottom baseline (zero CPU repaints).
                         renderTarget: Canvas.Image
                         renderStrategy: Canvas.Threaded
+                        property bool _hadHover: false
+                        transform: Scale {
+                            origin.x: 0
+                            origin.y: chart.height
+                            yScale: simple.reveal
+                        }
                         onWidthChanged: requestPaint()
                         onHeightChanged: requestPaint()
                         Connections {
@@ -2022,7 +2304,6 @@ Item {
                             function onCurPrecipChanged() { chart.requestPaint(); }
                             function onCurSnowChanged()   { chart.requestPaint(); }
                             function onColorModeChanged()  { chart.requestPaint(); }
-                            function onRevealChanged()     { chart.requestPaint(); }
                             function onSunGlowColoredChanged() { chart.requestPaint(); }
                             function onSunGlowNeutralChanged() { chart.requestPaint(); }
                             // settings: Precipitation gradient, and the graph's font
@@ -2032,7 +2313,7 @@ Item {
                             function onEdgeInsetChanged()      { chart.requestPaint(); }
                             function onSunMarkerFontPxChanged() { chart.requestPaint(); }
                             function onHoveredIndexChanged()   { if (!simple.graphMoving) chart.requestPaint(); }
-                            function onGraphMovingChanged()    { chart.requestPaint(); }
+                            function onGraphMovingChanged()    { if (simple.hoveredIndex >= 0 || chart._hadHover) chart.requestPaint(); }
                         }
 
                         onPaint: {
@@ -2067,20 +2348,19 @@ Item {
                             // horizontal gradient span (shared by temp + precip)
                             var gx0 = xs[0], gx1 = xs[n - 1];
                             if (gx1 <= gx0) gx1 = gx0 + 1;   // guard single point
-                            // Start from the flat neutral pair, then colour whichever
-                            // of the two the mode asks for — they are independent, so
-                            // "Temperature curve & precipitation" can warm the line
-                            // while the wash behind it stays grey.
-                            var gray = ctx.createLinearGradient(0, simple.topReserve, 0, height);
-                            gray.addColorStop(0, simple.rgba(tCol, 0.22));
-                            gray.addColorStop(1, simple.rgba(tCol, 0.02));
-                            var tBandStyle = gray;
-                            // flat neutral line — the sun warmth now comes from the
-                            // separate radial bloom pass (drawSunBloom), not a recolor.
-                            var tLineStyle = simple.rgba(tCol, 0.85);
+                            // Only build the gradients the active colour mode actually uses.
+                            var tBandStyle, tLineStyle;
+                            if (!simple.colorTempBand) {
+                                var gray = ctx.createLinearGradient(0, simple.topReserve, 0, height);
+                                gray.addColorStop(0, simple.rgba(tCol, 0.22));
+                                gray.addColorStop(1, simple.rgba(tCol, 0.02));
+                                tBandStyle = gray;
+                            }
+                            if (!simple.colorTempLine)
+                                tLineStyle = simple.rgba(tCol, 0.85);
                             if (simple.colorTempLine || simple.colorTempBand) {
-                                var bandGrad = ctx.createLinearGradient(gx0, 0, gx1, 0);
-                                var lineGrad = ctx.createLinearGradient(gx0, 0, gx1, 0);
+                                var bandGrad = simple.colorTempBand ? ctx.createLinearGradient(gx0, 0, gx1, 0) : null;
+                                var lineGrad = simple.colorTempLine ? ctx.createLinearGradient(gx0, 0, gx1, 0) : null;
                                 // sample the colour ramp at a fixed few stops (not
                                 // one per column) — the gradient is smooth, so this
                                 // looks identical but halves the per-frame work
@@ -2088,11 +2368,11 @@ Item {
                                 for (var k = 0; k < STOPS; ++k) {
                                     var off = STOPS === 1 ? 0 : k / (STOPS - 1);
                                     var tn = simple.tempNorm(ct[Math.round(off * (n - 1))]);
-                                    bandGrad.addColorStop(off, simple.rampColor(tn, simple.bandAlpha));
-                                    lineGrad.addColorStop(off, simple.rampColor(tn, 1));
+                                    if (bandGrad) bandGrad.addColorStop(off, simple.rampColor(tn, simple.bandAlpha));
+                                    if (lineGrad) lineGrad.addColorStop(off, simple.rampColor(tn, 1));
                                 }
-                                if (simple.colorTempBand) tBandStyle = bandGrad;
-                                if (simple.colorTempLine) tLineStyle = lineGrad;
+                                if (bandGrad) tBandStyle = bandGrad;
+                                if (lineGrad) tLineStyle = lineGrad;
                             }
 
                             // Draw order matters here. The precip/snow band is
@@ -2198,6 +2478,7 @@ Item {
                             // X axis), matching the daily overview's ribbon highlight.
                             // Hidden while the graph is scrolling, dragging, or morphing.
                             var hg = simple.graphMoving ? -1 : simple.hoveredIndex;
+                            chart._hadHover = (hg >= 0);
                             if (hg >= 0) {
                                 var hcx = simple.hourX(hg);
                                 var hw = simple.colW;
@@ -2219,7 +2500,10 @@ Item {
                             }
                             ctx.globalCompositeOperation = "source-over";
 
-                            // precipitation line
+                            // precipitation line, in a dry window too: there it is the thin
+                            // floor line it is along every dry stretch of a wet window, so
+                            // the graph doesn't lose it (and get it back) as it scrolls
+                            // between the two
                             ctx.beginPath();
                             ctx.moveTo(pc.xs[0], pc.ys[0]);
                             simple.smoothMonotone(ctx, pc.xs, pc.ys);
@@ -2271,23 +2555,28 @@ Item {
                     // travels. The 12- and 24-hour views flip nothing at their default
                     // steps, so this costs them nothing.
                     Repeater {
+                        id: tempLabelRep
                         model: simple.nPts
                         delegate: Label {
                             required property int index
                             readonly property bool labelled: simple.showTempLabel(simple.labelBase + index)
+                            opacity: labelled ? 1 : 0
+                            visible: opacity > 0
+                            Behavior on opacity { NumberAnimation { duration: simple.lblFadeDur; easing.type: Easing.InOutQuad } }
+                            // Stay dormant while both unlabelled and fully faded out so hidden
+                            // columns unsubscribe from lblTemps and skip text shaping & x layout.
+                            readonly property bool active: labelled || visible
                             // tempStr prints a whole degree, so bind the text to the
                             // rounded value: it is recomputed every frame either way,
                             // but only signals a change when the digit actually turns —
                             // which is when the text needs building again.
-                            readonly property real degree: Math.round(simple.lblTemps[index])
-                            opacity: labelled ? 1 : 0
-                            visible: opacity > 0
-                            Behavior on opacity { NumberAnimation { duration: simple.lblFadeDur; easing.type: Easing.InOutQuad } }
+                            readonly property real degree: active ? Math.round(simple.lblTemps[index]) : 0
                             // inside the plot even where a reading is wider than the
                             // "-10°" edgeInset was measured from
-                            x: Math.max(0, Math.min(simple.plotW - width, simple.xAt(index) - width / 2))
-                            y: simple.curTempY(index) - height - Kirigami.Units.smallSpacing
-                            text: weatherRoot ? weatherRoot.tempStr(degree) : ""
+                            readonly property real settledY: visible ? simple.curTempY(index) : 0
+                            x: active ? Math.max(0, Math.min(simple.plotW - width, simple.xAt(index) - width / 2)) : 0
+                            y: visible ? (simple.revealY(settledY) - height - Kirigami.Units.smallSpacing) : 0
+                            text: (active && weatherRoot) ? weatherRoot.tempStr(degree) : ""
                             font.bold: true
                             font.pixelSize: weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13
                             color: Kirigami.Theme.textColor
@@ -2303,15 +2592,21 @@ Item {
                     // as a peak slides across columns. Top→bottom: snow, rain
                     // amount, chance (snow and rain amount are mutually exclusive).
                     Repeater {
+                        id: roRep
                         model: simple.nPts
+                        onCountChanged: simple._scheduleClashCheck()
                         delegate: Column {
                             id: roGroup
                             required property int  index
-                            readonly property real pVal: index < simple.curPrecip.length ? simple.curPrecip[index] : 0
+                            // Stay dormant on unplanned, fully faded-out columns so they
+                            // unsubscribe from per-frame curve arrays and skip string
+                            // formatting, text shaping and layout while scrolling.
+                            readonly property bool active: planned || visible
+                            readonly property real pVal: active && index < simple.curPrecip.length ? simple.curPrecip[index] : 0
                             // printed rounded, so bind the label to the rounded value
                             readonly property int  pInt: Math.round(pVal)
-                            readonly property bool chanceOn: index < simple.curChanceOn.length && simple.curChanceOn[index] === 1
-                            readonly property real sVal: index < simple.curSnow.length   ? simple.curSnow[index]   : 0
+                            readonly property bool chanceOn: active && index < simple.curChanceOn.length && simple.curChanceOn[index] === 1
+                            readonly property real sVal: active && index < simple.curSnow.length   ? simple.curSnow[index]   : 0
                             // The hour this column shows (the nearest one mid-scroll, the
                             // nearer snapshot mid-morph), and whether the readout plan
                             // labels it.
@@ -2319,6 +2614,11 @@ Item {
                                 ? (!simple.morphPastHalf ? simple.morphFromBase : simple.morphToBase) + index
                                 : (!simple.nearCeil ? simple.hourFloor : simple.hourCeil) + index
                             readonly property bool planned: simple.readoutShownAt(nearG)
+                            // Left out where it would still land on a temperature label or a
+                            // marker, at a large Precipitation font: tested at its settled box,
+                            // for planned hours only (simple.readoutClashes).
+                            readonly property bool clash: planned && simple.readoutClashes[index] === true
+                            readonly property real keep: clash ? 0 : 1
                             // Precip % shows on EVERY hour above the threshold, including
                             // repeated flat runs (a steady 90% stretch is labelled every
                             // hour, not just at its start). It ALSO shows whenever this
@@ -2326,7 +2626,7 @@ Item {
                             // so a shown amount always carries its chance alongside it.
                             // Snow shows on EVERY snowy hour too — a repeated amount
                             // is fresh accumulation (½in + ½in = 1in), not a repeat.
-                            readonly property string sText:  (weatherRoot && sVal >= 0.1) ? weatherRoot.snowfallStr(sVal, true) : ""
+                            readonly property string sText:  (active && weatherRoot && sVal >= 0.1) ? weatherRoot.snowfallStr(sVal, true) : ""
                             // % visibility is a DETERMINISTIC function of the hour(s) this column
                             // represents — chance ≥ pctLabelMin OR a real amount — with NO sticky
                             // history. (The old hysteresis bled a wet hour's "on" onto dry
@@ -2380,9 +2680,9 @@ Item {
                                                  * (simple.readoutShownAt(simple.morphFromBase + index) ? 1 : 0);
                                     var toOn   = _pctOnAt(simple.morphToP,   simple.morphToA,   simple.morphToC,   index)
                                                  * (simple.readoutShownAt(simple.morphToBase + index) ? 1 : 0);
-                                    return fromOn + (toOn - fromOn) * simple.dayMorphT;
+                                    return (fromOn + (toOn - fromOn) * simple.dayMorphT) * keep;
                                 }
-                                return pctOn ? 1 : 0;
+                                return pctOn ? keep : 0;
                             }
                             // Snow/amount visibility uses the NEAREST real hour (same rule as the
                             // chance %, see pctOn), so all three readout parts appear/clear together
@@ -2416,21 +2716,21 @@ Item {
                                             && simple.readoutShownAt(simple.morphFromBase + index) ? 1 : 0;
                                     var t = (index < simple.morphToS.length   ? simple.morphToS[index]   : 0) >= 0.1
                                             && simple.readoutShownAt(simple.morphToBase + index) ? 1 : 0;
-                                    return f + (t - f) * simple.dayMorphT;
+                                    return (f + (t - f) * simple.dayMorphT) * keep;
                                 }
-                                return snowOn ? 1 : 0;
+                                return snowOn ? keep : 0;
                             }
                             // Liquid precip AMOUNT, shown on every wet hour like snow
                             // (each hour's rain is fresh, not a repeat). Gated on the
                             // FORMATTED value so a trace that rounds to "0.00 in" is
                             // hidden, and suppressed while it's snowing — the snow row
                             // above already carries that hour's accumulation.
-                            readonly property real   aVal:   index < simple.curPrecipAmt.length ? simple.curPrecipAmt[index] : 0
+                            readonly property real   aVal:   active && index < simple.curPrecipAmt.length ? simple.curPrecipAmt[index] : 0
                             // aVal morphs every frame of a scroll; aQ is the same number
                             // rounded to what actually gets printed, so the formatting
                             // below runs when the text changes rather than every frame.
-                            readonly property real   aQ:     weatherRoot ? weatherRoot.precipAmtQ(aVal) : 0
-                            readonly property string aText:  weatherRoot ? weatherRoot.precipAmtStr(aQ) : ""
+                            readonly property real   aQ:     (active && weatherRoot) ? weatherRoot.precipAmtQ(aVal) : 0
+                            readonly property string aText:  (active && weatherRoot) ? weatherRoot.precipAmtStr(aQ) : ""
                             // (the snow check reads the amount itself, not snowOn, which the
                             // readout plan can switch off for an hour it doesn't label)
                             readonly property bool   amtOn:  planned && _nearSnow() < 0.1 && weatherRoot
@@ -2450,9 +2750,9 @@ Item {
                                             * (simple.readoutShownAt(simple.morphFromBase + index) ? 1 : 0);
                                     var t = _amtOnAt(simple.morphToS,   simple.morphToA,   index)
                                             * (simple.readoutShownAt(simple.morphToBase + index) ? 1 : 0);
-                                    return (f + (t - f) * simple.dayMorphT) * 0.9;
+                                    return (f + (t - f) * simple.dayMorphT) * 0.9 * keep;
                                 }
-                                return amtOn ? 0.9 : 0;
+                                return amtOn ? 0.9 * keep : 0;
                             }
                             // each readout fades itself (below) so a value crossing its
                             // threshold while scrolling animates in/out instead of popping.
@@ -2467,9 +2767,24 @@ Item {
                             onSTextChanged: if (sText.length > 0) sShown = sText
                             onATextChanged: if (aText.length > 0) aShown = aText
                             spacing: 1
-                            x: Math.max(0, Math.min(simple.plotW - width, simple.xAt(index) - width / 2))
-                            y: Math.max(0, simple.readoutTopFor(simple.curTempY(index),
-                                                               simple.curPrecipY(index), height))
+                            // Skip positioning & scene-graph work on dry/thinned columns while
+                            // staying visible across both fade-in start and fade-out completion.
+                            visible: snowOpacity > 0 || amtOpacity > 0 || pctOpacity > 0
+                                     || snowLbl.opacity > 0 || amtLbl.opacity > 0 || pctLbl.opacity > 0
+                            // Active visible text width for _updateReadoutClashes() — ignores
+                            // invisible latched sShown/aShown strings from earlier hours.
+                            function visWidth() {
+                                var topW = (simple.showPrecipAmt && (snowOn || amtOn))
+                                         ? Math.max(snowOn ? snowLbl.implicitWidth : 0,
+                                                    amtOn  ? amtLbl.implicitWidth  : 0) : 0;
+                                var botW = (simple.showPrecipPct && pctOn) ? pctLbl.implicitWidth : 0;
+                                return Math.max(topW, botW);
+                            }
+                            readonly property real settledTop: visible
+                                ? Math.max(0, simple.readoutTopFor(simple.curTempY(index),
+                                                                   simple.curPrecipY(index), height)) : 0
+                            x: active ? Math.max(0, Math.min(simple.plotW - width, simple.xAt(index) - width / 2)) : 0
+                            y: visible ? Math.max(0, simple.revealY(settledTop + height) - height) : 0
                             // Snow + rain-amount share ONE fixed-height slot above the
                             // chance. They're mutually exclusive, so one cross-fades into
                             // the other IN PLACE; and because the slot's height is FIXED
@@ -2485,6 +2800,7 @@ Item {
                                     id: snowLbl
                                     anchors.centerIn: parent
                                     opacity: roGroup.snowOpacity
+                                    visible: opacity > 0
                                     // disabled during a day-pill morph: snowOpacity rides
                                     // dayMorphT directly, so the Behavior would fight it.
                                     Behavior on opacity { enabled: !morphAnim.running; NumberAnimation { duration: roGroup.snowOn ? simple.readoutFadeDur : simple.readoutFadeOutDur; easing.type: Easing.InOutQuad } }
@@ -2498,6 +2814,7 @@ Item {
                                     id: amtLbl
                                     anchors.centerIn: parent
                                     opacity: roGroup.amtOpacity   // 0.9 = its lighter "detail" base
+                                    visible: opacity > 0
                                     Behavior on opacity { enabled: !morphAnim.running; NumberAnimation { duration: roGroup.amtOn ? simple.readoutFadeDur : simple.readoutFadeOutDur; easing.type: Easing.InOutQuad } }
                                     text: roGroup.aShown
                                     color: simple.colorPrecip ? simple.precipColor : Kirigami.Theme.textColor
@@ -2522,9 +2839,8 @@ Item {
                                     // pctOpacity frame-by-frame, so the Behavior would fight it.
                                     // Enabled for flick/scroll/settle so those still fade normally.
                                     Behavior on opacity { enabled: !morphAnim.running; NumberAnimation { duration: roGroup.pctOn ? simple.readoutFadeDur : simple.readoutFadeOutDur; easing.type: Easing.InOutQuad } }
-                                    text: roGroup.pInt + "%"
+                                    text: roGroup.active ? (roGroup.pInt + "%") : ""
                                     color: simple.colorPrecip ? simple.precipColor : Kirigami.Theme.textColor
-                                    font.bold: true
                                     font.pixelSize: simple.graphReadoutFontSize
                                 }
                             }
@@ -2535,7 +2851,8 @@ Item {
                     // to column as you scroll, in keeping with the reshape-in-place
                     // columns).
                     Repeater {
-                        model: simple.dayStartsInWindow
+                        id: dayMarkerRep
+                        model: simple.allDayStarts
                         delegate: Item {
                             id: dayMarker
                             required property var modelData        // the midnight's global sample index
@@ -2555,12 +2872,13 @@ Item {
                             height: markerRow.height
                             // centred on the line, but never cut off by a plot edge
                             // while the line is on screen (see dayMarkerX)
-                            x: simple.dayMarkerX(lineX, width)
+                            x: visible ? simple.dayMarkerX(lineX, width) : 0
+                            readonly property real settledCy: visible ? simple.markerCurveY(g, lineX) : 0
+                            readonly property real settledLift: visible ? simple.markerLift(g, x + width / 2 - lineX, settledCy) : 0
                             y: {
-                                var cy = simple.markerCurveY(g, lineX);
+                                if (!visible) return 0;
                                 var tLabelH = (weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13) * 1.4;
-                                return Math.max(0, cy - tLabelH - height
-                                                   - simple.markerLift(g, x + width / 2 - lineX));
+                                return Math.max(0, simple.revealY(settledCy) - tLabelH - height - settledLift);
                             }
                             Row {
                                 id: markerRow
@@ -2625,7 +2943,11 @@ Item {
                                 Column {
                                     spacing: simple.dayLineGap
                                     Repeater {
-                                        model: simple.dayLineDashes
+                                        // Built only while the marker shows: there's a
+                                        // marker for every midnight of the forecast, and
+                                        // ~40 dashes each for all of them slowed every
+                                        // forecast switch or refresh by up to ~90 ms.
+                                        model: dayMarker.visible ? simple.dayLineDashes : 0
                                         delegate: Rectangle {
                                             width: 1
                                             height: simple.dayLineDash
@@ -2643,6 +2965,7 @@ Item {
                     // High z keeps the whole marker ABOVE every other graph label
                     // (temp numbers, precip %/amount) when columns crowd together.
                     Repeater {
+                        id: sunMarkerRep
                         model: simple.sunMarkerModel
                         delegate: Column {
                             required property var modelData
@@ -2655,7 +2978,7 @@ Item {
                             // just past the last hour half drawn at rest.
                             opacity: isNaN(mx) ? 0 : simple.windowFade((modelData.ms - simple.sampleT0Ms) / simple.sampleStepMs, 0.25)
                             visible: opacity > 0 && mx > -sz && mx < plot.width + sz
-                            x: Math.max(0, Math.min(simple.plotW - width, mx - width / 2))
+                            x: visible ? Math.max(0, Math.min(simple.plotW - width, mx - width / 2)) : 0
                             // above the temp number when there's headroom; when the curve
                             // rides high (no room for the icon+time+readout stack) drop
                             // BELOW the line, where nothing else is drawn. Instead of
@@ -2664,15 +2987,18 @@ Item {
                             // track the live curve, so only the FLIP animates — continuous
                             // curve-tracking stays lag-free (belowF holds at 0 or 1).
                             readonly property real markGap: simple.sunMarkGap
-                            readonly property real cyV: simple.curveYAtX(mx)
-                            readonly property real aboveY: cyV
+                            readonly property real cyV: visible ? simple.curveYAtX(mx) : 0
+                            readonly property real aboveY: visible ? (cyV
                                 - ((weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13) * 1.4)
-                                - height - markGap - simple.sunMarkerLift(mx, height)
-                            readonly property real belowY: cyV + markGap
-                            readonly property bool wantBelow: aboveY < 2
+                                - height - markGap - simple.sunMarkerLift(mx, height, cyV)) : 0
+                            readonly property real belowY: visible ? (cyV + markGap) : 0
+                            readonly property bool wantBelow: visible && aboveY < 2
                             property real belowF: wantBelow ? 1 : 0
+                            onBelowFChanged: simple._scheduleClashCheck()
                             Behavior on belowF { NumberAnimation { duration: 300; easing.type: Easing.InOutQuad } }
-                            y: aboveY + (belowY - aboveY) * belowF
+                            readonly property real settledY: aboveY + (belowY - aboveY) * belowF
+                            y: visible ? Math.max(0, Math.min(simple.plotH - height,
+                                                              simple.revealY(cyV) + (settledY - cyV))) : 0
                             // sunrise / sunset, the Element icon pack's with the graph's "Use
                             // colored day markers" (Appearance → Graph), else Meteocons'
                             // monochrome in the text colour (ReadingImage)

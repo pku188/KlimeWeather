@@ -1,6 +1,7 @@
 /*
- * General settings, in two tabs: General — the forecasts, refresh, alerts and the
- * day's start — and Units.
+ * General settings, in three tabs: General — the forecasts, refresh, alerts and the
+ * day's start — Units, and Shortcuts: a list of the popup's keys (main.qml handleKey)
+ * and Ctrl + wheel over the graph, nothing to set.
  * (Location → configLocation.qml; graph detail and the per-layout header-info
  *  pickers → configAppearance.qml, inside the layout tabs.)
  * Copyright 2026  pku188, bvlthvzvr — SPDX-License-Identifier: GPL-2.0-or-later
@@ -24,6 +25,7 @@ Item {
     property alias  cfg_alertNotifications: alertNotifyCheck.checked
     property string cfg_windUnit
     property string cfg_pressureUnit
+    property string cfg_pressureReference
     property string cfg_precipUnit
     property string cfg_visibilityUnit
     property string cfg_airQualityIndex
@@ -58,6 +60,29 @@ Item {
         return i18n("Follow system (%1)", value);
     }
 
+    // ── The Shortcuts tab ──
+    // Plasma's own page for the key that opens the popup, by the name Plasma gives it
+    // (in its own translations), which the tab's intro points to.
+    readonly property string shortcutsPageName:
+        i18ndc("plasma_shell_org.kde.plasma.desktop", "@title:group for configuration dialog page", "Keyboard Shortcuts")
+    // The rows of the list, a key (or keys that work as a pair) to a row, each once:
+    // what it does is the same in every layout, or close enough to say once (Left /
+    // Right step days in the Graph's overview, as Up / Down do everywhere).
+    readonly property var keyRows: [
+        { keys: "1 / 2 / 3",
+          what: [i18nc("the Daily forecast layout's button", "Forecast"),
+                 i18nc("the Weather graph layout's button", "Graph"),
+                 i18nc("the Detailed view layout's button", "Details")].join(" / ") },
+        { keys: "← / →", what: i18n("Earlier or later hours") },
+        { keys: "↑ / ↓, " + i18nc("a keyboard key", "Page Up") + " / " + i18nc("a keyboard key", "Page Down"),
+          what: i18n("Previous or next day") },
+        { keys: i18nc("a keyboard key", "Home") + " / 0", what: i18n("Back to the current hour") },
+        { keys: "+ / −, " + i18nc("a shortcut: the Ctrl key held while turning the mouse wheel", "Ctrl + wheel"),
+          what: i18n("Shorter or longer graph range") },
+        { keys: i18nc("a keyboard key", "Enter"), what: i18n("Open the day's hours in the graph overview") },
+        { keys: "R / F5", what: i18n("Refresh") }
+    ]
+
     // ── Reset all settings ──
     // Every setting goes back to its default from main.xml (the configuration holds
     // each one's default as "<key>Default"), except what isn't a preference: where
@@ -90,6 +115,7 @@ Item {
         unitCombo.sync();
         windUnitCombo.sync();
         pressureUnitCombo.sync();
+        pressureRefCombo.sync();
         precipUnitCombo.sync();
         visibilityUnitCombo.sync();
         airIndexCombo.sync();
@@ -106,6 +132,7 @@ Item {
             Layout.fillWidth: true
             TabButton { text: i18n("General") }
             TabButton { text: i18n("Units") }
+            TabButton { text: i18n("Shortcuts") }
         }
 
         // each tab a scroll view holding its form, as on the Location page: a tab
@@ -312,6 +339,23 @@ Item {
                         onActivated: page.cfg_pressureUnit = model[currentIndex].value
                     }
                     ConfigComboBox {
+                        id: pressureRefCombo
+                        Kirigami.FormData.label: i18n("Air pressure level:")
+                        textRole: "text"
+                        model: [
+                            { text: i18n("Sea-level"),                value: "seaLevel" },
+                            { text: i18n("Surface (local elevation)"), value: "surface"  }
+                        ]
+                        function sync() {
+                            currentIndex = 0;
+                            for (var i = 0; i < model.length; ++i)
+                                if (model[i].value === page.cfg_pressureReference) { currentIndex = i; break; }
+                        }
+                        Component.onCompleted: sync()
+                        onActivated: page.cfg_pressureReference = model[currentIndex].value
+                        ToolTip.text: i18n("Whether the pressure reading shows sea-level pressure or actual surface pressure at the location's elevation. The gauge in Details always follows sea-level pressure, and its tooltip shows both.")
+                    }
+                    ConfigComboBox {
                         id: precipUnitCombo
                         Kirigami.FormData.label: i18n("Precipitation unit:")
                         textRole: "text"
@@ -393,6 +437,66 @@ Item {
                         }
                         Component.onCompleted: sync()
                         onActivated: page.cfg_clockFormat = model[currentIndex].value
+                    }
+                }
+            }
+
+            // ── Shortcuts: the popup's keys (main.qml handleKey) and Ctrl + wheel over
+            //    the graph, a list to read ──
+            ScrollView {
+                id: keyboardTab
+                contentWidth: availableWidth
+                ColumnLayout {
+                    width: keyboardTab.availableWidth
+                    spacing: Kirigami.Units.largeSpacing
+
+                    // what these keys are, apart from the one Plasma's own page sets:
+                    // dimmed as the Sources page's descriptions are, with room under it
+                    // before the list
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Kirigami.Units.largeSpacing
+                        Layout.rightMargin: Kirigami.Units.largeSpacing
+                        Layout.bottomMargin: Math.round(Kirigami.Units.largeSpacing * 1.5)
+                        opacity: 0.8
+                        wrapMode: Text.WordWrap
+                        text: i18n("These shortcuts work while the widget's popup is open. A key that opens the popup can be set on the \"%1\" page.",
+                                   page.shortcutsPageName)
+                    }
+
+                    // A row per key: the keys in bold, right-aligned as a form's labels
+                    // are, then what they do, the descriptions lined up in a column.
+                    // Filled a column at a time (flow), so each column is one Repeater.
+                    GridLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.maximumWidth: keyboardTab.availableWidth - Kirigami.Units.largeSpacing * 2
+                        flow: GridLayout.TopToBottom
+                        rows: page.keyRows.length
+                        columnSpacing: Kirigami.Units.largeSpacing * 2
+                        rowSpacing: Math.round(Kirigami.Units.largeSpacing * 1.5)
+
+                        Repeater {
+                            model: page.keyRows
+                            delegate: Label {
+                                required property var modelData
+                                Layout.alignment: Qt.AlignRight | Qt.AlignTop
+                                font.bold: true
+                                text: modelData.keys
+                            }
+                        }
+                        Repeater {
+                            model: page.keyRows
+                            delegate: Label {
+                                required property var modelData
+                                Layout.alignment: Qt.AlignLeft | Qt.AlignTop
+                                // the column as wide as its longest line, narrower (wrapping)
+                                // only where the page is
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                wrapMode: Text.Wrap
+                                text: modelData.what
+                            }
+                        }
                     }
                 }
             }

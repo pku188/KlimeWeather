@@ -72,12 +72,14 @@ Item {
     property alias cfg_simpleHourFontSize:     simpleHourSpin.value
     property alias cfg_simpleGraphTempFontSize: simpleGraphTempSpin.value
     property alias cfg_simpleDayMarkerFontSize: simpleDayMarkerSpin.value
+    property alias cfg_simplePrecipFontSize: simplePrecipSpin.value
     property alias cfg_graphScrollHoursDay:     graphScrollDaySpin.value
     property alias cfg_graphScrollHoursDetail:  graphScrollDetailSpin.value
     property alias cfg_graphScrollHoursWide:    graphScrollWideSpin.value
     property alias cfg_graphSlideMsDetail:      graphSlideDetailSpin.value
     property alias cfg_graphSlideMsDay:         graphSlideDaySpin.value
     property alias cfg_graphSlideMsWide:        graphSlideWideSpin.value
+    property alias cfg_graphEntrancePercent:    graphEntranceSpin.value
     property int   cfg_graphColorMode
     property alias cfg_precipBandOpacity:      precipBandSpin.value
     property int   cfg_precipLabelMode
@@ -96,12 +98,14 @@ Item {
     property alias cfg_panelIconPercent:   panelIconSpin.value
     property alias cfg_panelFontPercent:   panelFontSpin.value
     property alias cfg_panelColorIcon:     panelColorCheck.checked
+    property alias cfg_panelColorText:     panelTextColorCheck.checked
     property string cfg_panelElements
     property int   cfg_panelTempFontWeight
     property int   cfg_panelSecondLineFontWeight
     property alias cfg_panelElementSpacing: panelSpacingSpin.value
     property int   cfg_panelElementSeparator
     property string cfg_panelElementSeparatorText
+    property int   cfg_panelTooltipMode
     property alias cfg_dayMarkerIconColored: dayMarkerColorCheck.checked
     property alias cfg_readingIconsColored: readingColorCheck.checked
     property alias cfg_weatherSpecificColors: weatherColorsCheck.checked
@@ -148,7 +152,9 @@ Item {
         { text: i18n("Weather and temperature"), id: "weather"   },
         { text: i18n("Air quality"),            id: "airQuality" },
         { text: i18n("Visibility"),             id: "visibility" },
-        { text: i18n("Pollen"),                 id: "pollen"     }
+        { text: i18n("Pollen"),                 id: "pollen"     },
+        { text: i18n("Sunshine duration"),      id: "sunshine"   },
+        { text: i18n("Solar radiation"),        id: "solar"      }
     ])
     // Per-hour options for the Detailed hourly-card readouts (chance/amount are
     // per-hour, unlike the header's daily-total precip/snow sums), and their fallbacks.
@@ -165,10 +171,10 @@ Item {
         { text: i18n("UV Index"),      id: "uv"        },
         { text: i18n("Cloud cover"),   id: "cloud"     },
         { text: i18n("Air pressure"),  id: "pressure"  },
-        { text: i18n("Date"),          id: "date"      },
         { text: i18n("Air quality"),   id: "airQuality" },
         { text: i18n("Visibility"),    id: "visibility" },
-        { text: i18n("Pollen"),        id: "pollen"    }
+        { text: i18n("Pollen"),        id: "pollen"    },
+        { text: i18n("Solar radiation"), id: "solar"   }
     ])
     // ── Panel Elements (cfg_panelElements JSON ↔ ListModel mirror) ──
     // Each element's name; a reading's as in the Weather Elements.
@@ -195,6 +201,8 @@ Item {
         case "airQuality": return i18n("Air quality");
         case "visibility": return i18n("Visibility");
         case "pollen":     return i18n("Pollen");
+        case "sunshine":   return i18n("Sunshine duration");
+        case "solar":      return i18n("Solar radiation");
         }
         return id;
     }
@@ -898,6 +906,17 @@ Item {
                         ToolTip.text: slideTip
                     }
                     ConfigSpinBox {
+                        id: graphEntranceSpin
+                        Kirigami.FormData.label: i18n("Graph entrance duration:")
+                        from: 0
+                        to: 150
+                        stepSize: 10
+                        textFromValue: (value, locale) => i18n("%1%", value)
+                        valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, "") || "0", 10)
+                        ToolTip.visible: hovered
+                        ToolTip.text: i18n("How long the graph curves take to rise into shape when the view opens, as a percentage of the original pace: lower is faster, 0 turns the animation off.")
+                    }
+                    ConfigSpinBox {
                         id: simpleIconSpin
                         Kirigami.FormData.label: i18n("Hourly icon size:")
                         from: 12
@@ -926,6 +945,15 @@ Item {
                         stepSize: 1
                         ToolTip.visible: hovered
                         ToolTip.text: i18n("The date at each new day on the graph, and the sunrise and sunset times with their icons.")
+                    }
+                    ConfigSpinBox {
+                        id: simplePrecipSpin
+                        Kirigami.FormData.label: i18n("Precipitation font:")
+                        from: 7
+                        to: 32
+                        stepSize: 1
+                        ToolTip.visible: hovered
+                        ToolTip.text: i18n("The graph's precipitation labels: the chance, and over it the amount, a step smaller, or the snowfall.")
                     }
                     ConfigComboBox {
                         id: graphColorCombo
@@ -1175,6 +1203,14 @@ Item {
                                 ToolTip.visible: hovered
                                 ToolTip.text: i18n("Colors the weather icon and the icons before the readings. The weather icon is the Weather icon pack's, or the Element icon pack's when the Weather icon pack is monochrome.")
                             }
+                            CheckBox {
+                                id: panelTextColorCheck
+                                Kirigami.FormData.label: i18n("Font color:")
+                                text: i18n("Use weather-specific color")
+                                enabled: page.panelShowsTemp || page.panelShowsReading
+                                ToolTip.visible: hovered
+                                ToolTip.text: i18n("Colors the temperature and reading values on the panel — cold to hot for temperature, blue for precipitation, green to red for the UV index, and so on. Off, they follow your theme.")
+                            }
                             ConfigSpinBox {
                                 id: panelIconSpin
                                 Kirigami.FormData.label: i18n("Weather icon size:")
@@ -1294,6 +1330,25 @@ Item {
                                     ToolTip.visible: hovered && custom
                                     ToolTip.text: i18n("Your own separator: a single character.")
                                 }
+                            }
+                            ConfigComboBox {
+                                id: panelTooltipCombo
+                                Kirigami.FormData.label: i18n("Hover tooltip:")
+                                textRole: "text"
+                                // the value is what main.xml stores (0 Off, 1 Compact, 2 Extended)
+                                model: [
+                                    { text: i18nc("@item:inlistbox hover tooltip mode", "Off"),      value: 0 },
+                                    { text: i18nc("@item:inlistbox hover tooltip mode", "Compact"),  value: 1 },
+                                    { text: i18nc("@item:inlistbox hover tooltip mode", "Extended"), value: 2 }
+                                ]
+                                function sync() { currentIndex = Math.max(0, Math.min(2, page.cfg_panelTooltipMode)); }
+                                Component.onCompleted: sync()
+                                Connections {
+                                    target: page
+                                    function onCfg_panelTooltipModeChanged() { panelTooltipCombo.sync(); }
+                                }
+                                onActivated: page.cfg_panelTooltipMode = model[currentIndex].value
+                                ToolTip.text: i18n("What shows when hovering the widget on the panel or in the System Tray: nothing, a short city and condition line, or an extended summary with key readings and alerts.")
                             }
                         }
 

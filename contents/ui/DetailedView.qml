@@ -128,6 +128,8 @@ Item {
     }
     function goToDay(d) { selectIndex(dayStartIndex(Math.max(0, Math.min(dayCount - 1, d)))); }
     function stepDay(delta) { goToDay(selectedDay + delta); }
+    // Home / 0 in the popup: back to the current hour
+    function goNow() { selectIndex(0); }
 
     // An hour per notch, anywhere on the view but the buttons, which have their own.
     WheelHandler {
@@ -146,15 +148,28 @@ Item {
     readonly property var rows: weatherRoot ? DetailedElements.rows(weatherRoot.detailedElements) : []
     // Each reading's widest text over every hour the view can show — its name and its
     // value — so the columns hold still while the hour changes.
-    FontMetrics { id: labelFont; font.pixelSize: dv.fontPx }
-    FontMetrics { id: valueFont; font.pixelSize: dv.fontPx; font.weight: dv.fontWeight }
+    // In the system font by name, so they change with it (see textWidths).
+    FontMetrics { id: labelFont; font.family: Kirigami.Theme.defaultFont.family; font.pixelSize: dv.fontPx }
+    FontMetrics { id: valueFont; font.family: Kirigami.Theme.defaultFont.family; font.pixelSize: dv.fontPx; font.weight: dv.fontWeight }
     function _plain(t) {
         return String(t).replace(/<[^>]*>/g, "").replace(/&#160;|&nbsp;/g, " ")
                         .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
     }
     // On the steady clock (main.qml's measureSteady): the Date and Moon elements'
-    // values read the clock, which made this run again every minute.
-    readonly property var textWidths: weatherRoot ? weatherRoot.measureSteady(_measureTexts) : ({})
+    // values read the clock, which made this run again every minute. It reads the
+    // fonts too, so a new font measures again: advanceWidth() is a function call,
+    // which a binding doesn't watch.
+    // While main.qml writes a forecast (applyingWeather) it answers with the widths it
+    // has: reading nothing else then, it measures once when the forecast is in, rather
+    // than once for each value written.
+    readonly property var textWidths: {
+        var _fonts = [labelFont.font, valueFont.font];
+        if (weatherRoot && weatherRoot.applyingWeather) return _widthsHeld.last;
+        var w = weatherRoot ? weatherRoot.measureSteady(_measureTexts) : ({});
+        _widthsHeld.last = w;   // a plain object's field: no change signal, no loop
+        return w;
+    }
+    readonly property var _widthsHeld: ({ last: ({}) })
     function _measureTexts() {
         var out = {};
         if (!weatherRoot || !visible) return out;
@@ -165,6 +180,7 @@ Item {
                 var id = rows[r][c];
                 if (id === "sun" || id === "moon" || out[id] !== undefined) continue;
                 var w = valueFont.advanceWidth("—"), seen = {};
+                var cueW = weatherRoot.metricHasDetail(id) ? (Math.max(10, Math.round(dv.fontPx * 0.78)) + 4) : 0;
                 for (var i = 0; i < hours.length; ++i) {
                     var h = hours[i];
                     var di = dayOf[h.date] !== undefined ? dayOf[h.date] : 0;
@@ -177,7 +193,7 @@ Item {
                     var key = label + "|" + value;
                     if (seen[key]) continue;
                     seen[key] = true;
-                    w = Math.max(w, labelFont.advanceWidth(label), valueFont.advanceWidth(value));
+                    w = Math.max(w, labelFont.advanceWidth(label) + cueW, valueFont.advanceWidth(value));
                 }
                 // the current hour shows the header's weather (DetailedElement)
                 if (id === "weather")
@@ -272,12 +288,16 @@ Item {
                 providerFontSize: weatherRoot ? weatherRoot.providerFontSize : 16
                 pillCount: dv.dayCount
                 selectedDay: dv.selectedDay
+                // where the day pills would wrap, they slide between arrows (as in the
+                // Weather graph)
+                pillsSlideWhenTight: true
                 onDayClicked: (index) => dv.goToDay(index)
                 onDayStepped: (delta) => dv.stepDay(delta)
             }
         }
 
-        // The day pills on a row of their own (see pillsUnderHeader), right-aligned.
+        // The day pills on a row of their own (see pillsUnderHeader), right-aligned,
+        // sliding between arrows there too where their names don't fit on one row.
         Item {
             id: underHeaderRow
             visible: dv.pillsUnderHeader
@@ -292,6 +312,7 @@ Item {
                 id: underHeaderPills
                 x: underHeaderRow.plateEnd - implicitWidth
                 wrapWidth: underHeaderRow.plateEnd
+                slide: !byCount && namesWidth > underHeaderRow.plateEnd
                 weatherRoot: dv.weatherRoot
                 count: dv.dayCount
                 selectedDay: dv.selectedDay

@@ -10,7 +10,7 @@
 // the date and the moon's phase, then the air: its quality, visibility and pollen.
 var readings = ["hiLo", "precipRate", "wind", "feelsLike", "humidity", "precipSum",
                 "uv", "pressure", "sun", "dewPoint", "snowSum", "cloud", "date", "moon",
-                "airQuality", "visibility", "pollen"];
+                "sunshine", "solar", "airQuality", "visibility", "pollen"];
 // Every element: the weather icon, the temperature, the location's name, the
 // condition's, and the readings.
 var all = ["icon", "temp", "location", "condition"].concat(readings);

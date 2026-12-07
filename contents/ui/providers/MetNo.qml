@@ -171,11 +171,24 @@ QtObject {
 
     function _n(v) { return (v === undefined || v === null) ? NaN : v; }
 
+    // Station / surface pressure (hPa) estimated from sea-level pressure, air temperature
+    // (°C) and elevation (m) via the standard hypsometric/barometric reduction inverse.
+    function _surfacePressure(mslHpa, tempC, elevM) {
+        if (isNaN(mslHpa) || isNaN(elevM)) return NaN;
+        if (elevM === 0) return mslHpa;
+        var tC = isNaN(tempC) ? 15 : tempC;
+        var base = 1 - (0.0065 * elevM) / (tC + 0.0065 * elevM + 273.15);
+        if (!(base > 0)) return NaN;
+        return mslHpa * Math.pow(base, 5.257);
+    }
+
     function parse(text, ctx) {
         var data = JSON.parse(text);
         var ts = data.properties.timeseries;
         var off = ctx.utcOffsetSeconds;
-        var out = { utcOffsetSeconds: off, current: null, daily: [], hourly: [] };
+        var coords = (data.geometry && Array.isArray(data.geometry.coordinates)) ? data.geometry.coordinates : null;
+        var elev = (coords && coords.length >= 3 && coords[2] !== null && coords[2] !== undefined) ? coords[2] : NaN;
+        var out = { utcOffsetSeconds: off, elevation: elev, current: null, daily: [], hourly: [] };
         if (!ts || !ts.length) return out;
 
         // ── hourly ───────────────────────────────────────────────────────
@@ -226,16 +239,22 @@ QtObject {
                 // what Open-Meteo returns for a dry or rainy hour.
                 snow:      isSnowSymbol(symbol) ? amt : 0,
                 cloud:     _n(det.cloud_area_fraction),
+                cloudLow:  _n(det.cloud_area_fraction_low),
+                cloudMid:  _n(det.cloud_area_fraction_medium),
+                cloudHigh: _n(det.cloud_area_fraction_high),
+                fog:       _n(det.fog_area_fraction),
                 wind:      _kmh(windMs),
                 gust:      _kmh(_n(det.wind_speed_of_gust)),
                 windDir:   (det.wind_from_direction === undefined) ? 0 : det.wind_from_direction,
                 // MET publishes it in hPa already, which is the contract's unit
                 pressure:  _n(det.air_pressure_at_sea_level),
+                surfacePressure: _surfacePressure(_n(det.air_pressure_at_sea_level), tempC, elev),
+                solar:     NaN,
                 // 6-hour blocks publish their own extremes — better than the
                 // instant reading when folding the day up below.
                 _blockHi:  _temp(_n(bd.air_temperature_max)),
                 _blockLo:  _temp(_n(bd.air_temperature_min)),
-                _ms:       ms   // its UTC time, for the UV below
+                _ms:       ms   // its UTC time, for the UV & solar estimates below
             });
         }
 
@@ -267,6 +286,21 @@ QtObject {
             if (us.spanHours > 1) us.uvHours = hoursUv;
         }
 
+        // ── Solar radiation & sunshine duration (estimated from sun + cloud) ──
+        // MET Locationforecast has no shortwave radiation or sunshine duration:
+        // estimate global horizontal irradiance via Kasten–Czeplak, and the sunshine
+        // from the sun's height and the cloud cover (Solar.estimatedSunshineSec).
+        for (var si = 0; si < out.hourly.length; ++si) {
+            var ss = out.hourly[si], sp = ss.spanHours > 0 ? ss.spanHours : 1;
+            var radSum = 0;
+            for (var sh = 0; sh < sp; ++sh) {
+                var scz = Solar.cosZenith(ctx.lat, ctx.lon, ss._ms + (sh + 0.5) * 3600000);
+                radSum += Solar.estimatedIrradiance(scz, ss.cloud);
+            }
+            ss.solar = Math.round(radSum / sp);
+            ss._sunSec = Solar.estimatedSunshineSec(ctx.lat, ctx.lon, ss._ms, sp, ss.cloud);
+        }
+
         // ── daily ────────────────────────────────────────────────────────
         // met.no has no daily product, so fold the blocks up by LOCAL date.
         // Note day 0's high/low can only cover the hours still ahead — the series
@@ -279,7 +313,7 @@ QtObject {
             var d = byDate[s.date];
             if (!d) {
                 d = { date: s.date, code: -1, hi: NaN, lo: NaN,
-                      snowSum: 0, precipSum: 0, precipChanceMax: NaN,
+                      snowSum: 0, precipSum: 0, sunshineSec: NaN, precipChanceMax: NaN,
                       sunrise: "", sunset: "" };
                 byDate[s.date] = d;
                 order.push(s.date);
@@ -290,6 +324,7 @@ QtObject {
             if (!isNaN(lo) && (isNaN(d.lo) || lo < d.lo)) d.lo = lo;
             if (!isNaN(s.precipAmt)) d.precipSum += s.precipAmt;
             if (!isNaN(s.snow))      d.snowSum   += s.snow;
+            if (!isNaN(s._sunSec))   d.sunshineSec = (isNaN(d.sunshineSec) ? 0 : d.sunshineSec) + s._sunSec;
             if (!isNaN(s.precip) && (isNaN(d.precipChanceMax) || s.precip > d.precipChanceMax))
                 d.precipChanceMax = s.precip;
             // `> severity` alone can never replace the -1 seed, because clear,
@@ -315,6 +350,7 @@ QtObject {
             delete out.hourly[t]._blockHi;
             delete out.hourly[t]._blockLo;
             delete out.hourly[t]._ms;
+            delete out.hourly[t]._sunSec;
         }
 
         // Trim hourly to the days we kept, so the two arrays can't disagree about
@@ -348,7 +384,11 @@ QtObject {
                 windSpeed:    _kmh(cWind),
                 windGust:     _kmh(_n(cd.wind_speed_of_gust)),
                 cloudCover:   _n(cd.cloud_area_fraction),
-                pressure:     _n(cd.air_pressure_at_sea_level)
+                pressure:        _n(cd.air_pressure_at_sea_level),
+                surfacePressure: _surfacePressure(_n(cd.air_pressure_at_sea_level), cTempC, elev),
+                solarRad:        Math.round(Solar.estimatedIrradiance(
+                                  Solar.cosZenith(ctx.lat, ctx.lon, Date.parse(c0.time)),
+                                  _n(cd.cloud_area_fraction)))
             };
         }
 

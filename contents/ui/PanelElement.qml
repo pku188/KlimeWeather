@@ -176,6 +176,7 @@ Item {
     // full size, measured, gives the size that fits.
     TextMetrics {
         id: tempMetrics
+        font.family: Kirigami.Theme.defaultFont.family
         font.pixelSize: element.tempPx
         font.weight: element.weatherRoot ? element.weatherRoot.panelTempFontWeight : Font.Normal
         text: element.elementId === "temp" ? element.text : ""
@@ -184,7 +185,9 @@ Item {
         id: tempComponent
         Text {
             text: element.text
-            color: Kirigami.Theme.textColor
+            color: element.weatherRoot && element.weatherRoot.panelColorText
+                   ? element.weatherRoot.panelTempColor(Kirigami.Theme.textColor)
+                   : Kirigami.Theme.textColor
             font.pixelSize: Math.max(1, Math.floor(element.tempPx
                                      * Math.min(1, element.maxWidth / Math.max(1, tempMetrics.advanceWidth))))
             font.weight: tempMetrics.font.weight
@@ -194,11 +197,15 @@ Item {
     // ── on a vertical panel: the secondary font shrunk for a word too wide ──
     FontMetrics {
         id: secondaryMetrics
+        font.family: Kirigami.Theme.defaultFont.family
         font.pixelSize: element.secondaryPx
         font.weight: element.weatherRoot ? element.weatherRoot.panelSecondaryFontWeight : Font.Normal
     }
     // the widest word of `texts` (rich text: its tags dropped) at the full size
     function widestWord(texts) {
+        // read for the bindings that call this, so a new font measures again:
+        // advanceWidth() is a function call, which a binding doesn't watch
+        var _font = secondaryMetrics.font;
         var w = 0;
         texts.forEach(function (t) {
             String(t).replace(/<[^>]*>/g, "").replace(/&#160;|&nbsp;/g, " ").split(/\s+/).forEach(function (word) {

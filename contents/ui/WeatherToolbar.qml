@@ -1,8 +1,8 @@
 /*
  * The header chrome shared by the three layouts: the pin in the top-left corner,
- * refresh in the top-right corner with the view's own buttons left of it — the
- * Weather graph's zoom (ZoomButtons), the Detailed view's and the Daily forecast's
- * arrows (StepButtons) — and the header geometry the layouts place their content by,
+ * refresh in the top-right corner with the view's own buttons left of it — every
+ * layout's step back and forward (StepButtons) — and the header geometry the layouts
+ * place their content by,
  * so the icon, temperature, location, source and buttons sit in the same spots in
  * every layout. The layouts themselves are switched with the buttons under the
  * location (HeaderRightBlock).
@@ -23,9 +23,8 @@ Item {
     // Middle of the location line's capitals from that line's top (the view's
     // HeaderRightBlock.capCenter). The line is centred on the top buttons; see topDrop.
     property real lineCap: 0
-    // The view's own buttons, left of refresh: the Weather graph's zoom, or a step back
-    // and forward (StepButtons), each enabled while there is a step that way.
-    property bool showZoom: false
+    // The view's own buttons, left of refresh: a step back and forward (StepButtons),
+    // each enabled while there is a step that way.
     property bool stepButtons: false
     property bool canStepBack: false
     property bool canStepForward: false
@@ -112,9 +111,10 @@ Item {
         anchors.leftMargin: Math.round(bar.pad * 0.35)
         root: bar.root
         size: bar.iconSize
-        // pinning is meaningless on the desktop (the widget is always shown) — only
-        // the panel popup can be dismissed, so show the pin there only
-        visible: !(root && root.planar)
+        // pinning is meaningless on the desktop (the widget is always shown), and the
+        // system tray draws its own pin button in the tray header — only a standalone
+        // panel popup needs ours
+        visible: !(root && (root.planar || root.inSystemTray))
     }
 
     Row {
@@ -125,10 +125,6 @@ Item {
         anchors.rightMargin: Math.round(bar.pad * 0.35)
         spacing: 2
 
-        ZoomButtons {
-            visible: bar.showZoom
-            root: bar.root
-        }
         StepButtons {
             visible: bar.stepButtons
             root: bar.root
@@ -140,7 +136,7 @@ Item {
         }
         // a little air between the view's buttons and refresh
         Item {
-            visible: bar.showZoom || bar.stepButtons
+            visible: bar.stepButtons
             width: Kirigami.Units.smallSpacing
             height: 1
         }
@@ -149,7 +145,7 @@ Item {
             iconName: "refresh"
             enabled: bar.root && !bar.root.loading
             onClicked: if (bar.root) bar.root.fetchWeather()
-            ToolTip.text: i18n("Refresh")
+            ToolTip.text: bar.root ? bar.root.refreshToolTip() : i18n("Refresh")
         }
     }
 }

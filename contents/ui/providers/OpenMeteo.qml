@@ -30,12 +30,16 @@
  * The normalized model — the ONLY shape the views know about:
  *   {
  *     utcOffsetSeconds: Number|NaN,   // of the LOCATION, not the viewer
+ *     elevation: Number|NaN,          // metres above sea level (model grid elevation)
  *     current: { temperature, weatherCode, apparentTemp, humidity, dewPoint, isDay,
- *                uvIndex, precipRate, windSpeed, windGust, cloudCover, pressure },
+ *                uvIndex, precipRate, windSpeed, windGust, cloudCover, pressure,
+ *                surfacePressure },
  *     daily:  [ { date, code, hi, lo, snowSum, precipSum, sunrise, sunset } ],
  *     hourly: [ { time, date, spanHours, temp, feels, code, day, humidity, dew, uv,
  *                 precip, precipAmt, snow, cloud, wind, gust, windDir, pressure,
- *                 vis (visibility in metres, optional) } ]
+ *                 surfacePressure (hPa at ground elevation, optional),
+ *                 vis (visibility in metres, optional),
+ *                 snowDepth (snow depth on ground in metres, optional) } ]
  *   }
  * `code` is a WMO weather code in BOTH arrays — the icon packs, conditionText,
  * conditionStem and precipAwareCode are all keyed on it, so a provider whose
@@ -120,22 +124,24 @@ QtObject {
                              "%1 (%2)", service, area) };
     }
     // the model to ask for by name; "" for Open-Meteo's own pick
-    readonly property string chosenModel: {
-        if (forecastModel === "best_match") return "";
+    function _resolveModel(id) {
+        if (!id || id === "best_match") return "";
         for (var i = 0; i < models.length; ++i)
-            if (models[i].id === forecastModel) return forecastModel;
+            if (models[i].id === id) return id;
         return "";
     }
+    readonly property string chosenModel: _resolveModel(forecastModel)
 
     function buildUrl(ctx) {
+        var m = (ctx && ctx.model !== undefined) ? _resolveModel(ctx.model) : chosenModel;
         return "https://api.open-meteo.com/v1/forecast"
              + "?latitude=" + ctx.lat
              + "&longitude=" + ctx.lon
-             + "&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,dew_point_2m,is_day,uv_index,precipitation,wind_speed_10m,wind_gusts_10m,cloud_cover,pressure_msl"
-             + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,snowfall_sum,sunrise,sunset"
-             + "&hourly=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,dew_point_2m,uv_index,precipitation_probability,precipitation,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,pressure_msl,visibility"
+             + "&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,dew_point_2m,is_day,uv_index,precipitation,wind_speed_10m,wind_gusts_10m,cloud_cover,pressure_msl,surface_pressure,shortwave_radiation"
+             + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,snowfall_sum,sunshine_duration,sunrise,sunset"
+             + "&hourly=temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,dew_point_2m,uv_index,precipitation_probability,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,pressure_msl,surface_pressure,visibility,shortwave_radiation,sunshine_duration"
              // a chosen model, and best_match to fill in what it leaves out (see parse)
-             + (chosenModel ? "&models=" + chosenModel + ",best_match" : "")
+             + (m ? "&models=" + m + ",best_match" : "")
              + "&forecast_days=" + ctx.forecastDays
              + "&timezone=auto"
              // the contract's fixed units; main.qml converts to the user's
@@ -154,6 +160,7 @@ QtObject {
         var data = JSON.parse(text);
         var out = {
             utcOffsetSeconds: (data.utc_offset_seconds !== undefined) ? data.utc_offset_seconds : NaN,
+            elevation: (data.elevation !== undefined && data.elevation !== null) ? data.elevation : NaN,
             current: null,
             daily: [],
             hourly: []
@@ -198,7 +205,11 @@ QtObject {
                 windGust:     now("wind_gusts_10m"),
                 cloudCover:   now("cloud_cover"),
                 // hPa at sea level — the contract's unit, and Open-Meteo's own
-                pressure:     now("pressure_msl")
+                pressure:        now("pressure_msl"),
+                // hPa at the location's ground elevation
+                surfacePressure: now("surface_pressure"),
+                // W/m² global horizontal shortwave irradiance
+                solarRad:        now("shortwave_radiation")
             };
         }
 
@@ -208,6 +219,7 @@ QtObject {
                 dLo = column(dd, "temperature_2m_min", chosen),
                 dSnow = column(dd, "snowfall_sum", chosen),
                 dPrecip = column(dd, "precipitation_sum", chosen),
+                dSun = column(dd, "sunshine_duration", chosen),
                 dRise = column(dd, "sunrise", chosen),
                 dSet = column(dd, "sunset", chosen),
                 dChance = column(dd, "precipitation_probability_max", chosen);
@@ -217,8 +229,9 @@ QtObject {
                     code: valueAt(dCode, di, -1),
                     hi:   valueAt(dHi, di),
                     lo:   valueAt(dLo, di),
-                    snowSum:   valueAt(dSnow, di),
-                    precipSum: valueAt(dPrecip, di),
+                    snowSum:     valueAt(dSnow, di),
+                    precipSum:   valueAt(dPrecip, di),
+                    sunshineSec: valueAt(dSun, di),
                     // local-time ISO strings ("2026-06-16T06:18") — timezone=auto
                     sunrise:   valueAt(dRise, di, ""),
                     sunset:    valueAt(dSet, di, ""),
@@ -247,12 +260,19 @@ QtObject {
                 hChance = ahead(column(hh, "precipitation_probability", chosen)),
                 hPrecip = ahead(column(hh, "precipitation", chosen)),
                 hSnow = ahead(column(hh, "snowfall", chosen)),
+                hSnowDepth = column(hh, "snow_depth", chosen),
                 hCloud = column(hh, "cloud_cover", chosen),
+                hCloudLow = column(hh, "cloud_cover_low", chosen),
+                hCloudMid = column(hh, "cloud_cover_mid", chosen),
+                hCloudHigh = column(hh, "cloud_cover_high", chosen),
                 hWind = column(hh, "wind_speed_10m", chosen),
                 hGust = ahead(column(hh, "wind_gusts_10m", chosen)),
                 hWindDir = column(hh, "wind_direction_10m", chosen),
                 hPressure = column(hh, "pressure_msl", chosen),
-                hVis = column(hh, "visibility", chosen);
+                hSurfPressure = column(hh, "surface_pressure", chosen),
+                hVis = column(hh, "visibility", chosen),
+                hSolar = ahead(column(hh, "shortwave_radiation", chosen)),
+                hSunSec = ahead(column(hh, "sunshine_duration", chosen));
             for (var hi = 0; hi < hh.time.length - 1; ++hi)
                 out.hourly.push({
                     time:    hh.time[hi],
@@ -268,15 +288,22 @@ QtObject {
                     precip:  valueAt(hChance, hi),
                     precipAmt: valueAt(hPrecip, hi),   // mm this hour
                     snow:    valueAt(hSnow, hi),   // cm in that hour
-                    cloud:   valueAt(hCloud, hi),   // % cover, for overcast-snow icon
+                    snowDepth: valueAt(hSnowDepth, hi), // metres on the ground; instant
+                    cloud:     valueAt(hCloud, hi),   // % cover, for overcast-snow icon
+                    cloudLow:  valueAt(hCloudLow, hi),
+                    cloudMid:  valueAt(hCloudMid, hi),
+                    cloudHigh: valueAt(hCloudHigh, hi),
                     wind:    valueAt(hWind, hi),
                     gust:    valueAt(hGust, hi),
                     windDir: valueAt(hWindDir, hi, 0),
                     pressure: valueAt(hPressure, hi),   // hPa at sea level
-                    vis:     valueAt(hVis, hi)   // metres; not every model has it
+                    surfacePressure: valueAt(hSurfPressure, hi), // hPa at ground elevation
+                    vis:     valueAt(hVis, hi),   // metres; not every model has it
+                    solar:   valueAt(hSolar, hi), // W/m² shortwave radiation
+                    _sunSec: valueAt(hSunSec, hi) // seconds of sunshine this hour
                 });
 
-            // Open-Meteo's daily code, precipitation, snowfall and chance are those
+            // Open-Meteo's daily code, precipitation, snowfall, sunshine and chance are those
             // same past-hour values over the stamps 00:00 to 23:00 (the highest code,
             // the sums, the highest chance), so they run from 23:00 the day before.
             // Taken from the samples above, they cover the day itself and agree with
@@ -284,19 +311,22 @@ QtObject {
             // last hour left out, keeps Open-Meteo's own.
             var lastDate = hh.time[hh.time.length - 1].substring(0, 10), byDate = {};
             out.hourly.forEach(function (s) {
-                var a = byDate[s.date] || (byDate[s.date] = { code: -1, precipSum: NaN, snowSum: NaN, chance: NaN });
+                var a = byDate[s.date] || (byDate[s.date] = { code: -1, precipSum: NaN, snowSum: NaN, sunSec: NaN, chance: NaN });
                 a.code = Math.max(a.code, s.code);
                 if (!isNaN(s.precipAmt)) a.precipSum = (isNaN(a.precipSum) ? 0 : a.precipSum) + s.precipAmt;
                 if (!isNaN(s.snow))      a.snowSum   = (isNaN(a.snowSum)   ? 0 : a.snowSum)   + s.snow;
+                if (!isNaN(s._sunSec))   a.sunSec    = (isNaN(a.sunSec)    ? 0 : a.sunSec)    + s._sunSec;
                 if (!isNaN(s.precip) && (isNaN(a.chance) || s.precip > a.chance)) a.chance = s.precip;
+                delete s._sunSec;
             });
             out.daily.forEach(function (d) {
                 var a = byDate[d.date];
                 if (!a || d.date === lastDate) return;
                 if (a.code >= 0) d.code = a.code;
                 // (the hourly amounts come in tenths: round off the float sum's dust)
-                if (!isNaN(a.precipSum)) d.precipSum = Math.round(a.precipSum * 100) / 100;
-                if (!isNaN(a.snowSum))   d.snowSum   = Math.round(a.snowSum * 100) / 100;
+                if (!isNaN(a.precipSum)) d.precipSum   = Math.round(a.precipSum * 100) / 100;
+                if (!isNaN(a.snowSum))   d.snowSum     = Math.round(a.snowSum * 100) / 100;
+                if (!isNaN(a.sunSec))    d.sunshineSec = Math.round(a.sunSec);
                 if (!isNaN(a.chance))    d.precipChanceMax = a.chance;
             });
         }

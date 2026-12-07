@@ -50,17 +50,20 @@ Item {
     // and weekday labels are never clipped at the sides.
     TextMetrics {
         id: tempMetrics
+        font.family: Kirigami.Theme.defaultFont.family
         font.bold: true
         font.pixelSize: overview.tempFontPx
         text: weatherRoot ? weatherRoot.tempStr(-10) : "-10°"
     }
     TextMetrics {
         id: weekdayMetrics
+        font.family: Kirigami.Theme.defaultFont.family
         font.pixelSize: overview.axisFontPx
         text: (weatherRoot && overview.count > 0) ? weatherRoot.weekdayText(overview.days[0].date) : "Wed"
     }
     TextMetrics {
         id: fullAxisMetrics
+        font.family: Kirigami.Theme.defaultFont.family
         font.pixelSize: overview.axisFontPx
         text: (weatherRoot && overview.count > 0)
             ? weatherRoot.weekdayDateText(overview.days[0].date)
@@ -99,13 +102,14 @@ Item {
     readonly property real tmin: tRange[0]
     readonly property real tmax: tRange[1]
 
+    readonly property bool revealing: reveal < 1
+    function revealY(y) { return plotH + (y - plotH) * reveal; }
     readonly property real topPad: Math.max(Kirigami.Units.gridUnit * 1.6, tempFontPx * 1.6 + Kirigami.Units.smallSpacing)
     readonly property real botPad: Math.max(plotH * 0.16, tempFontPx * 1.6 + Kirigami.Units.smallSpacing * 1.5)
     function tempY(t) {
         if (isNaN(t)) return plotH;
-        var y = (tmax === tmin) ? (topPad + plotH - botPad) / 2
-                                : topPad + (tmax - t) / (tmax - tmin) * (plotH - botPad - topPad);
-        return plotH + (y - plotH) * reveal;
+        return (tmax === tmin) ? (topPad + plotH - botPad) / 2
+                               : topPad + (tmax - t) / (tmax - tmin) * (plotH - botPad - topPad);
     }
 
     // Daily precipitation volume in mm-equivalent (snowfall cm >= liquid mm on cold days
@@ -126,7 +130,7 @@ Item {
     function precipY(d) {
         var frac = Math.max(0, Math.min(1, effPrecip(d) / precipPeak));
         var maxFrac = (graphView ? graphView.precipMaxFrac : 0.70) * 0.80;
-        return plotH - frac * maxFrac * plotH * reveal;
+        return plotH - frac * maxFrac * plotH;
     }
     // How white to tint a day's precipitation wash: pure rain blue when dry/rain-only,
     // blending toward snow white in proportion to both snow share and snowfall depth.
@@ -149,6 +153,70 @@ Item {
         if (count <= 0) return -1;
         var idx = Math.floor((px - edgeInset) / colW);
         return Math.max(0, Math.min(count - 1, idx));
+    }
+
+    // Each day's settled High, Low and precipitation point, as the chart draws them.
+    readonly property var hiYs: days.map(function (d) { return tempY(isNaN(d.hi) ? tmax : d.hi); })
+    readonly property var loYs: days.map(function (d) {
+        var hi = isNaN(d.hi) ? tmax : d.hi;
+        return tempY(isNaN(d.lo) ? hi : d.lo);
+    })
+    readonly property var pYs: days.map(function (d) { return precipY(d); })
+
+    // [highest, lowest] y the chart's curve through `ys` (one point per day, run out
+    // flat to the plot edges as the canvas draws it) reaches between x0 and x1:
+    // the Catmull-Rom of graphView.smooth (temperatures), or with `monotone` the
+    // Steffen curve of graphView.smoothMonotone (precipitation). Lets a label clear
+    // a line across its whole width, not only at its own day's point, where the
+    // line climbs or drops steeply towards a neighbouring day.
+    function curveSpan(ys, x0, x1, monotone) {
+        var n = ys.length;
+        if (n === 0) return [plotH, plotH];
+        var xs = [0], es = [ys[0]], i;
+        for (i = 0; i < n; ++i) { xs.push(xAt(i)); es.push(ys[i]); }
+        xs.push(plotW); es.push(ys[n - 1]);
+        var m = [];
+        if (monotone) {   // the tangents smoothMonotone sets
+            m.push(0);
+            for (i = 1; i < xs.length - 1; ++i) {
+                var h0 = xs[i] - xs[i - 1], h1 = xs[i + 1] - xs[i];
+                var d0 = h0 !== 0 ? (es[i] - es[i - 1]) / h0 : 0;
+                var d1 = h1 !== 0 ? (es[i + 1] - es[i]) / h1 : 0;
+                if (d0 * d1 <= 0) { m.push(0); continue; }
+                var p = (d0 * h1 + d1 * h0) / (h0 + h1);
+                m.push((d1 > 0 ? 1 : -1) * Math.min(2 * Math.abs(d0), 2 * Math.abs(d1), Math.abs(p)));
+            }
+            m.push(0);
+        }
+        var top = Infinity, bot = -Infinity;
+        for (var k = 0; k < xs.length - 1; ++k) {
+            var xb = xs[k], yb = es[k], xc = xs[k + 1], yc = es[k + 1];
+            if (xc < x0 || xb > x1) continue;
+            var c1x, c1y, c2x, c2y;
+            if (monotone) {
+                var t3 = (xc - xb) / 3;
+                c1x = xb + t3; c1y = yb + m[k] * t3;
+                c2x = xc - t3; c2y = yc - m[k + 1] * t3;
+            } else {
+                var xa = k > 0 ? xs[k - 1] : xb, ya = k > 0 ? es[k - 1] : yb;
+                var xd = k + 2 < xs.length ? xs[k + 2] : xc, yd = k + 2 < xs.length ? es[k + 2] : yc;
+                c1x = xb + (xc - xa) / 6; c1y = yb + (yc - ya) / 6;
+                c2x = xc - (xd - xb) / 6; c2y = yc - (yd - yb) / 6;
+            }
+            // 32 steps, plus the span's own ends (x runs almost linearly in t)
+            var ts = [], span = Math.max(1e-6, xc - xb);
+            for (var s = 0; s <= 32; ++s) ts.push(s / 32);
+            ts.push(Math.max(0, Math.min(1, (x0 - xb) / span)), Math.max(0, Math.min(1, (x1 - xb) / span)));
+            for (var j = 0; j < ts.length; ++j) {
+                var t = ts[j], u = 1 - t;
+                var bx = u * u * u * xb + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * xc;
+                if (bx < x0 - 1 || bx > x1 + 1) continue;
+                var by = u * u * u * yb + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * yc;
+                if (by < top) top = by;
+                if (by > bot) bot = by;
+            }
+        }
+        return top <= bot ? [top, bot] : [plotH, plotH];
     }
 
     // Readout text for a day's precipitation/snow/chance, respecting precipLabelMode
@@ -185,15 +253,20 @@ Item {
                 anchors.fill: parent
                 renderTarget: Canvas.Image
                 renderStrategy: Canvas.Threaded
+                property bool _hadHover: false
+                transform: Scale {
+                    origin.x: 0
+                    origin.y: dailyChart.height
+                    yScale: overview.reveal
+                }
                 onWidthChanged: requestPaint()
                 onHeightChanged: requestPaint()
 
                 Connections {
                     target: overview
                     function onDaysChanged()        { dailyChart.requestPaint(); }
-                    function onRevealChanged()      { dailyChart.requestPaint(); }
-                    function onHoveredDayChanged()  { dailyChart.requestPaint(); }
-                    function onActiveDayChanged()   { dailyChart.requestPaint(); }
+                    function onHoveredDayChanged()  { if (!overview.revealing) dailyChart.requestPaint(); }
+                    function onRevealingChanged()   { if (!overview.revealing && (overview.hoveredDay >= 0 || dailyChart._hadHover)) dailyChart.requestPaint(); }
                     function onEdgeInsetChanged()   { dailyChart.requestPaint(); }
                     function onTempFontPxChanged()  { dailyChart.requestPaint(); }
                 }
@@ -293,19 +366,22 @@ Item {
                     var loStyle = s.rgba(tCol, 0.55);
                     var midBandStyle = s.rgba(tCol, 0.14);
                     if (s.colorTempLine || s.colorTempBand) {
-                        var hiGrad = ctx.createLinearGradient(gx0, 0, gx1, 0);
-                        var loGrad = ctx.createLinearGradient(gx0, 0, gx1, 0);
-                        var bandGrad = ctx.createLinearGradient(gx0, 0, gx1, 0);
+                        var hiGrad = s.colorTempLine ? ctx.createLinearGradient(gx0, 0, gx1, 0) : null;
+                        var loGrad = s.colorTempLine ? ctx.createLinearGradient(gx0, 0, gx1, 0) : null;
+                        var bandGrad = s.colorTempBand ? ctx.createLinearGradient(gx0, 0, gx1, 0) : null;
                         for (var tk = 0; tk < n; ++tk) {
                             var toff = n === 1 ? 0 : tk / (n - 1);
                             var hiV = isNaN(ds[tk].hi) ? overview.tmax : ds[tk].hi;
                             var loV = isNaN(ds[tk].lo) ? hiV : ds[tk].lo;
-                            hiGrad.addColorStop(toff, s.rampColor(overview.tempNorm(hiV), 1));
-                            loGrad.addColorStop(toff, s.rampColor(overview.tempNorm(loV), 0.82));
-                            bandGrad.addColorStop(toff, s.rampColor(overview.tempNorm((hiV + loV) / 2), s.bandAlpha * 0.85));
+                            if (hiGrad) {
+                                hiGrad.addColorStop(toff, s.rampColor(overview.tempNorm(hiV), 1));
+                                loGrad.addColorStop(toff, s.rampColor(overview.tempNorm(loV), 0.82));
+                            }
+                            if (bandGrad)
+                                bandGrad.addColorStop(toff, s.rampColor(overview.tempNorm((hiV + loV) / 2), s.bandAlpha * 0.85));
                         }
-                        if (s.colorTempLine) { hiStyle = hiGrad; loStyle = loGrad; }
-                        if (s.colorTempBand) midBandStyle = bandGrad;
+                        if (hiGrad) { hiStyle = hiGrad; loStyle = loGrad; }
+                        if (bandGrad) midBandStyle = bandGrad;
                     }
 
                     var revXs = exs.slice().reverse();
@@ -322,7 +398,8 @@ Item {
 
                     // 3. Hovered-day highlight, clipped strictly inside the temperature
                     //    ribbon (between the High and Low curves).
-                    var hl = overview.hoveredDay >= 0 && overview.hoveredDay < n ? overview.hoveredDay : -1;
+                    var hl = (!overview.revealing && overview.hoveredDay >= 0 && overview.hoveredDay < n) ? overview.hoveredDay : -1;
+                    dailyChart._hadHover = (hl >= 0);
                     if (hl >= 0) {
                         var colL = (hl === 0) ? 0 : (xs[hl] - overview.colW / 2);
                         var colR = (hl === n - 1) ? width : (xs[hl] + overview.colW / 2);
@@ -404,7 +481,7 @@ Item {
                         id: hiLbl
                         visible: !isNaN(dayCol.modelData.hi)
                         x: Math.max(0, Math.min(plot.width - width, dayCol.cx - width / 2))
-                        y: Math.max(0, dayCol.hiPos - height - Kirigami.Units.smallSpacing)
+                        y: Math.max(0, overview.revealY(dayCol.hiPos) - height - Kirigami.Units.smallSpacing)
                         text: weatherRoot ? weatherRoot.tempStr(Math.round(dayCol.modelData.hi)) : ""
                         font.bold: true
                         font.pixelSize: overview.tempFontPx
@@ -416,7 +493,7 @@ Item {
                         id: loLbl
                         visible: !isNaN(dayCol.modelData.lo)
                         x: Math.max(0, Math.min(plot.width - width, dayCol.cx - width / 2))
-                        y: Math.min(plot.height - height - 2, dayCol.loPos + Kirigami.Units.smallSpacing)
+                        y: Math.min(plot.height - height - 2, overview.revealY(dayCol.loPos) + Kirigami.Units.smallSpacing)
                         text: weatherRoot ? weatherRoot.tempStr(Math.round(dayCol.modelData.lo)) : ""
                         font.bold: dayCol.isHi
                         font.pixelSize: overview.tempFontPx
@@ -425,21 +502,38 @@ Item {
                     }
 
                     // Daily precipitation amount / snow / chance readout riding the precip curve,
-                    // tucked clear of the Low label (and only shown when it fits without overlap).
+                    // tucked clear of the Low label (evaluated at settled positions so clearance
+                    // never flickers mid-reveal).
                     Column {
                         id: precipLblCol
                         readonly property bool hasText: dayCol.pInfo.text.length > 0 || dayCol.pInfo.pct.length > 0
-                        readonly property real rawY: Math.max(0, Math.min(plot.height - height - 2, dayCol.pPos - height - 4))
-                        readonly property bool clearsLow: (rawY >= loLbl.y + loLbl.height + 2)
-                                                       || (rawY + height <= loLbl.y - 2)
-                        // When a tall precip wave reaches into the temperature band and meets
-                        // the Low label, lift above the High label if there's headroom; else hide.
-                        readonly property real liftedY: hiLbl.y - height - 2
-                        readonly property bool canLift: !clearsLow && liftedY >= 0
-                        visible: hasText && (clearsLow || canLift) && width <= overview.colW + 4
+                        readonly property real settledHiY: Math.max(0, dayCol.hiPos - hiLbl.height - Kirigami.Units.smallSpacing)
+                        readonly property real settledLoY: Math.min(plot.height - loLbl.height - 2, dayCol.loPos + Kirigami.Units.smallSpacing)
+                        // The Low, precipitation and High lines under the label's width (skipped on dry days).
+                        readonly property var loSpan: hasText ? overview.curveSpan(overview.loYs, x, x + width, false) : [plot.height, plot.height]
+                        readonly property var pSpan:  hasText ? overview.curveSpan(overview.pYs,  x, x + width, true)  : [plot.height, plot.height]
+                        readonly property var hiSpan: hasText ? overview.curveSpan(overview.hiYs, x, x + width, false) : [plot.height, plot.height]
+                        // 1. Ride the rain curve strictly below the Low label, clearing the rain line
+                        //    across the label's width.
+                        readonly property real lowAnchor: Math.min(dayCol.pPos, pSpan[0])
+                        readonly property real belowY: Math.max(0, Math.min(plot.height - height - 2, lowAnchor - height - 4))
+                        readonly property bool belowLow: belowY >= settledLoY + loLbl.height + 2
+                        // 2. Otherwise tuck inside the temperature band — above both the Low line
+                        //    and the rain line across the label's width — as long as it stays below
+                        //    the High line across its width.
+                        readonly property real bandBase: Math.min(loSpan[0], pSpan[0])
+                        readonly property bool inBand: !belowLow && bandBase - height - 4 >= hiSpan[1] + 2
+                        // 3. Failing that, lift above the High label (and above any taller rain peak)
+                        //    if there's headroom; else hide.
+                        readonly property real liftedY: Math.min(settledHiY - height - 2, pSpan[0] - height - 4)
+                        readonly property bool canLift: !belowLow && !inBand && liftedY >= 0
+                        visible: hasText && (belowLow || inBand || canLift) && width <= overview.colW + 4
                         spacing: 0
                         x: Math.max(0, Math.min(plot.width - width, dayCol.cx - width / 2))
-                        y: clearsLow ? rawY : liftedY
+                        y: visible ? (belowLow
+                                      ? Math.max(0, Math.min(plot.height - height - 2, overview.revealY(lowAnchor) - height - 4))
+                                      : inBand ? Math.max(0, overview.revealY(bandBase) - height - 4)
+                                      : Math.max(0, Math.min(hiLbl.y - height - 2, overview.revealY(pSpan[0]) - height - 4))) : 0
 
                         Label {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -456,7 +550,6 @@ Item {
                             anchors.horizontalCenter: parent.horizontalCenter
                             visible: dayCol.pInfo.pct.length > 0 && (!dayCol.pInfo.text.length || overview.colW >= 58)
                             text: dayCol.pInfo.pct
-                            font.bold: true
                             font.pixelSize: Math.round(overview.readoutFontPx * 0.88)
                             color: (overview.graphView && overview.graphView.colorPrecip)
                                    ? overview.graphView.precipColor : Kirigami.Theme.textColor
@@ -525,7 +618,8 @@ Item {
         }
     }
 
-    // ── Interaction: hover scrubbing, click to zoom into a day, wheel to step days ──
+    // ── Interaction: hover scrubbing, click to zoom into a day, wheel to step days
+    //    (Ctrl + wheel: the range) ──
     WheelHandler {
         id: dailyWheel
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -534,7 +628,13 @@ Item {
             wheel.accepted = true;
             var ad = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
             var dir = Wheel.step(dailyWheel, ad);
-            if (dir !== 0) overview.dayStepped(dir);
+            if (dir === 0) return;
+            // Ctrl + wheel: a shorter or longer range, as over the hours (SimpleView)
+            if ((wheel.modifiers & Qt.ControlModifier) !== 0) {
+                if (overview.weatherRoot) overview.weatherRoot.setGraphZoom(overview.weatherRoot.graphZoom + dir);
+                return;
+            }
+            overview.dayStepped(dir);
         }
     }
     MouseArea {

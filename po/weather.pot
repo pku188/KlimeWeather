@@ -19,7 +19,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: io.github.pku188.klimeweather\n"
 "Report-Msgid-Bugs-To: https://github.com/pku188/KlimeWeather/issues\n"
-"POT-Creation-Date: 2026-10-23 09:54+0200\n"
+"POT-Creation-Date: 2026-12-06 19:00+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -27,12 +27,13 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: contents/config/config.qml:10 contents/ui/configAppearance.qml:179
+#: contents/config/config.qml:10 contents/ui/configAppearance.qml:186
 msgid "Location"
 msgstr ""
 
-#: contents/config/config.qml:15 contents/ui/configGeneral.qml:107
+#: contents/config/config.qml:15 contents/ui/configGeneral.qml:133
 msgid "General"
 msgstr ""
 
@@ -42,6 +43,152 @@ msgstr ""
 
 #: contents/config/config.qml:29
 msgid "Sources"
+msgstr ""
+
+#: contents/ui/DetailedElement.qml:242 contents/ui/main.qml:1161
+msgctxt "a duration: hours and minutes"
+msgid "%1h %2m"
+msgstr ""
+
+#: contents/ui/DetailedElement.qml:243 contents/ui/main.qml:1163
+#: contents/ui/main.qml:1547
+msgctxt "a duration: minutes"
+msgid "%1m"
+msgstr ""
+
+#: contents/ui/DetailedElement.qml:470
+msgid "To sunset: %1"
+msgstr ""
+
+#: contents/ui/DetailedElement.qml:471
+msgid "To sunrise: %1"
+msgstr ""
+
+#: contents/ui/DetailedElement.qml:923
+msgid "To moonset: %1"
+msgstr ""
+
+#: contents/ui/DetailedElement.qml:924
+msgid "To moonrise: %1"
+msgstr ""
+
+#: contents/ui/DetailedView.qml:221
+msgid "Previous hour"
+msgstr ""
+
+#: contents/ui/DetailedView.qml:222
+msgid "Next hour"
+msgstr ""
+
+#: contents/ui/ElementRows.qml:98 contents/ui/configLocation.qml:673
+msgid "Remove"
+msgstr ""
+
+#: contents/ui/FullView.qml:247 contents/ui/SimpleView.qml:1956
+msgid "Earlier hours"
+msgstr ""
+
+#: contents/ui/FullView.qml:248 contents/ui/SimpleView.qml:1957
+msgid "Later hours"
+msgstr ""
+
+#: contents/ui/HeaderRightBlock.qml:194 contents/ui/configGeneral.qml:73
+msgctxt "the Daily forecast layout's button"
+msgid "Forecast"
+msgstr ""
+
+#: contents/ui/HeaderRightBlock.qml:195 contents/ui/configGeneral.qml:74
+msgctxt "the Weather graph layout's button"
+msgid "Graph"
+msgstr ""
+
+#: contents/ui/HeaderRightBlock.qml:196 contents/ui/configGeneral.qml:75
+msgctxt "the Detailed view layout's button"
+msgid "Details"
+msgstr ""
+
+#: contents/ui/LocationButton.qml:120
+msgid "Manage locations…"
+msgstr ""
+
+#: contents/ui/LocationButton.qml:162
+msgid "Switch or change location"
+msgstr ""
+
+#: contents/ui/LocationButton.qml:162
+msgid "Change location"
+msgstr ""
+
+#: contents/ui/PanelTooltip.qml:77
+msgctxt "@info:tooltip active fallback forecast source"
+msgid "Fallback: %1"
+msgstr ""
+
+#: contents/ui/PanelTooltip.qml:113 contents/ui/main.qml:133
+msgctxt "@info:tooltip location and current temperature"
+msgid "%1 · %2"
+msgstr ""
+
+#: contents/ui/PinButton.qml:39
+msgid "Unpin window"
+msgstr ""
+
+#: contents/ui/PinButton.qml:39
+msgid "Keep window open"
+msgstr ""
+
+#: contents/ui/ProviderButton.qml:76
+msgctxt "@info:tooltip %1 is the preferred forecast, which failed to load"
+msgid ""
+"%1 is unavailable, so the alternative forecast is shown. Click to try it "
+"again."
+msgstr ""
+
+#: contents/ui/ProviderButton.qml:78
+msgid "Switch to %1"
+msgstr ""
+
+#: contents/ui/RangePills.qml:24
+msgctxt "the Weather graph's 12-hour range"
+msgid "12 h"
+msgstr ""
+
+#: contents/ui/RangePills.qml:25
+msgctxt "the Weather graph's 24-hour range"
+msgid "24 h"
+msgstr ""
+
+#: contents/ui/RangePills.qml:26
+msgctxt "the Weather graph's 48-hour range"
+msgid "48 h"
+msgstr ""
+
+#: contents/ui/RangePills.qml:27
+msgctxt "the Weather graph's multi-day overview"
+msgid "%1 day"
+msgid_plural "%1 days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: contents/ui/RangePills.qml:56
+msgid "Graph range: click or scroll to change"
+msgstr ""
+
+#: contents/ui/RangePills.qml:57
+msgid "Graph range"
+msgstr ""
+
+#: contents/ui/SimpleView.qml:1956
+msgid "Previous day"
+msgstr ""
+
+#: contents/ui/SimpleView.qml:1957
+msgid "Next day"
+msgstr ""
+
+#: contents/ui/WeatherToolbar.qml:148 contents/ui/configGeneral.qml:83
+#: contents/ui/main.qml:427
+msgid "Refresh"
 msgstr ""
 
 #: contents/ui/configAppearance.qml:18
@@ -61,204 +208,215 @@ msgid ""
 "width."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:133 contents/ui/configAppearance.qml:156
-#: contents/ui/configAppearance.qml:420 contents/ui/configAppearance.qml:941
-#: contents/ui/configAppearance.qml:1270 contents/ui/configGeneral.qml:42
+#: contents/ui/configAppearance.qml:137 contents/ui/configAppearance.qml:162
+#: contents/ui/configAppearance.qml:429 contents/ui/configAppearance.qml:970
+#: contents/ui/configAppearance.qml:1307 contents/ui/configGeneral.qml:44
 msgid "None"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:134 contents/ui/configAppearance.qml:162
-#: contents/ui/configAppearance.qml:184 contents/ui/main.qml:1197
+#: contents/ui/configAppearance.qml:138 contents/ui/configAppearance.qml:168
+#: contents/ui/configAppearance.qml:191 contents/ui/main.qml:1868
 msgid "Feels like"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:135 contents/ui/configAppearance.qml:163
-#: contents/ui/configAppearance.qml:190 contents/ui/main.qml:1200
+#: contents/ui/configAppearance.qml:139 contents/ui/configAppearance.qml:169
+#: contents/ui/configAppearance.qml:197 contents/ui/main.qml:1871
 msgid "Dew point"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:136 contents/ui/configAppearance.qml:164
-#: contents/ui/configAppearance.qml:185 contents/ui/main.qml:1198
+#: contents/ui/configAppearance.qml:140 contents/ui/configAppearance.qml:170
+#: contents/ui/configAppearance.qml:192 contents/ui/main.qml:1869
 msgid "Humidity"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:137 contents/ui/configAppearance.qml:165
-#: contents/ui/configAppearance.qml:187 contents/ui/main.qml:1199
+#: contents/ui/configAppearance.qml:141 contents/ui/configAppearance.qml:171
+#: contents/ui/configAppearance.qml:194 contents/ui/main.qml:1396
+#: contents/ui/main.qml:1870
 msgid "UV Index"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:138 contents/ui/configAppearance.qml:181
+#: contents/ui/configAppearance.qml:142 contents/ui/configAppearance.qml:188
 msgid "High / low temperature"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:139 contents/ui/configAppearance.qml:182
+#: contents/ui/configAppearance.qml:143 contents/ui/configAppearance.qml:189
 msgid "Precipitation (hourly)"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:140 contents/ui/configAppearance.qml:186
+#: contents/ui/configAppearance.qml:144 contents/ui/configAppearance.qml:193
 msgid "Precipitation (daily)"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:141 contents/ui/configAppearance.qml:157
-#: contents/ui/main.qml:1204
+#: contents/ui/configAppearance.qml:145 contents/ui/configAppearance.qml:163
+#: contents/ui/main.qml:1875
 msgid "Wind"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:142
+#: contents/ui/configAppearance.qml:146
 msgid "Snowfall today"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:143 contents/ui/configAppearance.qml:166
-#: contents/ui/configAppearance.qml:192 contents/ui/main.qml:1205
+#: contents/ui/configAppearance.qml:147 contents/ui/configAppearance.qml:172
+#: contents/ui/configAppearance.qml:199 contents/ui/main.qml:1876
 msgid "Cloud cover"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:144 contents/ui/configAppearance.qml:167
-#: contents/ui/configAppearance.qml:188
+#: contents/ui/configAppearance.qml:148 contents/ui/configAppearance.qml:173
+#: contents/ui/configAppearance.qml:195
 msgid "Air pressure"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:145 contents/ui/configAppearance.qml:189
+#: contents/ui/configAppearance.qml:149 contents/ui/configAppearance.qml:196
 msgid "Sunrise / sunset"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:146 contents/ui/configAppearance.qml:168
-#: contents/ui/configAppearance.qml:193 contents/ui/main.qml:1208
+#: contents/ui/configAppearance.qml:150 contents/ui/configAppearance.qml:174
+#: contents/ui/configAppearance.qml:200 contents/ui/main.qml:1881
 msgid "Date"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:147 contents/ui/configAppearance.qml:194
+#: contents/ui/configAppearance.qml:151 contents/ui/configAppearance.qml:201
 msgid "Moon phase"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:158
-msgid "Wind + gust"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:159
-msgid "Precip chance"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:160
-msgid "Precip amount"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:161 contents/ui/configAppearance.qml:191
-msgid "Snowfall"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:177
-msgid "Weather icon"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:178
-msgid "Temperature"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:180
-msgid "Condition"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:183
-msgid "Wind (speed / gust)"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:149 contents/ui/configAppearance.qml:169
-#: contents/ui/configAppearance.qml:195 contents/ui/main.qml:1192
-#: contents/ui/main.qml:1193
-msgid "Air quality"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:150 contents/ui/configAppearance.qml:170
-#: contents/ui/configAppearance.qml:196 contents/ui/main.qml:1195
-msgid "Visibility"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:151 contents/ui/configAppearance.qml:171
-#: contents/ui/configAppearance.qml:197 contents/ui/main.qml:1196
-msgid "Pollen"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:148
+#: contents/ui/configAppearance.qml:152
 msgid "Weather and temperature"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:276 contents/ui/configAppearance.qml:281
+#: contents/ui/configAppearance.qml:153 contents/ui/configAppearance.qml:175
+#: contents/ui/configAppearance.qml:202 contents/ui/main.qml:1863
+#: contents/ui/main.qml:1864
+msgid "Air quality"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:154 contents/ui/configAppearance.qml:176
+#: contents/ui/configAppearance.qml:203 contents/ui/main.qml:1866
+msgid "Visibility"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:155 contents/ui/configAppearance.qml:177
+#: contents/ui/configAppearance.qml:204 contents/ui/main.qml:1867
+msgid "Pollen"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:156 contents/ui/configAppearance.qml:205
+msgid "Sunshine duration"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:157 contents/ui/configAppearance.qml:178
+#: contents/ui/configAppearance.qml:206 contents/ui/main.qml:1513
+#: contents/ui/main.qml:1880
+msgid "Solar radiation"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:164
+msgid "Wind + gust"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:165
+msgid "Precip chance"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:166
+msgid "Precip amount"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:167 contents/ui/configAppearance.qml:198
+msgid "Snowfall"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:184
+msgid "Weather icon"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:185
+msgid "Temperature"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:187
+msgid "Condition"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:190
+msgid "Wind (speed / gust)"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:285 contents/ui/configAppearance.qml:290
 msgid "Choose icon folder"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:292
+#: contents/ui/configAppearance.qml:301
 msgid "Common"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:293
+#: contents/ui/configAppearance.qml:302
 msgid "Daily forecast"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:294
+#: contents/ui/configAppearance.qml:303
 msgid "Weather graph"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:295
+#: contents/ui/configAppearance.qml:304
 msgid "Detailed view"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:296
+#: contents/ui/configAppearance.qml:305
 msgid "Panel"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:319
+#: contents/ui/configAppearance.qml:328
 msgid "Weather icon pack:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:325
+#: contents/ui/configAppearance.qml:334
 msgid "Meteocons (fill)"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:326 contents/ui/configAppearance.qml:375
+#: contents/ui/configAppearance.qml:335 contents/ui/configAppearance.qml:384
 msgid "Meteocons (flat)"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:327 contents/ui/configAppearance.qml:376
+#: contents/ui/configAppearance.qml:336 contents/ui/configAppearance.qml:385
 msgid "Meteocons (line)"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:328
+#: contents/ui/configAppearance.qml:337
 msgid "Meteocons (monochrome)"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:329
+#: contents/ui/configAppearance.qml:338
 msgid "System theme"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:330 contents/ui/configAppearance.qml:377
+#: contents/ui/configAppearance.qml:339 contents/ui/configAppearance.qml:386
 msgid "Custom folder…"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:339 contents/ui/configAppearance.qml:387
+#: contents/ui/configAppearance.qml:348 contents/ui/configAppearance.qml:396
 msgid "Custom folder:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:342 contents/ui/configAppearance.qml:390
+#: contents/ui/configAppearance.qml:351 contents/ui/configAppearance.qml:399
 msgid "Choose…"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:355 contents/ui/configAppearance.qml:402
+#: contents/ui/configAppearance.qml:364 contents/ui/configAppearance.qml:411
 msgid "(none selected)"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:365
+#: contents/ui/configAppearance.qml:374
 msgid ""
 "Folder with SVGs named like the bundled set (wi-day-sunny.svg, wi-night-"
 "clear.svg, …). Tip: copy contents/icons/meteocons/fill/static/ as a starting "
 "point so every condition is covered, then edit."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:371
+#: contents/ui/configAppearance.qml:380
 msgid "Element icon pack:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:384
+#: contents/ui/configAppearance.qml:393
 msgid ""
 "The icons of the Weather Elements wherever they are colored: in the header, "
 "on the hourly cards, in the Detailed view, on the panel and at the Weather "
@@ -268,7 +426,7 @@ msgid ""
 "without it, the icons are monochrome."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:412
+#: contents/ui/configAppearance.qml:421
 msgid ""
 "Folder with SVGs named like the bundled set (thermometer.svg, humidity.svg, "
 "wind.svg, …); an icon missing from it shows Meteocons' flat one. Weather "
@@ -278,200 +436,207 @@ msgid ""
 "icons/meteocons/readings/flat/ as a starting point, then edit."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:416
+#: contents/ui/configAppearance.qml:425
 msgid "Weather icon animation:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:421
+#: contents/ui/configAppearance.qml:430
 msgid "Header icon"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:422
+#: contents/ui/configAppearance.qml:431
 msgid "Header and daily tab icons"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:423
+#: contents/ui/configAppearance.qml:432
 msgid "Full layout"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:427
+#: contents/ui/configAppearance.qml:436
 msgid ""
 "Which icons move, in every layout: the header's, then the Daily forecast's "
 "daily tabs, then the hourly cards and the Weather graph's hour icons."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:431
+#: contents/ui/configAppearance.qml:440
 msgid "Background transparency:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:439
+#: contents/ui/configAppearance.qml:445 contents/ui/configAppearance.qml:682
+#: contents/ui/configAppearance.qml:915 contents/ui/configAppearance.qml:985
+#: contents/ui/configAppearance.qml:1131 contents/ui/configAppearance.qml:1222
+#: contents/ui/configAppearance.qml:1234 contents/ui/configAppearance.qml:1263
+msgid "%1%"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:448
 msgid ""
 "How see-through the widget's background is: the popup's when the widget is "
 "on a panel, and on the desktop the frame that \"Show Background\" adds. 0% "
 "leaves the theme's background as it is."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:443
+#: contents/ui/configAppearance.qml:452
 msgid "Header icon size:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:450 contents/ui/configAppearance.qml:1192
+#: contents/ui/configAppearance.qml:459 contents/ui/configAppearance.qml:1229
 msgid "Temperature font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:457
+#: contents/ui/configAppearance.qml:466
 msgid "Condition font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:464
+#: contents/ui/configAppearance.qml:473
 msgid "Location font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:471
+#: contents/ui/configAppearance.qml:480
 msgid "Location font style:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:475 contents/ui/configAppearance.qml:553
-#: contents/ui/configAppearance.qml:1070 contents/ui/configAppearance.qml:1209
-#: contents/ui/configAppearance.qml:1238
+#: contents/ui/configAppearance.qml:484 contents/ui/configAppearance.qml:562
+#: contents/ui/configAppearance.qml:1099 contents/ui/configAppearance.qml:1246
+#: contents/ui/configAppearance.qml:1275
 msgid "Regular"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:476 contents/ui/configAppearance.qml:554
-#: contents/ui/configAppearance.qml:1071 contents/ui/configAppearance.qml:1210
-#: contents/ui/configAppearance.qml:1239
+#: contents/ui/configAppearance.qml:485 contents/ui/configAppearance.qml:563
+#: contents/ui/configAppearance.qml:1100 contents/ui/configAppearance.qml:1247
+#: contents/ui/configAppearance.qml:1276
 msgid "SemiBold"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:477 contents/ui/configAppearance.qml:555
-#: contents/ui/configAppearance.qml:1072 contents/ui/configAppearance.qml:1211
-#: contents/ui/configAppearance.qml:1240
+#: contents/ui/configAppearance.qml:486 contents/ui/configAppearance.qml:564
+#: contents/ui/configAppearance.qml:1101 contents/ui/configAppearance.qml:1248
+#: contents/ui/configAppearance.qml:1277
 msgid "Bold"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:484 contents/ui/configAppearance.qml:562
+#: contents/ui/configAppearance.qml:493 contents/ui/configAppearance.qml:571
 msgid ""
 "SemiBold needs a font that has it. Where yours doesn't, the nearest weight "
 "it has is used — normally Bold."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:488
+#: contents/ui/configAppearance.qml:497
 msgid "Weather source font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:493
+#: contents/ui/configAppearance.qml:502
 msgid ""
 "Sizes the MET Norway / Open-Meteo button; its logo scales with the text."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:497
+#: contents/ui/configAppearance.qml:506
 msgid "Toolbar icon size:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:502
+#: contents/ui/configAppearance.qml:511
 msgid "Sizes the buttons in the popup's corners: keep open, zoom and refresh."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:506
+#: contents/ui/configAppearance.qml:515
 msgid "Layout buttons font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:511
+#: contents/ui/configAppearance.qml:520
 msgid "Sizes the Forecast, Graph and Details buttons under the location."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:515
+#: contents/ui/configAppearance.qml:524
 msgid "Day buttons font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:520
+#: contents/ui/configAppearance.qml:529
 msgid "Sizes the day buttons of the Detailed view and the Weather graph."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:524
+#: contents/ui/configAppearance.qml:533
 msgid "Wind direction arrow:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:529
+#: contents/ui/configAppearance.qml:538
 msgid ""
 "Size of the arrow that follows a wind reading: on the hourly cards, in the "
 "Weather Elements and in the Detailed view."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:537 contents/ui/configAppearance.qml:719
-#: contents/ui/configAppearance.qml:996
+#: contents/ui/configAppearance.qml:546 contents/ui/configAppearance.qml:728
+#: contents/ui/configAppearance.qml:1025
 msgid "Weather Elements"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:542
+#: contents/ui/configAppearance.qml:551
 msgid "Font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:549
+#: contents/ui/configAppearance.qml:558
 msgid "Font style:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:566
+#: contents/ui/configAppearance.qml:575
 msgid "Style:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:569
+#: contents/ui/configAppearance.qml:578
 msgid "Icons"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:570
+#: contents/ui/configAppearance.qml:579
 msgid "Text"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:574
+#: contents/ui/configAppearance.qml:583
 msgid ""
 "Icons shows each element's icon — the one the hourly cards use — in place of "
 "its label."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:578 contents/ui/configAppearance.qml:1172
+#: contents/ui/configAppearance.qml:587 contents/ui/configAppearance.qml:1201
 msgid "Icon color:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:581 contents/ui/configAppearance.qml:696
-#: contents/ui/configAppearance.qml:1083 contents/ui/configAppearance.qml:1173
+#: contents/ui/configAppearance.qml:590 contents/ui/configAppearance.qml:705
+#: contents/ui/configAppearance.qml:1112 contents/ui/configAppearance.qml:1202
 msgid "Use colored icons"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:583
+#: contents/ui/configAppearance.qml:592
 msgid "Colors the icons of the Weather Elements in the header."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:587
+#: contents/ui/configAppearance.qml:596 contents/ui/configAppearance.qml:1209
 msgid "Font color:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:588 contents/ui/configAppearance.qml:702
-#: contents/ui/configAppearance.qml:1090
+#: contents/ui/configAppearance.qml:597 contents/ui/configAppearance.qml:711
+#: contents/ui/configAppearance.qml:1119 contents/ui/configAppearance.qml:1210
 msgid "Use weather-specific color"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:590
+#: contents/ui/configAppearance.qml:599
 msgid ""
 "Colors the values of the Weather Elements in the header — blue for "
 "precipitation, green to red for the UV index, and so on. Off, they follow "
 "your theme."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:605
+#: contents/ui/configAppearance.qml:614
 msgid "Cards per scroll:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:611
+#: contents/ui/configAppearance.qml:620
 msgid "Scroll animation:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:616 contents/ui/configAppearance.qml:869
-#: contents/ui/configAppearance.qml:882 contents/ui/configAppearance.qml:895
+#: contents/ui/configAppearance.qml:625 contents/ui/configAppearance.qml:878
+#: contents/ui/configAppearance.qml:891 contents/ui/configAppearance.qml:904
 msgid "%1 ms"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:619
+#: contents/ui/configAppearance.qml:628
 msgid ""
 "How long the cards take to glide to their new place after one scroll notch, "
 "and the day tabs to bring in a day left out. More cards per scroll covers "
@@ -479,1120 +644,755 @@ msgid ""
 "there."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:623
+#: contents/ui/configAppearance.qml:632
 msgid "Daily tab name font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:628
+#: contents/ui/configAppearance.qml:637
 msgid "The day name. The date under it follows at a slightly smaller size."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:632
+#: contents/ui/configAppearance.qml:641
 msgid "Daily tab icon size:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:639
+#: contents/ui/configAppearance.qml:648
 msgid "Daily tab temperature font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:646 contents/ui/configAppearance.qml:902
+#: contents/ui/configAppearance.qml:655 contents/ui/configAppearance.qml:922
 msgid "Hourly icon size:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:653
+#: contents/ui/configAppearance.qml:662
 msgid "Hourly temperature font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:660
+#: contents/ui/configAppearance.qml:669
 msgid "Hourly card font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:667
+#: contents/ui/configAppearance.qml:676
 msgid "Card entrance duration:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:436 contents/ui/configAppearance.qml:673
-#: contents/ui/configAppearance.qml:956 contents/ui/configAppearance.qml:1102
-#: contents/ui/configAppearance.qml:1185 contents/ui/configAppearance.qml:1197
-#: contents/ui/configAppearance.qml:1226
-msgid "%1%"
-msgstr ""
-
-#: contents/ui/configAppearance.qml:676
+#: contents/ui/configAppearance.qml:685
 msgid ""
 "How long the hourly cards take to fly in when a day opens, as a percentage "
 "of the original pace: lower is faster, 0 turns the animation off."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:680
+#: contents/ui/configAppearance.qml:689
 msgid "Daily tabs:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:681
+#: contents/ui/configAppearance.qml:690
 msgid "Show the date under each day"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:685
+#: contents/ui/configAppearance.qml:694
 msgid "Use colored H/L"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:687
+#: contents/ui/configAppearance.qml:696
 msgid ""
 "The high temperature in orange and the low in blue. Off, they follow your "
 "theme."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:691
+#: contents/ui/configAppearance.qml:700
 msgid "Hourly cards:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:692
+#: contents/ui/configAppearance.qml:701
 msgid "Show above the daily tabs"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:698
+#: contents/ui/configAppearance.qml:707
 msgid "Colors the icons before the hourly cards' readings."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:704
+#: contents/ui/configAppearance.qml:713
 msgid ""
 "Colors the hourly cards' readings — blue for precipitation, green to red for "
 "the UV index, and so on. Off, they follow your theme."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:708
+#: contents/ui/configAppearance.qml:717
 msgid "Show precipitation gradient"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:710
+#: contents/ui/configAppearance.qml:719
 msgid ""
 "Tints a card blue from its lower left corner where rain is likely, and white "
 "from its upper right where snow is: the likelier, the stronger."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:724 contents/ui/configAppearance.qml:764
-#: contents/ui/configAppearance.qml:1001
+#: contents/ui/configAppearance.qml:733 contents/ui/configAppearance.qml:773
+#: contents/ui/configAppearance.qml:1030
 msgid "Element 1:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:733 contents/ui/configAppearance.qml:790
-#: contents/ui/configAppearance.qml:1009
+#: contents/ui/configAppearance.qml:742 contents/ui/configAppearance.qml:799
+#: contents/ui/configAppearance.qml:1038
 msgid "Element 2:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:742 contents/ui/configAppearance.qml:1017
+#: contents/ui/configAppearance.qml:751 contents/ui/configAppearance.qml:1046
 msgid "Element 3:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:751 contents/ui/configAppearance.qml:1025
+#: contents/ui/configAppearance.qml:760 contents/ui/configAppearance.qml:1054
 msgid "Element 4:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:759
+#: contents/ui/configAppearance.qml:768
 msgid "Hourly cards"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:772 contents/ui/configAppearance.qml:781
-#: contents/ui/configAppearance.qml:798 contents/ui/configAppearance.qml:807
+#: contents/ui/configAppearance.qml:781 contents/ui/configAppearance.qml:790
+#: contents/ui/configAppearance.qml:807 contents/ui/configAppearance.qml:816
 msgid "Fallback:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:777 contents/ui/configAppearance.qml:786
-#: contents/ui/configAppearance.qml:803 contents/ui/configAppearance.qml:812
+#: contents/ui/configAppearance.qml:786 contents/ui/configAppearance.qml:795
+#: contents/ui/configAppearance.qml:812 contents/ui/configAppearance.qml:821
 msgid ""
 "Shows the main metric, or the fallback on hours the main one has nothing to "
 "show."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:840
+#: contents/ui/configAppearance.qml:849
 msgid "Scroll step, 12-hour view (hours):"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:846
+#: contents/ui/configAppearance.qml:855
 msgid "Scroll step, 24-hour view (hours):"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:853
+#: contents/ui/configAppearance.qml:862
 msgid "Scroll step, 48-hour view (hours):"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:863
+#: contents/ui/configAppearance.qml:872
 msgid "Scroll animation, 12-hour view:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:876
+#: contents/ui/configAppearance.qml:885
 msgid "Scroll animation, 24-hour view:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:889
+#: contents/ui/configAppearance.qml:898
 msgid "Scroll animation, 48-hour view:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:909
+#: contents/ui/configAppearance.qml:911
+msgid "Graph entrance duration:"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:918
+msgid ""
+"How long the graph curves take to rise into shape when the view opens, as a "
+"percentage of the original pace: lower is faster, 0 turns the animation off."
+msgstr ""
+
+#: contents/ui/configAppearance.qml:929
 msgid "Hour font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:916
+#: contents/ui/configAppearance.qml:936
 msgid "Graph temperature font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:923
+#: contents/ui/configAppearance.qml:943
 msgid "Day markers font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:928
+#: contents/ui/configAppearance.qml:948
 msgid ""
 "The date at each new day on the graph, and the sunrise and sunset times with "
 "their icons."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:932
+#: contents/ui/configAppearance.qml:952
+msgid "Precipitation font:"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:957
+msgid ""
+"The graph's precipitation labels: the chance, and over it the amount, a step "
+"smaller, or the snowfall."
+msgstr ""
+
+#: contents/ui/configAppearance.qml:961
 msgid "Graph color:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:937
+#: contents/ui/configAppearance.qml:966
 msgid "Temperature curve & precipitation"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:938
+#: contents/ui/configAppearance.qml:967
 msgid "Temperature & precipitation"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:939
+#: contents/ui/configAppearance.qml:968
 msgid "Temperature only"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:940
+#: contents/ui/configAppearance.qml:969
 msgid "Precipitation only"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:951
+#: contents/ui/configAppearance.qml:980
 msgid "Precipitation gradient:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:959
+#: contents/ui/configAppearance.qml:988
 msgid ""
 "How dense the shaded band under the precipitation curve is. It fades toward "
 "the floor either way; 0 leaves the curve as a bare line."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:963
+#: contents/ui/configAppearance.qml:992
 msgid "Precipitation labels:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:967
+#: contents/ui/configAppearance.qml:996
 msgid "Chance and amount"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:968
+#: contents/ui/configAppearance.qml:997
 msgid "Amount"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:969
+#: contents/ui/configAppearance.qml:998
 msgid "Chance"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:970
+#: contents/ui/configAppearance.qml:999
 msgid "Hide"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:980
+#: contents/ui/configAppearance.qml:1009
 msgid "Day markers:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:981
+#: contents/ui/configAppearance.qml:1010
 msgid "Show the date under the weekday"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:985
+#: contents/ui/configAppearance.qml:1014
 msgid "Use colored day markers"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:987
+#: contents/ui/configAppearance.qml:1016
 msgid ""
 "Colors the graph's day markers and its sunrise and sunset icons, times and "
 "glow."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1057
+#: contents/ui/configAppearance.qml:1086
 msgid "Element font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1062
+#: contents/ui/configAppearance.qml:1091
 msgid "The elements' names and values; their icons grow with it."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1066
+#: contents/ui/configAppearance.qml:1095
 msgid "Element font style:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1082
+#: contents/ui/configAppearance.qml:1111
 msgid "Element icon color:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1085
+#: contents/ui/configAppearance.qml:1114
 msgid "Colors the elements' icons, and the sun on its arc."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1089
+#: contents/ui/configAppearance.qml:1118
 msgid "Element font color:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1092
+#: contents/ui/configAppearance.qml:1121
 msgid ""
 "Colors the elements' values — blue for precipitation, green to red for the "
 "UV index, and so on. Off, they follow your theme."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1096
+#: contents/ui/configAppearance.qml:1125
 msgid "Element entrance duration:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1105
+#: contents/ui/configAppearance.qml:1134
 msgid ""
 "How long the elements take to come in when the view opens, as a percentage "
 "of the original pace: lower is faster, 0 turns the animation off."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1113
+#: contents/ui/configAppearance.qml:1142
 msgid "Add to view"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1114
+#: contents/ui/configAppearance.qml:1143
 msgid "Every element is in the view."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1122
+#: contents/ui/configAppearance.qml:1151
 msgid "Detailed view Elements"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1135
+#: contents/ui/configAppearance.qml:1164
 msgid "The view shows its elements in this order, three to a row."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1144
+#: contents/ui/configAppearance.qml:1173
 msgid "Hide in the view"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1145
+#: contents/ui/configAppearance.qml:1174
 msgid "Show in the view"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1176
+#: contents/ui/configAppearance.qml:1205
 msgid ""
 "Colors the weather icon and the icons before the readings. The weather icon "
 "is the Weather icon pack's, or the Element icon pack's when the Weather icon "
 "pack is monochrome."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1180
+#: contents/ui/configAppearance.qml:1213
+msgid ""
+"Colors the temperature and reading values on the panel — cold to hot for "
+"temperature, blue for precipitation, green to red for the UV index, and so "
+"on. Off, they follow your theme."
+msgstr ""
+
+#: contents/ui/configAppearance.qml:1217
 msgid "Weather icon size:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1204
+#: contents/ui/configAppearance.qml:1241
 msgid "Temperature font style:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1221
+#: contents/ui/configAppearance.qml:1258
 msgid "Secondary font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1229
+#: contents/ui/configAppearance.qml:1266
 msgid ""
 "Everything on the panel but the weather icon and the temperature: the "
 "location, the condition and the readings. A percentage of the panel's "
 "thickness."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1233
+#: contents/ui/configAppearance.qml:1270
 msgid "Secondary font style:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1250
+#: contents/ui/configAppearance.qml:1287
 msgid "Element spacing:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1255
+#: contents/ui/configAppearance.qml:1292
 msgid "%1 px"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1258
+#: contents/ui/configAppearance.qml:1295
 msgid ""
 "Pixels added to the space between the elements, on both sides of a "
 "separator, and between a vertical panel's lines. 0 keeps the panel's own "
 "spacing, which grows with its thickness; below 0 brings the elements closer."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1263
+#: contents/ui/configAppearance.qml:1300
 msgid "Element separator:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1271
+#: contents/ui/configAppearance.qml:1308
 msgid "Bullet"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1272
+#: contents/ui/configAppearance.qml:1309
 msgid "Custom"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1295
+#: contents/ui/configAppearance.qml:1332
 msgid "Your own separator: a single character."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1305
+#: contents/ui/configAppearance.qml:1337
+msgid "Hover tooltip:"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:1341
+msgctxt "@item:inlistbox hover tooltip mode"
+msgid "Off"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:1342
+msgctxt "@item:inlistbox hover tooltip mode"
+msgid "Compact"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:1343
+msgctxt "@item:inlistbox hover tooltip mode"
+msgid "Extended"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:1352
+msgid ""
+"What shows when hovering the widget on the panel or in the System Tray: "
+"nothing, a short city and condition line, or an extended summary with key "
+"readings and alerts."
+msgstr ""
+
+#: contents/ui/configAppearance.qml:1361
 msgid "Add to panel"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1306
+#: contents/ui/configAppearance.qml:1362
 msgid "Every element is on the panel."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1315
+#: contents/ui/configAppearance.qml:1371
 msgid "Panel Elements"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1330
+#: contents/ui/configAppearance.qml:1386
 msgid "Hide on the panel"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1331
+#: contents/ui/configAppearance.qml:1387
 msgid "Show on the panel"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1332
+#: contents/ui/configAppearance.qml:1388
 msgid "With no element shown, the panel shows the weather icon."
 msgstr ""
 
-#: contents/ui/configGeneral.qml:56 contents/ui/configGeneral.qml:58
-#: contents/ui/configGeneral.qml:382
+#: contents/ui/configGeneral.qml:58 contents/ui/configGeneral.qml:60
+#: contents/ui/configGeneral.qml:426
 msgid "Follow system (%1)"
 msgstr ""
 
-#: contents/ui/configSources.qml:38 contents/ui/configGeneral.qml:128
+#: contents/ui/configGeneral.qml:76
+msgid "Earlier or later hours"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:77
+msgctxt "a keyboard key"
+msgid "Page Up"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:77
+msgctxt "a keyboard key"
+msgid "Page Down"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:78
+msgid "Previous or next day"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:79
+msgctxt "a keyboard key"
+msgid "Home"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:79
+msgid "Back to the current hour"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:80
+msgctxt "a shortcut: the Ctrl key held while turning the mouse wheel"
+msgid "Ctrl + wheel"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:81
+msgid "Shorter or longer graph range"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:82
+msgctxt "a keyboard key"
+msgid "Enter"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:82
+msgid "Open the day's hours in the graph overview"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:134
+msgid "Units"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:135
+msgid "Shortcuts"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:155 contents/ui/configSources.qml:38
 msgid "Weather data"
 msgstr ""
 
-#: contents/ui/configSources.qml:41
-msgid ""
-"The forecasts are chosen in General settings, and the source button in the "
-"widget switches between the two. They apply to every saved location."
-msgstr ""
-
-#: contents/ui/configGeneral.qml:133
+#: contents/ui/configGeneral.qml:160
 msgid "Forecast days:"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:139
+#: contents/ui/configGeneral.qml:166
 msgid "Refresh interval (minutes):"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:146
+#: contents/ui/configGeneral.qml:173
 msgid "Default forecast:"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:159
+#: contents/ui/configGeneral.qml:186
 msgid "Alternative forecast:"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:169
+#: contents/ui/configGeneral.qml:196
 msgid ""
 "The forecast the source button in the widget switches to, and back. None "
 "keeps the button from switching."
 msgstr ""
 
-#: contents/ui/configGeneral.qml:172
+#: contents/ui/configGeneral.qml:199
 msgid "Weather alerts:"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:175
+#: contents/ui/configGeneral.qml:202
 msgid "Show weather alerts"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:184
+#: contents/ui/configGeneral.qml:211
 msgid ""
 "Weather alerts come from KDE Public Alert Server. It collects official "
 "weather warnings from agencies around the world so you get worldwide alerts "
 "without contacting, or exposing yourself to each individual agency."
 msgstr ""
 
-#: contents/ui/configGeneral.qml:189
+#: contents/ui/configGeneral.qml:216
 msgid "Show alerts at or above:"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:194
+#: contents/ui/configGeneral.qml:221
 msgid "Minor"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:195 contents/ui/main.qml:2940
+#: contents/ui/configGeneral.qml:222 contents/ui/main.qml:3757
 msgid "Moderate"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:196
+#: contents/ui/configGeneral.qml:223
 msgid "Severe"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:197 contents/ui/main.qml:2942
+#: contents/ui/configGeneral.qml:224 contents/ui/main.qml:3759
 msgid "Extreme"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:208
+#: contents/ui/configGeneral.qml:235
 msgid "Alert notifications:"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:209
+#: contents/ui/configGeneral.qml:236
 msgid "Notify about new alerts"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:212
+#: contents/ui/configGeneral.qml:239
 msgid ""
 "Sends each new alert at or above the level above to the system's "
 "notifications, once. A click on it opens the widget."
 msgstr ""
 
-#: contents/ui/configGeneral.qml:108
-msgid "Units"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:252
-msgid "Temperature unit:"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:256
-msgid "Celsius (°C)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:257
-msgid "Fahrenheit (°F)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:272
-msgid "Wind speed unit:"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:276
-msgid "Kilometers per hour (km/h)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:277
-msgid "Miles per hour (mph)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:278
-msgid "Meters per second (m/s)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:279
-msgid "Knots (kn)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:280
-msgid "Beaufort scale (bft)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:295
-msgid "Air pressure unit:"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:299
-msgid "Hectopascals (hPa)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:300
-msgid "Inches of mercury (inHg)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:301
-msgid "Millimeters of mercury (mmHg)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:316
-msgid "Precipitation unit:"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:320
-msgid "Millimeters (mm)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:321
-msgid "Inches (in)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:333
-msgid "Snowfall follows it: centimeters with millimeters, inches with inches."
-msgstr ""
-
-#: contents/ui/configGeneral.qml:337
-msgid "Visibility unit:"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:341
-msgid "Kilometers (km)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:342
-msgid "Miles (mi)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:357
-msgid "Air quality index:"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:361
-msgid "European (EAQI)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:362
-msgid "US (AQI)"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:374
-msgid ""
-"The index the Air quality element shows. Each has its own scale and bands."
-msgstr ""
-
-#: contents/ui/configGeneral.qml:378
-msgid "Clock format:"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:382
-msgctxt "short for 12-hour time"
-msgid "12h"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:383
-msgctxt "short for 24-hour time"
-msgid "24h"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:385
-msgid "12-hour time"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:386
-msgid "24-hour time"
-msgstr ""
-
-#: contents/ui/configGeneral.qml:215
+#: contents/ui/configGeneral.qml:242
 msgid "Miscellaneous"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:220
+#: contents/ui/configGeneral.qml:247
 msgid "Day starts at:"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:225
+#: contents/ui/configGeneral.qml:252
 msgid "6 AM"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:226
+#: contents/ui/configGeneral.qml:253
 msgid "Midnight"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:234
+#: contents/ui/configGeneral.qml:261
 msgid ""
 "The hour a day opens at when you pick it, in the Daily forecast and the "
 "Detailed view. Today always opens at the current hour."
 msgstr ""
 
-#: contents/ui/configGeneral.qml:237
+#: contents/ui/configGeneral.qml:264
 msgid "Reset All Settings…"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:404
-msgid "Reset all settings?"
+#: contents/ui/configGeneral.qml:279
+msgid "Temperature unit:"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:283
+msgid "Celsius (°C)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:284
+msgid "Fahrenheit (°F)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:299
+msgid "Wind speed unit:"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:303
+msgid "Kilometers per hour (km/h)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:304
+msgid "Miles per hour (mph)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:305
+msgid "Meters per second (m/s)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:306
+msgid "Knots (kn)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:307
+msgid "Beaufort scale (bft)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:322
+msgid "Air pressure unit:"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:326
+msgid "Hectopascals (hPa)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:327
+msgid "Inches of mercury (inHg)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:328
+msgid "Millimeters of mercury (mmHg)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:343
+msgid "Air pressure level:"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:346 contents/ui/main.qml:1293
+msgid "Sea-level"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:347
+msgid "Surface (local elevation)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:356
+msgid ""
+"Whether the pressure reading shows sea-level pressure or actual surface "
+"pressure at the location's elevation. The gauge in Details always follows "
+"sea-level pressure, and its tooltip shows both."
+msgstr ""
+
+#: contents/ui/configGeneral.qml:360
+msgid "Precipitation unit:"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:364
+msgid "Millimeters (mm)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:365
+msgid "Inches (in)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:377
+msgid "Snowfall follows it: centimeters with millimeters, inches with inches."
+msgstr ""
+
+#: contents/ui/configGeneral.qml:381
+msgid "Visibility unit:"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:385
+msgid "Kilometers (km)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:386
+msgid "Miles (mi)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:401
+msgid "Air quality index:"
 msgstr ""
 
 #: contents/ui/configGeneral.qml:405
+msgid "European (EAQI)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:406
+msgid "US (AQI)"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:418
+msgid ""
+"The index the Air quality element shows. Each has its own scale and bands."
+msgstr ""
+
+#: contents/ui/configGeneral.qml:422
+msgid "Clock format:"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:426
+msgctxt "short for 12-hour time"
+msgid "12h"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:427
+msgctxt "short for 24-hour time"
+msgid "24h"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:429
+msgid "12-hour time"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:430
+msgid "24-hour time"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:463
+msgid ""
+"These shortcuts work while the widget's popup is open. A key that opens the "
+"popup can be set on the \"%1\" page."
+msgstr ""
+
+#: contents/ui/configGeneral.qml:508
+msgid "Reset all settings?"
+msgstr ""
+
+#: contents/ui/configGeneral.qml:509
 msgid ""
 "Every setting of this widget goes back to its default. Your location and "
 "saved locations are kept."
 msgstr ""
 
-#: contents/ui/configGeneral.qml:409
+#: contents/ui/configGeneral.qml:513
 msgid "Reset"
 msgstr ""
 
-#: contents/ui/configGeneral.qml:414
+#: contents/ui/configGeneral.qml:518
 msgid "Cancel"
-msgstr ""
-
-#: contents/ui/main.qml:329
-msgid "Updated %1m ago"
-msgstr ""
-
-#: contents/ui/main.qml:331
-msgid "Updated %1h ago"
-msgstr ""
-
-#: contents/ui/main.qml:332
-msgid "Updated %1d ago"
-msgstr ""
-
-#: contents/ui/main.qml:462
-msgctxt "@info US air quality index level"
-msgid "Good"
-msgstr ""
-
-#: contents/ui/main.qml:463
-msgctxt "@info US air quality index level"
-msgid "Moderate"
-msgstr ""
-
-#: contents/ui/main.qml:465
-msgctxt "@info US air quality index level"
-msgid "Unhealthy for some"
-msgstr ""
-
-#: contents/ui/main.qml:466
-msgctxt "@info US air quality index level"
-msgid "Unhealthy"
-msgstr ""
-
-#: contents/ui/main.qml:467
-msgctxt "@info US air quality index level"
-msgid "Very unhealthy"
-msgstr ""
-
-#: contents/ui/main.qml:468
-msgctxt "@info US air quality index level"
-msgid "Hazardous"
-msgstr ""
-
-#: contents/ui/main.qml:469
-msgctxt "@info European air quality index level"
-msgid "Good"
-msgstr ""
-
-#: contents/ui/main.qml:470
-msgctxt "@info European air quality index level"
-msgid "Fair"
-msgstr ""
-
-#: contents/ui/main.qml:471
-msgctxt "@info European air quality index level"
-msgid "Moderate"
-msgstr ""
-
-#: contents/ui/main.qml:472
-msgctxt "@info European air quality index level"
-msgid "Poor"
-msgstr ""
-
-#: contents/ui/main.qml:473
-msgctxt "@info European air quality index level"
-msgid "Very poor"
-msgstr ""
-
-#: contents/ui/main.qml:474
-msgctxt "@info European air quality index level"
-msgid "Extremely poor"
-msgstr ""
-
-#: contents/ui/main.qml:497
-msgid "Fine particles (PM2.5)"
-msgstr ""
-
-#: contents/ui/main.qml:498
-msgid "Coarse particles (PM10)"
-msgstr ""
-
-#: contents/ui/main.qml:499
-msgid "Ozone (O₃)"
-msgstr ""
-
-#: contents/ui/main.qml:500
-msgid "Nitrogen dioxide (NO₂)"
-msgstr ""
-
-#: contents/ui/main.qml:501
-msgid "Sulphur dioxide (SO₂)"
-msgstr ""
-
-#: contents/ui/main.qml:502
-msgid "Carbon monoxide (CO)"
-msgstr ""
-
-#: contents/ui/main.qml:520
-msgid "US AQI: %1"
-msgstr ""
-
-#: contents/ui/main.qml:520
-msgid "European AQI: %1"
-msgstr ""
-
-#: contents/ui/main.qml:529 contents/ui/main.qml:610
-msgid "Copernicus Atmosphere Monitoring Service, via Open-Meteo"
-msgstr ""
-
-#: contents/ui/main.qml:546
-msgctxt "@info pollen level"
-msgid "None"
-msgstr ""
-
-#: contents/ui/main.qml:546
-msgctxt "@info pollen level"
-msgid "Low"
-msgstr ""
-
-#: contents/ui/main.qml:547
-msgctxt "@info pollen level"
-msgid "Moderate"
-msgstr ""
-
-#: contents/ui/main.qml:547
-msgctxt "@info pollen level"
-msgid "High"
-msgstr ""
-
-#: contents/ui/main.qml:548
-msgctxt "@info pollen level"
-msgid "Very high"
-msgstr ""
-
-#: contents/ui/main.qml:552
-msgctxt "@item pollen type"
-msgid "Alder"
-msgstr ""
-
-#: contents/ui/main.qml:553
-msgctxt "@item pollen type"
-msgid "Birch"
-msgstr ""
-
-#: contents/ui/main.qml:554
-msgctxt "@item pollen type"
-msgid "Grass"
-msgstr ""
-
-#: contents/ui/main.qml:555
-msgctxt "@item pollen type"
-msgid "Mugwort"
-msgstr ""
-
-#: contents/ui/main.qml:556
-msgctxt "@item pollen type"
-msgid "Olive"
-msgstr ""
-
-#: contents/ui/main.qml:557
-msgctxt "@item pollen type"
-msgid "Ragweed"
-msgstr ""
-
-#: contents/ui/main.qml:605
-msgctxt "pollen grains in a cubic metre of air"
-msgid "%1 /m³"
-msgstr ""
-
-#: contents/ui/main.qml:608
-msgid "Pollen, the day's mean"
-msgstr ""
-
-#: contents/ui/main.qml:609
-msgid "No pollen in the air"
-msgstr ""
-
-#: contents/ui/main.qml:627
-msgctxt "@info visibility level"
-msgid "Very poor"
-msgstr ""
-
-#: contents/ui/main.qml:627
-msgctxt "@info visibility level"
-msgid "Poor"
-msgstr ""
-
-#: contents/ui/main.qml:628
-msgctxt "@info visibility level"
-msgid "Moderate"
-msgstr ""
-
-#: contents/ui/main.qml:628
-msgctxt "@info visibility level"
-msgid "Good"
-msgstr ""
-
-#: contents/ui/main.qml:629
-msgctxt "@info visibility level"
-msgid "Excellent"
-msgstr ""
-
-#: contents/ui/main.qml:644
-msgctxt "a distance in miles"
-msgid "%1 mi"
-msgstr ""
-
-#: contents/ui/main.qml:645
-msgctxt "a distance in kilometres"
-msgid "%1 km"
-msgstr ""
-
-#: contents/ui/main.qml:703
-msgid "until %1"
-msgstr ""
-
-#: contents/ui/main.qml:729
-msgid "Also active:"
-msgstr ""
-
-#: contents/ui/main.qml:839 contents/ui/main.qml:985
-msgid "light"
-msgstr ""
-
-#: contents/ui/main.qml:906
-msgid "%1 inHg"
-msgstr ""
-
-#: contents/ui/main.qml:907
-msgid "%1 mmHg"
-msgstr ""
-
-#: contents/ui/main.qml:908
-msgid "%1 hPa"
-msgstr ""
-
-#: contents/ui/main.qml:1011 contents/ui/main.qml:1185
-#: contents/ui/main.qml:1478 contents/ui/main.qml:1699
-#: contents/ui/main.qml:1700
-msgid "Today"
-msgstr ""
-
-#: contents/ui/main.qml:1014
-msgid "Feels like: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1019
-msgid "Humidity: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1023
-msgid "UV Index: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1027
-msgid "Dew point: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1033
-msgid "H/L: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1041
-msgid "Precip.: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1042
-msgid "Precip.: %1 / %2"
-msgstr ""
-
-#: contents/ui/main.qml:1048
-msgid "Precip. (%1): %2"
-msgstr ""
-
-#: contents/ui/main.qml:1066
-msgid "Wind: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1070
-msgid "Cloud cover: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1074
-msgid "Pressure: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1078
-msgid "Snowfall (%1): %2"
-msgstr ""
-
-#: contents/ui/main.qml:1081
-msgid "Date: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1084
-msgid "Air quality: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1088
-msgid "Visibility: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1092
-msgid "Pollen: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1094
-msgid "Moon: %1"
-msgstr ""
-
-#: contents/ui/main.qml:1575
-msgctxt "@info a temperature, then a weather condition"
-msgid "%1 %2"
-msgstr ""
-
-#: contents/ui/main.qml:1174
-msgid "New moon"
-msgstr ""
-
-#: contents/ui/main.qml:1174
-msgid "Waxing crescent"
-msgstr ""
-
-#: contents/ui/main.qml:1174
-msgid "First quarter"
-msgstr ""
-
-#: contents/ui/main.qml:1175
-msgid "Waxing gibbous"
-msgstr ""
-
-#: contents/ui/main.qml:1175
-msgid "Full moon"
-msgstr ""
-
-#: contents/ui/main.qml:1175
-msgid "Waning gibbous"
-msgstr ""
-
-#: contents/ui/main.qml:1176
-msgid "Last quarter"
-msgstr ""
-
-#: contents/ui/main.qml:1176
-msgid "Waning crescent"
-msgstr ""
-
-#: contents/ui/main.qml:1191
-msgctxt "@title an element's name, then the pollutant behind its value"
-msgid "%1 · %2"
-msgstr ""
-
-#: contents/ui/main.qml:1201
-msgid "H/L"
-msgstr ""
-
-#: contents/ui/main.qml:1202
-msgid "Precip."
-msgstr ""
-
-#: contents/ui/main.qml:1203
-msgid "Precip. (%1)"
-msgstr ""
-
-#: contents/ui/main.qml:1206
-msgid "Pressure"
-msgstr ""
-
-#: contents/ui/main.qml:1207
-msgid "Snowfall (%1)"
-msgstr ""
-
-#: contents/ui/main.qml:1209
-msgid "Moon"
-msgstr ""
-
-#: contents/ui/main.qml:2518
-msgid "%1, until %2"
-msgstr ""
-
-#: contents/ui/main.qml:2523
-msgid "Weather alert"
-msgstr ""
-
-#: contents/ui/main.qml:2543
-msgid "Show"
-msgstr ""
-
-#: contents/ui/main.qml:2629
-msgid "Clear night"
-msgstr ""
-
-#: contents/ui/main.qml:2629
-msgid "Clear sky"
-msgstr ""
-
-#: contents/ui/main.qml:2630
-msgid "Partly cloudy"
-msgstr ""
-
-#: contents/ui/main.qml:2631
-msgid "Overcast"
-msgstr ""
-
-#: contents/ui/main.qml:2632
-msgid "Fog"
-msgstr ""
-
-#: contents/ui/main.qml:2633
-msgid "Freezing rain"
-msgstr ""
-
-#: contents/ui/main.qml:2634
-msgid "Rain"
-msgstr ""
-
-#: contents/ui/main.qml:2635
-msgid "Snow"
-msgstr ""
-
-#: contents/ui/main.qml:2636
-msgid "Showers"
-msgstr ""
-
-#: contents/ui/main.qml:2637
-msgid "Snow showers"
-msgstr ""
-
-#: contents/ui/main.qml:2638
-msgid "Thunderstorm"
-msgstr ""
-
-#: contents/ui/main.qml:2939
-msgid "Low"
-msgstr ""
-
-#: contents/ui/main.qml:2941
-msgid "High"
-msgstr ""
-
-#: contents/ui/main.qml:2942
-msgid "Very High"
-msgstr ""
-
-#: contents/ui/main.qml:2945
-msgctxt "@info how the air feels at a dew point"
-msgid "Dry"
-msgstr ""
-
-#: contents/ui/main.qml:2946
-msgctxt "@info how the air feels at a dew point"
-msgid "Comfortable"
-msgstr ""
-
-#: contents/ui/main.qml:2947
-msgctxt "@info how the air feels at a dew point"
-msgid "Muggy"
-msgstr ""
-
-#: contents/ui/main.qml:2948
-msgctxt "@info how the air feels at a dew point"
-msgid "Oppressive"
-msgstr ""
-
-#: contents/ui/main.qml:3694
-msgid "No location set. Open settings to choose where to show the weather."
-msgstr ""
-
-#: contents/ui/main.qml:3697
-msgid "Open settings"
-msgstr ""
-
-#: contents/ui/main.qml:3715
-msgid "Can't reach %1 yet. Retrying automatically."
-msgstr ""
-
-#: contents/ui/main.qml:3718
-msgid "Retry now"
 msgstr ""
 
 #: contents/ui/configLocation.qml:115
@@ -1704,8 +1504,10 @@ msgstr ""
 msgid "Edit name or coordinates"
 msgstr ""
 
-#: contents/ui/ElementRows.qml:98 contents/ui/configLocation.qml:673
-msgid "Remove"
+#: contents/ui/configSources.qml:41
+msgid ""
+"The forecasts are chosen in General settings, and the source button in the "
+"widget switches between the two. They apply to every saved location."
 msgstr ""
 
 #: contents/ui/configSources.qml:72
@@ -1734,28 +1536,999 @@ msgstr ""
 msgid "Each data source keeps its own licence — see the links above."
 msgstr ""
 
-#: contents/ui/FullView.qml:236
-msgid "Earlier hours"
+#: contents/ui/main.qml:86
+msgctxt "@info:tooltip a button's name, then its keyboard key(s) in brackets"
+msgid "%1 (%2)"
 msgstr ""
 
-#: contents/ui/FullView.qml:237
-msgid "Later hours"
+#: contents/ui/main.qml:142
+msgctxt ""
+"@info:tooltip current weather condition, then how long ago the forecast was "
+"last updated"
+msgid "%1 · %2"
 msgstr ""
 
-#: contents/ui/LocationButton.qml:69
-msgid "Change location"
+#: contents/ui/main.qml:419
+msgid "Updated %1m ago"
 msgstr ""
 
-#: contents/ui/PinButton.qml:39
-msgid "Unpin window"
+#: contents/ui/main.qml:421
+msgid "Updated %1h ago"
 msgstr ""
 
-#: contents/ui/PinButton.qml:39
-msgid "Keep window open"
+#: contents/ui/main.qml:422
+msgid "Updated %1d ago"
 msgstr ""
 
-#: contents/ui/ProviderButton.qml:72
-msgid "Switch to %1"
+#: contents/ui/main.qml:448
+msgctxt "@info:tooltip refreshed less than a minute ago"
+msgid "just now"
+msgstr ""
+
+#: contents/ui/main.qml:449
+msgctxt "@info:tooltip refreshed N minutes ago"
+msgid "%1m ago"
+msgstr ""
+
+#: contents/ui/main.qml:450
+msgctxt "@info:tooltip refreshed N hours ago"
+msgid "%1h ago"
+msgstr ""
+
+#: contents/ui/main.qml:451
+msgctxt "@info:tooltip refreshed N days ago"
+msgid "%1d ago"
+msgstr ""
+
+#: contents/ui/main.qml:455
+msgctxt ""
+"@info:tooltip active weather source, clock time of last refresh, and "
+"relative age"
+msgid "%1 · Updated %2 (%3)"
+msgstr ""
+
+#: contents/ui/main.qml:457
+msgctxt "@info:tooltip clock time of last refresh and relative age"
+msgid "Updated %1 (%2)"
+msgstr ""
+
+#: contents/ui/main.qml:598
+msgctxt "@info US air quality index level"
+msgid "Good"
+msgstr ""
+
+#: contents/ui/main.qml:599
+msgctxt "@info US air quality index level"
+msgid "Moderate"
+msgstr ""
+
+#: contents/ui/main.qml:601
+msgctxt "@info US air quality index level"
+msgid "Unhealthy for some"
+msgstr ""
+
+#: contents/ui/main.qml:602
+msgctxt "@info US air quality index level"
+msgid "Unhealthy"
+msgstr ""
+
+#: contents/ui/main.qml:603
+msgctxt "@info US air quality index level"
+msgid "Very unhealthy"
+msgstr ""
+
+#: contents/ui/main.qml:604
+msgctxt "@info US air quality index level"
+msgid "Hazardous"
+msgstr ""
+
+#: contents/ui/main.qml:605
+msgctxt "@info European air quality index level"
+msgid "Good"
+msgstr ""
+
+#: contents/ui/main.qml:606
+msgctxt "@info European air quality index level"
+msgid "Fair"
+msgstr ""
+
+#: contents/ui/main.qml:607
+msgctxt "@info European air quality index level"
+msgid "Moderate"
+msgstr ""
+
+#: contents/ui/main.qml:608
+msgctxt "@info European air quality index level"
+msgid "Poor"
+msgstr ""
+
+#: contents/ui/main.qml:609
+msgctxt "@info European air quality index level"
+msgid "Very poor"
+msgstr ""
+
+#: contents/ui/main.qml:610
+msgctxt "@info European air quality index level"
+msgid "Extremely poor"
+msgstr ""
+
+#: contents/ui/main.qml:633
+msgid "Fine particles (PM2.5)"
+msgstr ""
+
+#: contents/ui/main.qml:634
+msgid "Coarse particles (PM10)"
+msgstr ""
+
+#: contents/ui/main.qml:635
+msgid "Ozone (O₃)"
+msgstr ""
+
+#: contents/ui/main.qml:636
+msgid "Nitrogen dioxide (NO₂)"
+msgstr ""
+
+#: contents/ui/main.qml:637
+msgid "Sulphur dioxide (SO₂)"
+msgstr ""
+
+#: contents/ui/main.qml:638
+msgid "Carbon monoxide (CO)"
+msgstr ""
+
+#: contents/ui/main.qml:656
+msgid "US AQI: %1"
+msgstr ""
+
+#: contents/ui/main.qml:656
+msgid "European AQI: %1"
+msgstr ""
+
+#: contents/ui/main.qml:667
+msgctxt "@info mineral dust level"
+msgid "Low"
+msgstr ""
+
+#: contents/ui/main.qml:668
+msgctxt "@info mineral dust level"
+msgid "Moderate"
+msgstr ""
+
+#: contents/ui/main.qml:669
+msgctxt "@info mineral dust level"
+msgid "High"
+msgstr ""
+
+#: contents/ui/main.qml:670
+msgctxt "@info mineral dust level"
+msgid "Very high"
+msgstr ""
+
+#: contents/ui/main.qml:671
+msgid "Mineral dust"
+msgstr ""
+
+#: contents/ui/main.qml:672
+msgctxt "dust concentration in micrograms per cubic metre"
+msgid "%1 µg/m³"
+msgstr ""
+
+#: contents/ui/main.qml:676 contents/ui/main.qml:757
+msgid "Copernicus Atmosphere Monitoring Service, via Open-Meteo"
+msgstr ""
+
+#: contents/ui/main.qml:693
+msgctxt "@info pollen level"
+msgid "None"
+msgstr ""
+
+#: contents/ui/main.qml:693
+msgctxt "@info pollen level"
+msgid "Low"
+msgstr ""
+
+#: contents/ui/main.qml:694
+msgctxt "@info pollen level"
+msgid "Moderate"
+msgstr ""
+
+#: contents/ui/main.qml:694
+msgctxt "@info pollen level"
+msgid "High"
+msgstr ""
+
+#: contents/ui/main.qml:695
+msgctxt "@info pollen level"
+msgid "Very high"
+msgstr ""
+
+#: contents/ui/main.qml:699
+msgctxt "@item pollen type"
+msgid "Alder"
+msgstr ""
+
+#: contents/ui/main.qml:700
+msgctxt "@item pollen type"
+msgid "Birch"
+msgstr ""
+
+#: contents/ui/main.qml:701
+msgctxt "@item pollen type"
+msgid "Grass"
+msgstr ""
+
+#: contents/ui/main.qml:702
+msgctxt "@item pollen type"
+msgid "Mugwort"
+msgstr ""
+
+#: contents/ui/main.qml:703
+msgctxt "@item pollen type"
+msgid "Olive"
+msgstr ""
+
+#: contents/ui/main.qml:704
+msgctxt "@item pollen type"
+msgid "Ragweed"
+msgstr ""
+
+#: contents/ui/main.qml:752
+msgctxt "pollen grains in a cubic metre of air"
+msgid "%1 /m³"
+msgstr ""
+
+#: contents/ui/main.qml:755
+msgid "Pollen, the day's mean"
+msgstr ""
+
+#: contents/ui/main.qml:756
+msgid "No pollen in the air"
+msgstr ""
+
+#: contents/ui/main.qml:774
+msgctxt "@info visibility level"
+msgid "Very poor"
+msgstr ""
+
+#: contents/ui/main.qml:774
+msgctxt "@info visibility level"
+msgid "Poor"
+msgstr ""
+
+#: contents/ui/main.qml:775
+msgctxt "@info visibility level"
+msgid "Moderate"
+msgstr ""
+
+#: contents/ui/main.qml:775
+msgctxt "@info visibility level"
+msgid "Good"
+msgstr ""
+
+#: contents/ui/main.qml:776
+msgctxt "@info visibility level"
+msgid "Excellent"
+msgstr ""
+
+#: contents/ui/main.qml:791
+msgctxt "a distance in miles"
+msgid "%1 mi"
+msgstr ""
+
+#: contents/ui/main.qml:792
+msgctxt "a distance in kilometres"
+msgid "%1 km"
+msgstr ""
+
+#: contents/ui/main.qml:850
+msgid "until %1"
+msgstr ""
+
+#: contents/ui/main.qml:876
+msgid "Also active:"
+msgstr ""
+
+#: contents/ui/main.qml:988 contents/ui/main.qml:1645
+msgid "light"
+msgstr ""
+
+#: contents/ui/main.qml:1058 contents/ui/main.qml:1066
+msgid "%1 inHg"
+msgstr ""
+
+#: contents/ui/main.qml:1059 contents/ui/main.qml:1067
+msgid "%1 mmHg"
+msgstr ""
+
+#: contents/ui/main.qml:1060 contents/ui/main.qml:1068
+msgid "%1 hPa"
+msgstr ""
+
+#: contents/ui/main.qml:1135
+msgctxt "@info barometric pressure tendency"
+msgid "Rising rapidly"
+msgstr ""
+
+#: contents/ui/main.qml:1138
+msgctxt "@info barometric pressure tendency"
+msgid "Rising"
+msgstr ""
+
+#: contents/ui/main.qml:1141
+msgctxt "@info barometric pressure tendency"
+msgid "Falling rapidly"
+msgstr ""
+
+#: contents/ui/main.qml:1144
+msgctxt "@info barometric pressure tendency"
+msgid "Falling"
+msgstr ""
+
+#: contents/ui/main.qml:1146
+msgctxt "@info barometric pressure tendency"
+msgid "Steady"
+msgstr ""
+
+#: contents/ui/main.qml:1162
+msgctxt "a duration: hours"
+msgid "%1h"
+msgstr ""
+
+#: contents/ui/main.qml:1181
+msgctxt "solar irradiance in watts per square metre"
+msgid "%1 W/m²"
+msgstr ""
+
+#: contents/ui/main.qml:1192
+msgctxt "@info solar irradiance level"
+msgid "None"
+msgstr ""
+
+#: contents/ui/main.qml:1193
+msgctxt "@info solar irradiance level"
+msgid "Low"
+msgstr ""
+
+#: contents/ui/main.qml:1194
+msgctxt "@info solar irradiance level"
+msgid "Moderate"
+msgstr ""
+
+#: contents/ui/main.qml:1195
+msgctxt "@info solar irradiance level"
+msgid "High"
+msgstr ""
+
+#: contents/ui/main.qml:1196
+msgctxt "@info solar irradiance level"
+msgid "Intense"
+msgstr ""
+
+#: contents/ui/main.qml:1231 contents/ui/main.qml:1233
+msgctxt "snow depth in inches"
+msgid "%1 in"
+msgstr ""
+
+#: contents/ui/main.qml:1236 contents/ui/main.qml:1238
+msgctxt "snow depth in centimetres"
+msgid "%1 cm"
+msgstr ""
+
+#: contents/ui/main.qml:1257 contents/ui/main.qml:1454
+#: contents/ui/main.qml:1671 contents/ui/main.qml:1856
+#: contents/ui/main.qml:2168 contents/ui/main.qml:2404
+#: contents/ui/main.qml:2405
+msgid "Today"
+msgstr ""
+
+#: contents/ui/main.qml:1262
+msgid "Snow depth"
+msgstr ""
+
+#: contents/ui/main.qml:1266 contents/ui/main.qml:1388
+#: contents/ui/main.qml:1502
+msgid "Day's peak"
+msgstr ""
+
+#: contents/ui/main.qml:1268 contents/ui/main.qml:1504
+msgctxt "at a clock time"
+msgid "at %1"
+msgstr ""
+
+#: contents/ui/main.qml:1272 contents/ui/main.qml:1383
+#: contents/ui/main.qml:1497
+msgid "Current"
+msgstr ""
+
+#: contents/ui/main.qml:1272 contents/ui/main.qml:1383
+#: contents/ui/main.qml:1497
+msgid "This hour"
+msgstr ""
+
+#: contents/ui/main.qml:1275 contents/ui/main.qml:1878
+msgid "Snowfall (%1)"
+msgstr ""
+
+#: contents/ui/main.qml:1280
+msgctxt "elevation above sea level in feet"
+msgid "at %1 ft"
+msgstr ""
+
+#: contents/ui/main.qml:1281
+msgctxt "elevation above sea level in metres"
+msgid "at %1 m"
+msgstr ""
+
+#: contents/ui/main.qml:1291
+msgctxt "@info barometric pressure relative to standard atmosphere"
+msgid "Normal"
+msgstr ""
+
+#: contents/ui/main.qml:1292
+msgctxt "@info barometric pressure deviation from standard"
+msgid "%1 vs. standard"
+msgstr ""
+
+#: contents/ui/main.qml:1299
+msgid "Surface"
+msgstr ""
+
+#: contents/ui/main.qml:1306
+msgid "Next 3h"
+msgstr ""
+
+#: contents/ui/main.qml:1306
+msgid "3h trend"
+msgstr ""
+
+#: contents/ui/main.qml:1313
+msgid "Surface pressure estimated from sea-level pressure and elevation"
+msgstr ""
+
+#: contents/ui/main.qml:1314
+msgid "Barometric pressure"
+msgstr ""
+
+#: contents/ui/main.qml:1334
+msgid "Total"
+msgstr ""
+
+#: contents/ui/main.qml:1336
+msgctxt "@label low clouds, below a height in kilometres"
+msgid "Low (< %1 km)"
+msgstr ""
+
+#: contents/ui/main.qml:1338
+msgctxt "@label mid-level clouds, between two heights in kilometres"
+msgid "Mid (%1–%2 km)"
+msgstr ""
+
+#: contents/ui/main.qml:1340
+msgctxt "@label high clouds, above a height in kilometres"
+msgid "High (> %1 km)"
+msgstr ""
+
+#: contents/ui/main.qml:1342 contents/ui/main.qml:3449
+msgid "Fog"
+msgstr ""
+
+#: contents/ui/main.qml:1343
+msgid "Cloud layers"
+msgstr ""
+
+#: contents/ui/main.qml:1390
+msgid "Sun protection"
+msgstr ""
+
+#: contents/ui/main.qml:1392
+msgctxt "UV sun protection time window"
+msgid "%1–%2 (UV ≥ 3)"
+msgstr ""
+
+#: contents/ui/main.qml:1393
+msgid "Not needed"
+msgstr ""
+
+#: contents/ui/main.qml:1406
+msgctxt "@info Beaufort wind scale"
+msgid "Calm"
+msgstr ""
+
+#: contents/ui/main.qml:1407
+msgctxt "@info Beaufort wind scale"
+msgid "Light air"
+msgstr ""
+
+#: contents/ui/main.qml:1408
+msgctxt "@info Beaufort wind scale"
+msgid "Light breeze"
+msgstr ""
+
+#: contents/ui/main.qml:1409
+msgctxt "@info Beaufort wind scale"
+msgid "Gentle breeze"
+msgstr ""
+
+#: contents/ui/main.qml:1410
+msgctxt "@info Beaufort wind scale"
+msgid "Moderate breeze"
+msgstr ""
+
+#: contents/ui/main.qml:1411
+msgctxt "@info Beaufort wind scale"
+msgid "Fresh breeze"
+msgstr ""
+
+#: contents/ui/main.qml:1412
+msgctxt "@info Beaufort wind scale"
+msgid "Strong breeze"
+msgstr ""
+
+#: contents/ui/main.qml:1413
+msgctxt "@info Beaufort wind scale"
+msgid "Near gale"
+msgstr ""
+
+#: contents/ui/main.qml:1414
+msgctxt "@info Beaufort wind scale"
+msgid "Gale"
+msgstr ""
+
+#: contents/ui/main.qml:1415
+msgctxt "@info Beaufort wind scale"
+msgid "Strong gale"
+msgstr ""
+
+#: contents/ui/main.qml:1416
+msgctxt "@info Beaufort wind scale"
+msgid "Storm"
+msgstr ""
+
+#: contents/ui/main.qml:1417
+msgctxt "@info Beaufort wind scale"
+msgid "Violent storm"
+msgstr ""
+
+#: contents/ui/main.qml:1418
+msgctxt "@info Beaufort wind scale"
+msgid "Hurricane"
+msgstr ""
+
+#: contents/ui/main.qml:1421
+msgctxt "@info compass direction"
+msgid "N"
+msgstr ""
+
+#: contents/ui/main.qml:1421
+msgctxt "@info compass direction"
+msgid "NNE"
+msgstr ""
+
+#: contents/ui/main.qml:1422
+msgctxt "@info compass direction"
+msgid "NE"
+msgstr ""
+
+#: contents/ui/main.qml:1422
+msgctxt "@info compass direction"
+msgid "ENE"
+msgstr ""
+
+#: contents/ui/main.qml:1423
+msgctxt "@info compass direction"
+msgid "E"
+msgstr ""
+
+#: contents/ui/main.qml:1423
+msgctxt "@info compass direction"
+msgid "ESE"
+msgstr ""
+
+#: contents/ui/main.qml:1424
+msgctxt "@info compass direction"
+msgid "SE"
+msgstr ""
+
+#: contents/ui/main.qml:1424
+msgctxt "@info compass direction"
+msgid "SSE"
+msgstr ""
+
+#: contents/ui/main.qml:1425
+msgctxt "@info compass direction"
+msgid "S"
+msgstr ""
+
+#: contents/ui/main.qml:1425
+msgctxt "@info compass direction"
+msgid "SSW"
+msgstr ""
+
+#: contents/ui/main.qml:1426
+msgctxt "@info compass direction"
+msgid "SW"
+msgstr ""
+
+#: contents/ui/main.qml:1426
+msgctxt "@info compass direction"
+msgid "WSW"
+msgstr ""
+
+#: contents/ui/main.qml:1427
+msgctxt "@info compass direction"
+msgid "W"
+msgstr ""
+
+#: contents/ui/main.qml:1427
+msgctxt "@info compass direction"
+msgid "WNW"
+msgstr ""
+
+#: contents/ui/main.qml:1428
+msgctxt "@info compass direction"
+msgid "NW"
+msgstr ""
+
+#: contents/ui/main.qml:1428
+msgctxt "@info compass direction"
+msgid "NNW"
+msgstr ""
+
+#: contents/ui/main.qml:1438
+msgid "Sustained"
+msgstr ""
+
+#: contents/ui/main.qml:1440
+msgid "Gusts"
+msgstr ""
+
+#: contents/ui/main.qml:1442
+msgid "Direction"
+msgstr ""
+
+#: contents/ui/main.qml:1443
+msgctxt "wind direction from compass point and bearing"
+msgid "From %1 (%2°)"
+msgstr ""
+
+#: contents/ui/main.qml:1446
+msgctxt "Beaufort scale force and description"
+msgid "Beaufort %1 · %2"
+msgstr ""
+
+#: contents/ui/main.qml:1461
+msgctxt "percentage of possible daylight that is sunny"
+msgid "%1% of daylight"
+msgstr ""
+
+#: contents/ui/main.qml:1464
+msgid "Bright sunshine"
+msgstr ""
+
+#: contents/ui/main.qml:1468
+msgid "Possible daylight"
+msgstr ""
+
+#: contents/ui/main.qml:1472
+msgid "Solar irradiance"
+msgstr ""
+
+#: contents/ui/main.qml:1475 contents/ui/main.qml:1512
+msgid "Estimated from solar elevation and cloud cover"
+msgstr ""
+
+#: contents/ui/main.qml:1476
+msgid "Time with direct irradiance ≥ 120 W/m²"
+msgstr ""
+
+#: contents/ui/main.qml:1477 contents/ui/main.qml:1879
+msgid "Sunshine (%1)"
+msgstr ""
+
+#: contents/ui/main.qml:1507
+msgid "Daily energy"
+msgstr ""
+
+#: contents/ui/main.qml:1508
+msgctxt "solar energy per square metre"
+msgid "%1 kWh/m²"
+msgstr ""
+
+#: contents/ui/main.qml:1525
+msgid "Civil twilight"
+msgstr ""
+
+#: contents/ui/main.qml:1530
+msgid "Morning golden hour"
+msgstr ""
+
+#: contents/ui/main.qml:1534
+msgid "Solar noon"
+msgstr ""
+
+#: contents/ui/main.qml:1536
+msgid "Evening golden hour"
+msgstr ""
+
+#: contents/ui/main.qml:1542
+msgid "Same as yesterday"
+msgstr ""
+
+#: contents/ui/main.qml:1546
+msgctxt "a duration: minutes and seconds"
+msgid "%1m %2s"
+msgstr ""
+
+#: contents/ui/main.qml:1548
+msgctxt "a duration: seconds"
+msgid "%1s"
+msgstr ""
+
+#: contents/ui/main.qml:1551
+msgid "vs. yesterday"
+msgstr ""
+
+#: contents/ui/main.qml:1553
+msgid "Solar schedule"
+msgstr ""
+
+#: contents/ui/main.qml:1563
+msgid "Illumination"
+msgstr ""
+
+#: contents/ui/main.qml:1564
+msgid "Lunar age"
+msgstr ""
+
+#: contents/ui/main.qml:1565
+msgctxt "age of the moon in days"
+msgid "%1 days"
+msgstr ""
+
+#: contents/ui/main.qml:1566
+msgid "Next full moon"
+msgstr ""
+
+#: contents/ui/main.qml:1567
+msgid "Next new moon"
+msgstr ""
+
+#: contents/ui/main.qml:1674
+msgid "Feels like: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1679
+msgid "Humidity: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1683
+msgid "UV Index: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1687
+msgid "Dew point: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1693
+msgid "H/L: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1701
+msgid "Precip.: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1702
+msgid "Precip.: %1 / %2"
+msgstr ""
+
+#: contents/ui/main.qml:1708
+msgid "Precip. (%1): %2"
+msgstr ""
+
+#: contents/ui/main.qml:1726
+msgid "Wind: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1730
+msgid "Cloud cover: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1734
+msgid "Pressure: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1738
+msgid "Snowfall (%1): %2"
+msgstr ""
+
+#: contents/ui/main.qml:1744
+msgid "Sunshine (%1): %2"
+msgstr ""
+
+#: contents/ui/main.qml:1749
+msgid "Solar radiation: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1752
+msgid "Date: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1755
+msgid "Air quality: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1759
+msgid "Visibility: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1763
+msgid "Pollen: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1765
+msgid "Moon: %1"
+msgstr ""
+
+#: contents/ui/main.qml:1845
+msgid "New moon"
+msgstr ""
+
+#: contents/ui/main.qml:1845
+msgid "Waxing crescent"
+msgstr ""
+
+#: contents/ui/main.qml:1845
+msgid "First quarter"
+msgstr ""
+
+#: contents/ui/main.qml:1846
+msgid "Waxing gibbous"
+msgstr ""
+
+#: contents/ui/main.qml:1846
+msgid "Full moon"
+msgstr ""
+
+#: contents/ui/main.qml:1846
+msgid "Waning gibbous"
+msgstr ""
+
+#: contents/ui/main.qml:1847
+msgid "Last quarter"
+msgstr ""
+
+#: contents/ui/main.qml:1847
+msgid "Waning crescent"
+msgstr ""
+
+#: contents/ui/main.qml:1862
+msgctxt "@title an element's name, then the pollutant behind its value"
+msgid "%1 · %2"
+msgstr ""
+
+#: contents/ui/main.qml:1872
+msgid "H/L"
+msgstr ""
+
+#: contents/ui/main.qml:1873
+msgid "Precip."
+msgstr ""
+
+#: contents/ui/main.qml:1874
+msgid "Precip. (%1)"
+msgstr ""
+
+#: contents/ui/main.qml:1877
+msgid "Pressure"
+msgstr ""
+
+#: contents/ui/main.qml:1882
+msgid "Moon"
+msgstr ""
+
+#: contents/ui/main.qml:2274
+msgctxt "@info a temperature, then a weather condition"
+msgid "%1 %2"
+msgstr ""
+
+#: contents/ui/main.qml:3335
+msgid "%1, until %2"
+msgstr ""
+
+#: contents/ui/main.qml:3340
+msgid "Weather alert"
+msgstr ""
+
+#: contents/ui/main.qml:3360
+msgid "Show"
+msgstr ""
+
+#: contents/ui/main.qml:3446
+msgid "Clear night"
+msgstr ""
+
+#: contents/ui/main.qml:3446
+msgid "Clear sky"
+msgstr ""
+
+#: contents/ui/main.qml:3447
+msgid "Partly cloudy"
+msgstr ""
+
+#: contents/ui/main.qml:3448
+msgid "Overcast"
+msgstr ""
+
+#: contents/ui/main.qml:3450
+msgid "Freezing rain"
+msgstr ""
+
+#: contents/ui/main.qml:3451
+msgid "Rain"
+msgstr ""
+
+#: contents/ui/main.qml:3452
+msgid "Snow"
+msgstr ""
+
+#: contents/ui/main.qml:3453
+msgid "Showers"
+msgstr ""
+
+#: contents/ui/main.qml:3454
+msgid "Snow showers"
+msgstr ""
+
+#: contents/ui/main.qml:3455
+msgid "Thunderstorm"
+msgstr ""
+
+#: contents/ui/main.qml:3756
+msgid "Low"
+msgstr ""
+
+#: contents/ui/main.qml:3758
+msgid "High"
+msgstr ""
+
+#: contents/ui/main.qml:3759
+msgid "Very High"
+msgstr ""
+
+#: contents/ui/main.qml:3762
+msgctxt "@info how the air feels at a dew point"
+msgid "Dry"
+msgstr ""
+
+#: contents/ui/main.qml:3763
+msgctxt "@info how the air feels at a dew point"
+msgid "Comfortable"
+msgstr ""
+
+#: contents/ui/main.qml:3764
+msgctxt "@info how the air feels at a dew point"
+msgid "Muggy"
+msgstr ""
+
+#: contents/ui/main.qml:3765
+msgctxt "@info how the air feels at a dew point"
+msgid "Oppressive"
+msgstr ""
+
+#: contents/ui/main.qml:4657
+msgid "No location set. Open settings to choose where to show the weather."
+msgstr ""
+
+#: contents/ui/main.qml:4660
+msgid "Open settings"
+msgstr ""
+
+#: contents/ui/main.qml:4678
+msgid "Can't reach %1 yet. Retrying automatically."
+msgstr ""
+
+#: contents/ui/main.qml:4681
+msgid "Retry now"
 msgstr ""
 
 #: contents/ui/providers/MetNo.qml:44
@@ -1769,157 +2542,80 @@ msgctxt ""
 msgid "MET Norway (direct)"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:67
+#: contents/ui/providers/OpenMeteo.qml:71
 msgid "Weather data by Open-Meteo.com"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:96
+#: contents/ui/providers/OpenMeteo.qml:100
 msgid "Best match"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:97
+#: contents/ui/providers/OpenMeteo.qml:101
 msgid "worldwide"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:98
+#: contents/ui/providers/OpenMeteo.qml:102
 msgid "Austria"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:99
+#: contents/ui/providers/OpenMeteo.qml:103
 msgid "Canada"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:100
+#: contents/ui/providers/OpenMeteo.qml:104
 msgid "China"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:101
+#: contents/ui/providers/OpenMeteo.qml:105
 msgid "Czechia"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:102
+#: contents/ui/providers/OpenMeteo.qml:106
 msgid "Denmark"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:103
+#: contents/ui/providers/OpenMeteo.qml:107
 msgid "France"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:104
+#: contents/ui/providers/OpenMeteo.qml:108
 msgid "Germany"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:105
+#: contents/ui/providers/OpenMeteo.qml:109
 msgid "Italy"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:106
+#: contents/ui/providers/OpenMeteo.qml:110
 msgid "Japan"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:107
+#: contents/ui/providers/OpenMeteo.qml:111
 msgid "Netherlands"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:112
+#: contents/ui/providers/OpenMeteo.qml:116
 msgctxt ""
 "@item:inlistbox MET Norway's forecast as Open-Meteo serves it, as opposed to "
 "fetched from MET Norway itself"
 msgid "MET Norway (via Open-Meteo)"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:113
+#: contents/ui/providers/OpenMeteo.qml:117
 msgid "Switzerland"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:114
+#: contents/ui/providers/OpenMeteo.qml:118
 msgid "United Kingdom"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:115
+#: contents/ui/providers/OpenMeteo.qml:119
 msgid "United States"
 msgstr ""
 
-#: contents/ui/providers/OpenMeteo.qml:120
+#: contents/ui/providers/OpenMeteo.qml:124
 msgctxt ""
 "@item:inlistbox a weather service, then the area its forecast model is made "
 "for"
 msgid "%1 (%2)"
-msgstr ""
-
-#: contents/ui/WeatherToolbar.qml:152
-msgid "Refresh"
-msgstr ""
-
-#: contents/ui/DetailedElement.qml:146
-msgctxt "a duration: hours and minutes"
-msgid "%1h %2m"
-msgstr ""
-
-#: contents/ui/DetailedElement.qml:147
-msgctxt "a duration: minutes"
-msgid "%1m"
-msgstr ""
-
-#: contents/ui/DetailedElement.qml:388
-msgid "To sunset: %1"
-msgstr ""
-
-#: contents/ui/DetailedElement.qml:389
-msgid "To sunrise: %1"
-msgstr ""
-
-#: contents/ui/DetailedElement.qml:921
-msgid "To moonset: %1"
-msgstr ""
-
-#: contents/ui/DetailedElement.qml:922
-msgid "To moonrise: %1"
-msgstr ""
-
-#: contents/ui/HeaderRightBlock.qml:164
-msgctxt "the Daily forecast layout's button"
-msgid "Forecast"
-msgstr ""
-
-#: contents/ui/HeaderRightBlock.qml:165
-msgctxt "the Weather graph layout's button"
-msgid "Graph"
-msgstr ""
-
-#: contents/ui/HeaderRightBlock.qml:166
-msgctxt "the Detailed view layout's button"
-msgid "Details"
-msgstr ""
-
-#: contents/ui/ZoomButtons.qml:24
-msgid "Zoom in to 48 hours"
-msgstr ""
-
-#: contents/ui/ZoomButtons.qml:25
-msgid "Zoom in to 24 hours"
-msgstr ""
-
-#: contents/ui/ZoomButtons.qml:26
-msgid "Zoom in to 12 hours"
-msgstr ""
-
-#: contents/ui/ZoomButtons.qml:34
-msgid "Zoom out to 24 hours"
-msgstr ""
-
-#: contents/ui/ZoomButtons.qml:35
-msgid "Zoom out to 48 hours"
-msgstr ""
-
-#: contents/ui/ZoomButtons.qml:36
-msgid "Zoom out to %1-day overview"
-msgstr ""
-
-#: contents/ui/DetailedView.qml:201
-msgid "Previous hour"
-msgstr ""
-
-#: contents/ui/DetailedView.qml:202
-msgid "Next hour"
 msgstr ""

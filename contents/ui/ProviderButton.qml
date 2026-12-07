@@ -69,5 +69,12 @@ AbstractButton {
     Accessible.name: sourceName
     Accessible.description: ToolTip.text
     ToolTip.visible: hovered && switches
-    ToolTip.text: switches && root.otherSource ? i18n("Switch to %1", root.otherSource.text) : ""
+    ToolTip.text: {
+        if (!switches || !root.otherSource) return "";
+        if (root.inFailover)
+            return i18nc("@info:tooltip %1 is the preferred forecast, which failed to load",
+                         "%1 is unavailable, so the alternative forecast is shown. Click to try it again.",
+                         root.otherSource.text);
+        return i18n("Switch to %1", root.otherSource.text);
+    }
 }

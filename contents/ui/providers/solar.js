@@ -36,7 +36,7 @@ function _msFromJd(jd)  { return (jd - 2440587.5) * 86400000; }
  * and polarNight say which, so callers can still resolve day/night above the
  * arctic circles instead of guessing.
  */
-function sunTimes(lat, lon, dateStr, utcOffsetSeconds) {
+function _sunEvent(lat, lon, dateStr, utcOffsetSeconds, altDeg) {
     var p = dateStr.split("-");
     // Local noon expressed as UTC — anchoring on midday keeps us on the right
     // calendar day for every timezone, which midnight would not.
@@ -56,26 +56,91 @@ function sunTimes(lat, lon, dateStr, utcOffsetSeconds) {
     var jTransit = 2451545.0 + jStar
                  + 0.0053 * Math.sin(M * _RAD)
                  - 0.0069 * Math.sin(2 * lambda * _RAD);
+    var transitMs = _msFromJd(jTransit);
 
     var sinDec = Math.sin(lambda * _RAD) * Math.sin(23.4397 * _RAD);
     var cosDec = Math.cos(Math.asin(sinDec));
 
-    var cosOmega = (Math.sin(_ALTITUDE * _RAD) - Math.sin(lat * _RAD) * sinDec)
+    var cosOmega = (Math.sin(altDeg * _RAD) - Math.sin(lat * _RAD) * sinDec)
                  / (Math.cos(lat * _RAD) * cosDec);
 
     // |cosOmega| > 1 → the sun stays entirely above (< -1) or below (> 1) the
-    // horizon all day. Midnight sun and polar night are real cases for a
-    // Norwegian data source, so name them rather than returning nothing.
-    if (cosOmega < -1) return { riseMs: NaN, setMs: NaN, polarDay: true,  polarNight: false };
-    if (cosOmega >  1) return { riseMs: NaN, setMs: NaN, polarDay: false, polarNight: true  };
+    // threshold altitude all day (e.g. midnight sun, polar night, white nights).
+    if (cosOmega < -1) return { riseMs: NaN, setMs: NaN, transitMs: transitMs, polarDay: true,  polarNight: false };
+    if (cosOmega >  1) return { riseMs: NaN, setMs: NaN, transitMs: transitMs, polarDay: false, polarNight: true  };
 
     var omega = Math.acos(cosOmega) / _RAD;   // hour angle, degrees
     return {
         riseMs: _msFromJd(jTransit - omega / 360),
         setMs:  _msFromJd(jTransit + omega / 360),
+        transitMs: transitMs,
         polarDay: false,
         polarNight: false
     };
+}
+
+function sunTimes(lat, lon, dateStr, utcOffsetSeconds) {
+    return _sunEvent(lat, lon, dateStr, utcOffsetSeconds, _ALTITUDE);
+}
+
+function _prevDateStr(dateStr) {
+    var p = dateStr.split("-");
+    var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] - 1));
+    function pad(v) { return (v < 10 ? "0" : "") + v; }
+    return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
+}
+
+/*
+ * Civil twilight (dawn/dusk at -6°), golden hour boundaries (+6°), solar noon,
+ * and daylight change relative to the previous calendar day — no network.
+ */
+function twilightTimes(lat, lon, dateStr, utcOffsetSeconds) {
+    var sun    = _sunEvent(lat, lon, dateStr, utcOffsetSeconds, _ALTITUDE);
+    var prev   = _sunEvent(lat, lon, _prevDateStr(dateStr), utcOffsetSeconds, _ALTITUDE);
+    var civil  = _sunEvent(lat, lon, dateStr, utcOffsetSeconds, -6);
+    var golden = _sunEvent(lat, lon, dateStr, utcOffsetSeconds, 6);
+    var daylightMs = (!isNaN(sun.riseMs) && !isNaN(sun.setMs)) ? (sun.setMs - sun.riseMs) : NaN;
+    var prevMs     = (!isNaN(prev.riseMs) && !isNaN(prev.setMs)) ? (prev.setMs - prev.riseMs) : NaN;
+    return {
+        transitMs:       sun.transitMs,
+        dawnMs:          civil.riseMs,
+        duskMs:          civil.setMs,
+        goldenEndMs:     golden.riseMs,
+        goldenStartMs:   golden.setMs,
+        daylightMs:      daylightMs,
+        daylightDeltaMs: (!isNaN(daylightMs) && !isNaN(prevMs)) ? (daylightMs - prevMs) : NaN
+    };
+}
+
+/*
+ * Estimated global horizontal solar irradiance (W/m²) from sun height (cosZ) and
+ * total cloud cover (%) using the Kasten–Czeplak cloud-attenuation fit. Used for
+ * providers that do not publish shortwave radiation (MET Norway).
+ */
+function estimatedIrradiance(cosZ, cloudPct) {
+    if (!(cosZ > 0)) return 0;
+    var clear = 910 * Math.pow(cosZ, 1.15);
+    var c = isNaN(cloudPct) ? 0 : Math.max(0, Math.min(100, cloudPct)) / 100;
+    return Math.max(0, clear * (1 - 0.75 * Math.pow(c, 3.4)));
+}
+
+/*
+ * Estimated seconds of sunshine in the `hours` from `startMs` (UTC epoch) under
+ * `cloudPct` % total cloud cover, for providers that don't publish it (MET Norway);
+ * NaN without a cover. Sunshine is direct sunlight of at least 120 W/m² (WMO), which
+ * a clear sky gives once the sun is about 3° up; the clouds then take the share of
+ * the time they cover the sky (sunshine fraction ≈ 1 − cloud fraction). Not total
+ * sunlight over 120 W/m²: an overcast summer noon has that from the sky alone, and a
+ * clear winter day barely reaches it. Counted by quarter hours, so that sunrise and
+ * sunset fall inside theirs.
+ */
+var SUNSHINE_MIN_COSZ = Math.sin(3 * _RAD);
+function estimatedSunshineSec(lat, lon, startMs, hours, cloudPct) {
+    if (isNaN(cloudPct)) return NaN;
+    var clear = 1 - Math.max(0, Math.min(100, cloudPct)) / 100, sec = 0;
+    for (var q = 0; q < hours * 4; ++q)
+        if (cosZenith(lat, lon, startMs + (q + 0.5) * 900000) >= SUNSHINE_MIN_COSZ) sec += 900 * clear;
+    return sec;
 }
 
 /*

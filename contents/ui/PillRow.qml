@@ -43,6 +43,15 @@ Item {
     // arrows), and whether each pill is greyed out.
     property var icons: []
     property var disabled: []
+    // A tooltip for each pill, "" for none: the layout buttons' and the range
+    // buttons', with the popup's keys for them.
+    property var tooltips: []
+    // A faint shared track behind the pills while they are on one row: the layout
+    // buttons, so switching layouts reads apart from the day pills under them. The
+    // selected pill is then shown by its plate alone, in the same weight as the
+    // others: a bold label grows both ways from its centre, and against the track's
+    // edges the labels were seen to shift with every switch.
+    property bool segmented: false
     signal picked(int index)
     signal stepped(int delta)
 
@@ -96,9 +105,20 @@ Item {
         if (sub) w = Math.max(w, subFont.advanceWidth(String(sub)));
         return Math.ceil(w) + sidePad * 2;
     }
+    // The fonts the pills are measured in, as one value that changes with either:
+    // every width worked out with pillWidth() reads it, so the widths are worked out
+    // again when the font changes and not only its size. advanceWidth() is a function
+    // call, which a binding doesn't watch: once the system font changed after a view
+    // was built (as it can while a session starts, when the view of the layout open at
+    // login is built), that view kept its pills measured in the old font, and the
+    // layout buttons were wider or narrower there than in the other layouts.
+    readonly property string measuredIn: boldFont.font.family + "|" + boldFont.font.styleName + "|"
+                                         + boldFont.font.weight + "|" + boldFont.font.pixelSize + "|"
+                                         + subFont.font.family + "|" + subFont.font.styleName + "|"
+                                         + subFont.font.pixelSize
 
     readonly property var pillWidths: {
-        var _font = fontPx;   // measured in it: a new size measures again
+        var _font = measuredIn;   // measured in it: a new font or size measures again
         return labels.map(function (l, i) { return pills.pillWidth(l, pills.subLabels[i], pills.icons[i]); });
     }
 
@@ -152,6 +172,7 @@ Item {
     }
     // How many rows the pills take at the current wrapWidth.
     readonly property int rows: placement.rows
+    readonly property bool _trackOn: segmented && rows === 1 && labels.length > 0
     implicitWidth: placement.width
     implicitHeight: rows > 0 ? rows * rowHeight + (rows - 1) * spacing : 0
 
@@ -169,10 +190,23 @@ Item {
         }
     }
 
+    // the track (segmented), behind the pills
+    Rectangle {
+        visible: pills._trackOn
+        width: pills.implicitWidth
+        height: pills.implicitHeight
+        radius: pills.lineHeight / 2
+        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
+                       Kirigami.Theme.textColor.b, 0.06)
+        border.width: 1
+        border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
+                              Kirigami.Theme.textColor.b, 0.08)
+    }
+
     Repeater {
         // by count: new labels (a day's name at midnight) take over in the pills there
         model: pills.labels.length
-        delegate: Rectangle {
+        delegate: Item {
             id: pill
             required property int index
             readonly property bool selected: index === pills.selectedIndex
@@ -182,15 +216,23 @@ Item {
             y: pills.placement.ys[index] || 0
             width: pills.pillWidths[index] || 0
             height: pills.rowHeight
-            // round ends on one line; on two, corners as round as a one-line pill's
-            radius: pills.lineHeight / 2
-            color: selected
-                ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
-                          Kirigami.Theme.textColor.b, 0.16)
-                : (pillHover.hovered && !off ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
-                          Kirigami.Theme.textColor.b, 0.08) : "transparent")
-            Behavior on color { ColorAnimation { duration: 150 } }
+            // the plate: on the track, inset a little so the track shows round it
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: pills._trackOn ? 2 : 0
+                // round ends on one line; on two, corners as round as a one-line pill's
+                radius: pills._trackOn ? height / 2 : pills.lineHeight / 2
+                color: pill.selected
+                    ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
+                              Kirigami.Theme.textColor.b, pills._trackOn ? 0.17 : 0.16)
+                    : (pillHover.hovered && !pill.off ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
+                              Kirigami.Theme.textColor.b, 0.08) : "transparent")
+                Behavior on color { ColorAnimation { duration: 150 } }
+            }
             HoverHandler { id: pillHover }
+            ToolTip.text: pills.tooltips[pill.index] ? String(pills.tooltips[pill.index]) : ""
+            ToolTip.visible: pillHover.hovered && ToolTip.text !== ""
+            ToolTip.delay: Kirigami.Units.toolTipDelay
             TapHandler {
                 enabled: !pill.off
                 onTapped: pills.picked(pill.index)
@@ -204,7 +246,8 @@ Item {
                 Label {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: String(pills.labels[pill.index])
-                    font.bold: pill.selected
+                    // segmented: the same weight selected or not (see segmented)
+                    font.bold: pill.selected && !pills.segmented
                     font.pixelSize: pills.fontPx
                 }
                 Label {

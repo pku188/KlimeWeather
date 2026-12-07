@@ -19,6 +19,7 @@ import org.kde.notification
 import "wheel.js" as Wheel
 import "providers"
 import "providers/grid.js" as Grid
+import "providers/solar.js" as Solar
 import "providers/sources.js" as Sources
 import "../icons/meteocons/readings/monochrome.js" as MonoReadings
 import "../icons/meteocons/readings/line.js" as LineReadings
@@ -79,6 +80,11 @@ PlasmoidItem {
     function zoomGraphIn()  { if (graphZoom > 0) Plasmoid.configuration.graphZoom = graphZoom - 1; }
     function zoomGraphOut() { if (graphZoom < 3) Plasmoid.configuration.graphZoom = graphZoom + 1; }
     function setGraphZoom(z) { Plasmoid.configuration.graphZoom = Math.max(0, Math.min(3, z)); }
+    // A button's tooltip with the popup's key for it (fullRepresentation's handleKey):
+    // "Refresh (R / F5)". The keys are listed in General → Shortcuts too.
+    function keyedTip(text, keys) {
+        return text ? i18nc("@info:tooltip a button's name, then its keyboard key(s) in brackets", "%1 (%2)", text, keys) : "";
+    }
     hideOnWindowDeactivate: !keepOpen
     // Build the popup's content in the background when the widget loads, instead of
     // on the first click. Without it the first open had to construct the whole view
@@ -92,10 +98,103 @@ PlasmoidItem {
     // keeps the "Show background" toggle in settings, so the standard applet frame
     // is one click away for anyone who wants it. No-op on the panel.
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground | PlasmaCore.Types.ConfigurableBackground
+    // Keep the widget visible in the System Tray when set to "Shown when relevant".
+    Plasmoid.status: PlasmaCore.Types.ActiveStatus
+
+    // Panel and System Tray hover tooltip (Appearance → Panel → Hover tooltip):
+    // 0 = Off, 1 = Compact (city, temp, condition — also used as the 1-line subtitle
+    // in the System Tray's hidden-icons list), 2 = Extended (PanelTooltip rich summary).
+    // Suppressed while `expanded` is true so hovering a pinned popup's panel icon
+    // never floats a tooltip over the open popup.
+    readonly property int panelTooltipMode: Math.max(0, Math.min(2, Plasmoid.configuration.panelTooltipMode ?? 1))
+    property Item _extendedTooltip: null
+    property Item _tooltipReset: null
+    Component {
+        id: panelTooltipComponent
+        PanelTooltip { weatherRoot: root }
+    }
+    Component {
+        id: tooltipResetComponent
+        Item { visible: false }
+    }
+    function _syncExtendedTooltip(resetIfOff) {
+        var want = panelTooltipMode === 2;
+        if (want && !_extendedTooltip) {
+            _extendedTooltip = panelTooltipComponent.createObject(null);
+        } else if (!want && _extendedTooltip) {
+            var old = _extendedTooltip;
+            _extendedTooltip = null;
+            old.destroy();
+        } else if (resetIfOff && panelTooltipMode === 0 && !toolTipItem) {
+            // Work around Plasma's ToolTipArea keeping its cached DefaultToolTip
+            // instance when Compact (toolTipItem === null) switches to Off: briefly
+            // assigning a non-null item and clearing it on the next tick forces
+            // ToolTipArea::setMainItem(nullptr) so hovering shows no blank square.
+            var probe = tooltipResetComponent.createObject(null);
+            _tooltipReset = probe;
+            Qt.callLater(function () {
+                if (root._tooltipReset === probe) root._tooltipReset = null;
+                if (probe) probe.destroy();
+            });
+        }
+    }
+    onPanelTooltipModeChanged: _syncExtendedTooltip(true)
+    Component.onDestruction: {
+        if (_extendedTooltip) { _extendedTooltip.destroy(); _extendedTooltip = null; }
+        if (_tooltipReset) { _tooltipReset.destroy(); _tooltipReset = null; }
+    }
+
+    // Data that has gone stale says how old it is here: the panel itself carries no
+    // stale marker (see CompactView), and a tooltip is read rather than glanced at.
+    toolTipMainText: {
+        if (panelTooltipMode === 0 || expanded) return "";
+        return hasLocation && weatherCode >= 0
+            ? i18nc("@info:tooltip location and current temperature", "%1 · %2", locationShortName, temperatureText)
+            : Plasmoid.title;
+    }
+    toolTipSubText: {
+        if (panelTooltipMode === 0 || expanded) return "";
+        if (!hasLocation || weatherCode < 0) return Plasmoid.metaData.description;
+        var cond = conditionText(heroCode, heroDay);
+        return weatherStale
+            ? i18nc("@info:tooltip current weather condition, then how long ago the forecast was last updated",
+                    "%1 · %2", cond, staleAgeText())
+            : cond;
+    }
+    toolTipItem: _tooltipReset
+                 ? _tooltipReset
+                 : ((panelTooltipMode === 2 && !expanded && hasLocation && weatherCode >= 0)
+                    ? _extendedTooltip : null)
 
     // On the desktop (not the panel) the full rep is embedded directly — its size
     // is the applet box, not a popup window. The popup machinery below no-ops here.
     readonly property bool planar: Plasmoid.formFactor === PlasmaCore.Types.Planar
+
+    // True when hosted inside Plasma's System Tray containment rather than directly on
+    // a panel or desktop. Re-checked in Component.onCompleted and when display hints
+    // change in case containment wasn't wired up yet during initial property evaluation.
+    property bool inSystemTray: _detectInSystemTray()
+    function _detectInSystemTray() {
+        try {
+            var c = Plasmoid.containment;
+            if (c) {
+                if ((c.pluginName || "").indexOf("systemtray") >= 0) return true;
+                if (c.containmentType === 129) return true;   // Plasma::Containment::CustomEmbedded
+            }
+        } catch (e) {}
+        try {
+            if ((Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentDrawsPlasmoidHeading) !== 0)
+                return true;
+        } catch (e) {}
+        return false;
+    }
+    Connections {
+        target: Plasmoid
+        function onContainmentDisplayHintsChanged() {
+            if (!root.inSystemTray && root._detectInSystemTray())
+                root.inSystemTray = true;
+        }
+    }
 
     // Background transparency (Appearance → Common) as the background's opacity; 1
     // leaves the theme's background as it is. It fades the popup's background (see
@@ -135,6 +234,8 @@ PlasmoidItem {
     property int  weatherCode: -1
     property real cloudCover: NaN     // %, drives the overcast-snow icon
     property real pressure:   NaN     // hPa at sea level (both providers report it there)
+    property real surfacePressure: NaN // hPa at ground/station elevation
+    property real locationElevation: NaN // metres above sea level (model grid elevation)
     property bool loading: false
     // The most recent weather request failed (network down, HTTP error, unreadable
     // body). Cleared by the next success. With no data at all, the popup says so.
@@ -222,6 +323,8 @@ PlasmoidItem {
     readonly property int    graphSlideMsDetail:    Math.max(0, Plasmoid.configuration.graphSlideMsDetail ?? 350)
     readonly property int    graphSlideMsDay:       Math.max(0, Plasmoid.configuration.graphSlideMsDay    ?? 450)
     readonly property int    graphSlideMsWide:      Math.max(0, Plasmoid.configuration.graphSlideMsWide   ?? 800)
+    // how long the graph curves take to rise into shape, as a % of the original pace; 0 none
+    readonly property int    graphEntrancePercent:  Math.max(0, Plasmoid.configuration.graphEntrancePercent ?? 100)
     readonly property int    conditionFontSize:   Plasmoid.configuration.conditionFontSize   || 28
     readonly property int    locationFontSize:    Plasmoid.configuration.locationFontSize    || 28
     readonly property int    locationFontWeight:  Plasmoid.configuration.locationFontWeight  || 700
@@ -245,6 +348,7 @@ PlasmoidItem {
     readonly property int    panelIconPercent:   Plasmoid.configuration.panelIconPercent   || 130
     readonly property int    panelFontPercent:   Plasmoid.configuration.panelFontPercent   || 48
     readonly property bool   panelColorIcon:     Plasmoid.configuration.panelColorIcon === true
+    readonly property bool   panelColorText:     Plasmoid.configuration.panelColorText === true
     // What the panel shows, in order (Appearance → Panel → Panel Elements): each
     // { id, shown } (see panelelements.js). Never edited: the weather icon and the
     // temperature.
@@ -294,6 +398,7 @@ PlasmoidItem {
     readonly property string pressureUnit:    Plasmoid.configuration.pressureUnit || "auto"
     readonly property string pressureUnitApi: (pressureUnit !== "auto") ? pressureUnit
                                             : (localeMeasurement === Locale.ImperialUSSystem ? "inHg" : "hPa")
+    readonly property bool   pressureSurface: (Plasmoid.configuration.pressureReference || "seaLevel") === "surface"
 
     property real apparentTemp: NaN
     property real humidity:     NaN
@@ -305,6 +410,8 @@ PlasmoidItem {
     property real precipSumToday: NaN // today's total precipitation, mm
     property real precipChanceToday: NaN // today's max chance of precipitation, %
     property real snowSumToday:   NaN // today's total snowfall, cm
+    property real sunshineToday:  NaN // today's total sunshine duration, seconds
+    property real solarRad:       NaN // current shortwave solar radiation, W/m²
     property real highTemp:     NaN
     property real lowTemp:      NaN
 
@@ -315,6 +422,8 @@ PlasmoidItem {
     // success time and flag data that has aged past the threshold; the panel shows a
     // small dot so "can't refresh" is visible instead of silently misleading.
     property double lastGoodFetch: 0        // wall-clock ms of last success (0 = none yet)
+    property string lastGoodFetchSource: "" // sourceId of lastGoodFetch
+    property string lastGoodFetchKey: ""    // cacheKey of lastGoodFetch (ties time to current place + source)
     property double _nowMs: 0               // ticked each minute by staleClock
     // Floor 30 min, but scale with the refresh interval so a long-refresh user isn't
     // flagged mid-cycle — ~2 missed fetches before we call it stale.
@@ -332,6 +441,42 @@ PlasmoidItem {
         var hrs = Math.floor(mins / 60);
         if (hrs < 24) return i18n("Updated %1h ago", hrs);
         return i18n("Updated %1d ago", Math.floor(hrs / 24));
+    }
+    // Tooltip for the toolbar Refresh button: action + shortcut, plus when the
+    // currently active forecast source was last refreshed for this location.
+    function refreshToolTip() {
+        var head = keyedTip(i18n("Refresh"), "R / F5");
+        var plan = _requestPlan(sourceId);
+        var ts = 0;
+        if (plan) {
+            if (lastGoodFetch > 0 && lastGoodFetchSource === sourceId && lastGoodFetchKey === plan.cacheKey) {
+                ts = lastGoodFetch;
+            } else {
+                var held = _heldForecasts[sourceId];
+                if (held && held.key === plan.cacheKey && held.fetched > 0) ts = held.fetched;
+            }
+        }
+        if (ts <= 0) return head;
+        var nowMs = clockMs > 0 ? clockMs : Date.now();
+        var d = new Date(ts), now = new Date(nowMs);
+        var sameDay = d.getFullYear() === now.getFullYear()
+                   && d.getMonth() === now.getMonth()
+                   && d.getDate() === now.getDate();
+        var timeStr = sameDay
+            ? d.toLocaleTimeString(Qt.locale(), use24Hour ? "H:mm" : "h:mm AP")
+            : d.toLocaleString(Qt.locale(), use24Hour ? "ddd H:mm" : "ddd h:mm AP");
+        var mins = Math.max(0, Math.floor((nowMs - ts) / 60000));
+        var ageStr = mins < 1    ? i18nc("@info:tooltip refreshed less than a minute ago", "just now")
+                   : mins < 60   ? i18nc("@info:tooltip refreshed N minutes ago", "%1m ago", mins)
+                   : mins < 1440 ? i18nc("@info:tooltip refreshed N hours ago", "%1h ago", Math.floor(mins / 60))
+                                 : i18nc("@info:tooltip refreshed N days ago", "%1d ago", Math.floor(mins / 1440));
+        var srcName = source ? source.name : (provider ? provider.displayName : "");
+        var line = srcName
+            ? i18nc("@info:tooltip active weather source, clock time of last refresh, and relative age",
+                    "%1 · Updated %2 (%3)", srcName, timeStr, ageStr)
+            : i18nc("@info:tooltip clock time of last refresh and relative age",
+                    "Updated %1 (%2)", timeStr, ageStr);
+        return head + "\n" + line;
     }
 
     // ── Air quality, pollen and visibility (Weather Elements, and the Detailed view's last) ──
@@ -381,7 +526,7 @@ PlasmoidItem {
         if (key === _airKey && Date.now() - _airFetched < 30 * 60000) return;
         // another place's air never shows here, not even until the new one comes
         if (key !== _airKey && Object.keys(airByHour).length) { airByHour = ({}); pollenByDay = ({}); }
-        var vars = ["european_aqi", "us_aqi"];
+        var vars = ["european_aqi", "us_aqi", "dust"];
         airPollutants.forEach(function (p) {
             if (p !== "carbon_monoxide") vars.push("european_aqi_" + p);   // not in the European index
             vars.push("us_aqi_" + p);
@@ -415,7 +560,7 @@ PlasmoidItem {
         };
         var byHour = {}, sums = {}, i;
         for (i = 0; i < h.time.length; ++i) {
-            var e = { eu: at("european_aqi", i), us: at("us_aqi", i), euBy: {}, usBy: {} };
+            var e = { eu: at("european_aqi", i), us: at("us_aqi", i), dust: at("dust", i), euBy: {}, usBy: {} };
             airPollutants.forEach(function (p) {
                 e.euBy[p] = at("european_aqi_" + p, i);
                 e.usBy[p] = at("us_aqi_" + p, i);
@@ -537,6 +682,17 @@ PlasmoidItem {
             rows += "<tr><td>" + pollutantName(p) + "</td><td align=\"right\">&nbsp;&nbsp;" + Math.round(by[p])
                   + "</td><td>&nbsp;&nbsp;" + _tint(aqiLevel(b), aqiColors[b], true) + "</td></tr>";
         });
+        if (!isNaN(a.dust)) {
+            var db = a.dust < 20 ? 0 : a.dust < 50 ? 1 : a.dust < 100 ? 2 : 3;
+            var dCols = ["#43a047", "#a89200", "#ef6c00", "#e53935"];
+            var dLvls = [i18nc("@info mineral dust level", "Low"),
+                         i18nc("@info mineral dust level", "Moderate"),
+                         i18nc("@info mineral dust level", "High"),
+                         i18nc("@info mineral dust level", "Very high")];
+            rows += "<tr><td>" + i18n("Mineral dust") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + i18nc("dust concentration in micrograms per cubic metre", "%1 µg/m³", "" + Math.round(a.dust))
+                  + "</td><td>&nbsp;&nbsp;" + _tint(dLvls[db], dCols[db], true) + "</td></tr>";
+        }
         return "<b>" + head + "</b><table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>"
              + "<small>" + i18n("Copernicus Atmosphere Monitoring Service, via Open-Meteo") + "</small>";
     }
@@ -773,6 +929,8 @@ PlasmoidItem {
     // decoupled from the Detailed cards' hourlyTempFontSize.
     readonly property int simpleGraphTempFontSize: Plasmoid.configuration.simpleGraphTempFontSize || 16
     readonly property int simpleDayMarkerFontSize: Plasmoid.configuration.simpleDayMarkerFontSize || 12
+    // the graph's precipitation labels (Appearance → Graph → Precipitation font)
+    readonly property int simplePrecipFontSize: Plasmoid.configuration.simplePrecipFontSize || 13
     // the day buttons (DayPills) of the Detailed view and the Weather graph
     readonly property int dayPillFontSize: Plasmoid.configuration.dayPillFontSize || 16
     readonly property var headerMetrics: [
@@ -856,13 +1014,13 @@ PlasmoidItem {
         case "feelsLike": return isNaN(m.feels) ? "" : tempStr(m.feels);
         case "dewPoint":  return isNaN(m.dew) ? "" : tempStr(m.dew);
         case "cloud":     return (isNaN(m.cloud) || m.cloud < 10) ? "" : (Math.round(m.cloud) + "%");
-        case "pressure":  return isNaN(m.pressure) ? "" : pressureStr(m.pressure);
+        case "pressure": { var pa = _displayPressure(m); return isNaN(pa) ? "" : pressureStr(pa); }
         // the air: the index as the UV index is ("AQI 48"), the distance, and the day's
         // pollen level — none in the air leaves the slot to its fallback
         case "airQuality": { var aq = airNumber(_airAt(m), false); return aq ? "AQI " + aq : ""; }
         case "visibility": return visibilityDistance(_visAt(m), false);
         case "pollen":     return pollenLevelText(pollenAt(m), false, false);
-        case "date":      return weekdayDateText(m.date);   // the card says its hour itself
+        case "solar":      return (isNaN(m.solar) || Math.round(m.solar) <= 0) ? "" : solarStr(m.solar);
         }
         return "";   // "none" / unknown
     }
@@ -883,6 +1041,7 @@ PlasmoidItem {
         case "pollen":     return pollenLevelText(pollenAt(m), true, false);
         case "feelsLike": return _tint(val, feelsColor(m.feels), true);
         case "dewPoint":  return _tint(val, dewColor(m.dew), true);
+        case "solar":     return _tint(val, solarColor(m.solar), Math.round(m.solar) > 0);
         }
         return val;
     }
@@ -890,7 +1049,6 @@ PlasmoidItem {
     // has its own trailing direction arrow, and "none"/unknown get nothing.
     function hourlyMetricIcon(id, m) {
         switch (id) {
-        case "date":      return m ? timeOfDayIcon(new Date(m.time).getHours()) : "time-afternoon";
         case "cloud":     return "cloudy";
         case "pressure":  return "barometer";
         case "precip":    return "umbrella";    // the chance (the amount is a raindrop)
@@ -903,6 +1061,7 @@ PlasmoidItem {
         case "airQuality": return "air-quality";
         case "visibility": return "fog";
         case "pollen":    return "wind-dust";
+        case "solar":     return "solar";
         }
         return "";
     }
@@ -918,6 +1077,514 @@ PlasmoidItem {
         if (pressureUnitApi === "inHg") return i18n("%1 inHg", (hPa * 0.02952998).toFixed(2));
         if (pressureUnitApi === "mmHg") return i18n("%1 mmHg", Math.round(hPa * 0.75006158));
         return i18n("%1 hPa", Math.round(hPa));
+    }
+    // A change of pressure, signed, in the unit and its translation pressureStr uses.
+    function _pressureDeltaStr(deltaHpa) {
+        var sign = deltaHpa > 0.04 ? "+" : deltaHpa < -0.04 ? "\u2212" : "";
+        var abs = Math.abs(deltaHpa);
+        if (pressureUnitApi === "inHg") return i18n("%1 inHg", sign + (abs * 0.02952998).toFixed(2));
+        if (pressureUnitApi === "mmHg") return i18n("%1 mmHg", sign + (Math.round(abs * 0.75006158 * 10) / 10).toFixed(1));
+        return i18n("%1 hPa", sign + (Math.round(abs * 10) / 10).toFixed(1));
+    }
+    // Active pressure reading (hPa) for display & trend: surface pressure when chosen
+    // and available, otherwise sea-level pressure. PressureGauge in Details always uses
+    // sea-level pressure directly so high-elevation cities don't pin the dial.
+    function _displayPressure(hourSample) {
+        if (pressureSurface) {
+            var sp = _at(hourSample, "surfacePressure", surfacePressure);
+            if (!isNaN(sp)) return sp;
+        }
+        return _at(hourSample, "pressure", pressure);
+    }
+    // The forecast's pressures by wall time, in time order: worked out once per
+    // forecast for pressureTrend, which every Details, header and panel reading of
+    // the pressure asks, and the measuring passes for each hour.
+    readonly property var _pressureSeries: {
+        var out = [], list = allHourly || [], surf = pressureSurface;
+        for (var i = 0; i < list.length; ++i) {
+            var t = Grid.wallMs(list[i].time);
+            var pv = (surf && list[i].surfacePressure !== undefined && !isNaN(list[i].surfacePressure))
+                   ? list[i].surfacePressure : list[i].pressure;
+            if (!isNaN(t) && !isNaN(pv)) out.push({ t: t, p: pv });
+        }
+        out.sort(function (a, b) { return a.t - b.t; });
+        return out;
+    }
+    // The pressure nearest wall time `target` that lies between `from` and `to`, as
+    // { p, t }, or null: one of the two around `target` (a binary search), as any
+    // farther one is farther from it, and outside the window if they are.
+    function _pressureNear(target, from, to) {
+        var list = _pressureSeries, lo = 0, hi = list.length;
+        while (lo < hi) {
+            var mid = (lo + hi) >> 1;
+            if (list[mid].t < target) lo = mid + 1; else hi = mid;
+        }
+        var best = null;
+        for (var i = lo - 1; i <= lo; ++i) {
+            if (i < 0 || i >= list.length || list[i].t < from || list[i].t > to) continue;
+            if (!best || Math.abs(list[i].t - target) < Math.abs(best.t - target)) best = list[i];
+        }
+        return best;
+    }
+    // 3-hour barometric tendency (normalized to a 3h rate so MET Norway's 6-hour
+    // blocks work too). Prefers the past 3h; at the start of the series where no
+    // earlier hour exists, falls back to the next 3h (isForecast).
+    function pressureTrend(hourSample) {
+        var ref = hourSample || currentHourSample;
+        var pNow = _displayPressure(hourSample);
+        if (!ref || !ref.time || isNaN(pNow) || _pressureSeries.length < 2) return null;
+        var tNow = Grid.wallMs(ref.time);
+        if (isNaN(tNow)) return null;
+        var H = 3600000;
+        var back = _pressureNear(tNow - 3 * H, tNow - 6.5 * H, tNow - 1.5 * H);
+        var fwd = back ? null : _pressureNear(tNow + 3 * H, tNow + 1.5 * H, tNow + 6.5 * H);
+        var bestBack = back ? { p: back.p, hrs: (tNow - back.t) / H } : null;
+        var bestFwd = fwd ? { p: fwd.p, hrs: (fwd.t - tNow) / H } : null;
+        var delta, isForecast = false;
+        if (bestBack) {
+            delta = (pNow - bestBack.p) * (3 / bestBack.hrs);
+        } else if (bestFwd) {
+            delta = (bestFwd.p - pNow) * (3 / bestFwd.hrs);
+            isForecast = true;
+        } else {
+            return null;
+        }
+        if (delta >= 3.0)
+            return { kind: "risingFast",  arrow: "\u2197", color: "#43a047", delta: delta, isForecast: isForecast,
+                     label: i18nc("@info barometric pressure tendency", "Rising rapidly") };
+        if (delta >= 1.0)
+            return { kind: "rising",      arrow: "\u2197", color: "#43a047", delta: delta, isForecast: isForecast,
+                     label: i18nc("@info barometric pressure tendency", "Rising") };
+        if (delta <= -3.0)
+            return { kind: "fallingFast", arrow: "\u2198", color: "#e53935", delta: delta, isForecast: isForecast,
+                     label: i18nc("@info barometric pressure tendency", "Falling rapidly") };
+        if (delta <= -1.0)
+            return { kind: "falling",     arrow: "\u2198", color: "#ef6c00", delta: delta, isForecast: isForecast,
+                     label: i18nc("@info barometric pressure tendency", "Falling") };
+        return { kind: "steady", arrow: "\u2192", color: "", delta: delta, isForecast: isForecast,
+                 label: i18nc("@info barometric pressure tendency", "Steady") };
+    }
+    function pressureWithTrend(hPa, hourSample, colored) {
+        var s = pressureStr(hPa);
+        if (!s) return "";
+        var tr = pressureTrend(hourSample);
+        if (!tr) return s;
+        var arrow = (colored === true && tr.color) ? _tint(tr.arrow, tr.color, true)
+                  : (tr.kind === "steady" ? _dim(tr.arrow) : tr.arrow);
+        return s + "&#160;" + arrow;
+    }
+
+    // ── Sunshine duration & Solar radiation ───────────────────────────────
+    function _durationHM(sec) {
+        var mins = Math.max(0, Math.round(sec / 60)), h = Math.floor(mins / 60), m = mins % 60;
+        if (h > 0 && m > 0) return i18nc("a duration: hours and minutes", "%1h %2m", h, m);
+        if (h > 0)          return i18nc("a duration: hours", "%1h", h);
+        return i18nc("a duration: minutes", "%1m", m);
+    }
+    function sunshineStr(sec) { return isNaN(sec) ? "" : _durationHM(sec); }
+    function sunshineColor(sec, day) {
+        if (isNaN(sec) || sec < 60) return Kirigami.Theme.textColor;
+        var poss = 10 * 3600;
+        if (day && day.sunrise && day.sunset) {
+            var span = (new Date(day.sunset).getTime() - new Date(day.sunrise).getTime()) / 1000;
+            if (span > 0) poss = span;
+        }
+        var frac = sec / poss;
+        return frac < 0.35 ? "#b8893a" : frac < 0.70 ? "#c99210" : "#e09800";
+    }
+    function sunshineText(sec, day, colored) {
+        if (isNaN(sec)) return "";
+        return _tint(sunshineStr(sec), sunshineColor(sec, day), colored === true && sec >= 60);
+    }
+    function solarStr(wm2) {
+        return isNaN(wm2) ? "" : i18nc("solar irradiance in watts per square metre", "%1 W/m²", Math.round(Math.max(0, wm2)));
+    }
+    function solarBand(wm2) {
+        var r = Math.round(Math.max(0, wm2));
+        return r <= 0 ? 0 : r < 200 ? 1 : r < 500 ? 2 : r < 800 ? 3 : 4;
+    }
+    readonly property var _solarColors: [Kirigami.Theme.textColor, "#b8893a", "#c99210", "#ef6c00", "#e53935"]
+    function solarColor(wm2) {
+        return isNaN(wm2) ? Kirigami.Theme.textColor : _solarColors[solarBand(wm2)];
+    }
+    function solarLevel(wm2) {
+        return [i18nc("@info solar irradiance level", "None"),
+                i18nc("@info solar irradiance level", "Low"),
+                i18nc("@info solar irradiance level", "Moderate"),
+                i18nc("@info solar irradiance level", "High"),
+                i18nc("@info solar irradiance level", "Intense")][solarBand(wm2)];
+    }
+    function solarText(wm2, colored) {
+        if (isNaN(wm2)) return "";
+        var r = Math.round(Math.max(0, wm2));
+        return _tint(solarStr(r), solarColor(r), colored === true && r > 0);
+    }
+
+    // ── Detailed view hover tooltips ──────────────────────────────────────
+    function metricHasDetail(id) {
+        return id === "airQuality" || id === "pollen" || id === "pressure"
+            || id === "cloud" || id === "uv" || id === "wind"
+            || id === "sunshine" || id === "solar"
+            || (id === "snowSum" && providerId !== "metno");
+    }
+    function metricDetail(id, dayIdx, hourSample) {
+        switch (id) {
+        case "airQuality": return airDetail(hourSample);
+        case "pollen":     return pollenDetail(hourSample);
+        case "pressure":   return pressureDetail(hourSample);
+        case "cloud":      return cloudDetail(hourSample);
+        case "uv":         return uvDetail(hourSample, dayIdx);
+        case "wind":       return windDetail(hourSample);
+        case "sunshine":   return sunshineDetail(dayIdx, hourSample);
+        case "solar":      return solarDetail(hourSample, dayIdx);
+        case "snowSum":    return snowDetail(dayIdx, hourSample);
+        }
+        return "";
+    }
+    // Snow depth on the ground (metres from provider) → cm or inches, following precipUnit.
+    function snowDepthStr(metres) {
+        if (isNaN(metres)) return "";
+        var m = Math.max(0, metres);
+        if (precipImperial) {
+            var inch = m * 39.3700787;
+            if (inch < 0.05) return i18nc("snow depth in inches", "%1 in", "0");
+            var ri = inch < 10 ? ("" + (Math.round(inch * 10) / 10)) : ("" + Math.round(inch));
+            return i18nc("snow depth in inches", "%1 in", ri);
+        }
+        var cm = m * 100;
+        if (cm < 0.1) return i18nc("snow depth in centimetres", "%1 cm", "0");
+        var rc = cm < 1 ? (Math.round(cm * 10) / 10).toFixed(1) : ("" + Math.round(cm));
+        return i18nc("snow depth in centimetres", "%1 cm", rc);
+    }
+    function _snowDepthText(metres, colored) {
+        if (isNaN(metres)) return "";
+        return _tint(snowDepthStr(metres), precipColor, colored === true && metres >= 0.001);
+    }
+    function snowDetail(dayIdx, hourSample) {
+        var h = hourSample || currentHourSample;
+        var depth = h && h.snowDepth !== undefined && h.snowDepth !== null ? h.snowDepth : NaN;
+        var date = _dayDate(dayIdx, hourSample);
+        var maxDepth = NaN, maxIso = "";
+        if (date && allHourly) {
+            for (var i = 0; i < allHourly.length; ++i) {
+                var s = allHourly[i];
+                if (s.date !== date || s.snowDepth === undefined || s.snowDepth === null || isNaN(s.snowDepth)) continue;
+                if (isNaN(maxDepth) || s.snowDepth > maxDepth) { maxDepth = s.snowDepth; maxIso = s.time; }
+            }
+        }
+        if (isNaN(depth) && isNaN(maxDepth)) return "";
+        var whenWord = (dayIdx !== undefined && dayIdx > 0) ? dayName(dayIdx) : i18n("Today");
+        var showPeak = !isNaN(maxDepth) && (isNaN(depth) || snowDepthStr(maxDepth) !== snowDepthStr(depth));
+        var col3 = showPeak && maxIso ? "<td></td>" : "";
+        var rows = "";
+        if (!isNaN(depth)) {
+            rows += "<tr><td>" + i18n("Snow depth") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + _snowDepthText(depth, true) + "</td>" + col3 + "</tr>";
+        }
+        if (showPeak) {
+            rows += "<tr><td>" + i18n("Day's peak") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + _snowDepthText(maxDepth, true) + "</td>"
+                  + (maxIso ? "<td>&nbsp;&nbsp;" + i18nc("at a clock time", "at %1", formatHour(maxIso)) + "</td>" : "") + "</tr>";
+        }
+        var hrSnow = h && h.snow !== undefined && h.snow !== null ? h.snow : NaN;
+        if (!isNaN(hrSnow) && hrSnow >= 0.1) {
+            rows += "<tr><td>" + (isCurrentSample(hourSample) ? i18n("Current") : i18n("This hour"))
+                  + "</td><td align=\"right\">&nbsp;&nbsp;" + _snowAmount(hrSnow, true) + "</td>" + col3 + "</tr>";
+        }
+        return "<b>" + i18n("Snowfall (%1)", whenWord) + "</b><table cellspacing=\"0\" cellpadding=\"1\">"
+             + rows + "</table>";
+    }
+    function _elevationNote(metres) {
+        if (isNaN(metres)) return "";
+        if (visibilityMiles) return i18nc("elevation above sea level in feet", "at %1 ft", Math.round(metres * 3.28084));
+        return i18nc("elevation above sea level in metres", "at %1 m", Math.round(metres));
+    }
+    function pressureDetail(hourSample) {
+        var paMsl = _at(hourSample, "pressure", pressure);
+        var paSurf = _at(hourSample, "surfacePressure", surfacePressure);
+        if (isNaN(paMsl) && isNaN(paSurf)) return "";
+        var mslRow = "";
+        if (!isNaN(paMsl)) {
+            var diff = paMsl - 1013.25;
+            var normNote = Math.abs(diff) < 1.0
+                ? i18nc("@info barometric pressure relative to standard atmosphere", "Normal")
+                : i18nc("@info barometric pressure deviation from standard", "%1 vs. standard", _pressureDeltaStr(diff));
+            mslRow = "<tr><td>" + i18n("Sea-level") + "</td><td align=\"right\">&nbsp;&nbsp;" + pressureStr(paMsl)
+                   + "</td><td>&nbsp;&nbsp;" + normNote + "</td></tr>";
+        }
+        var surfRow = "";
+        if (!isNaN(paSurf)) {
+            var elevNote = _elevationNote(locationElevation);
+            surfRow = "<tr><td>" + i18n("Surface") + "</td><td align=\"right\">&nbsp;&nbsp;" + pressureStr(paSurf)
+                    + "</td><td>" + (elevNote ? "&nbsp;&nbsp;" + elevNote : "") + "</td></tr>";
+        }
+        // Put the chosen reference first so row 1 explains the primary reading.
+        var rows = pressureSurface ? (surfRow + mslRow) : (mslRow + surfRow);
+        var tr = pressureTrend(hourSample);
+        if (tr) {
+            var tLabel = tr.isForecast ? i18n("Next 3h") : i18n("3h trend");
+            var tVal = tr.arrow + " " + tr.label;
+            var tCol = tr.color ? _tint(tVal, tr.color, true) : tVal;
+            rows += "<tr><td>" + tLabel + "</td><td align=\"right\">&nbsp;&nbsp;" + _pressureDeltaStr(tr.delta)
+                  + "</td><td>&nbsp;&nbsp;" + tCol + "</td></tr>";
+        }
+        var foot = (providerId === "metno" && !isNaN(paSurf) && locationElevation !== 0)
+            ? "<small>" + i18n("Surface pressure estimated from sea-level pressure and elevation") + "</small>" : "";
+        return "<b>" + i18n("Barometric pressure") + "</b><table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>" + foot;
+    }
+    // HTML-escape plain/translated strings interpolated into RichText tooltips so
+    // characters like "<" in "Low (< 2 km)" aren't parsed as HTML tags.
+    function _escHtml(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    // The heights (km) the providers part their cloud layers at: MET Norway's low
+    // clouds are below 2000 m above the ground, its medium 2000–5000 m and its high
+    // above 5000 m (docs.api.met.no/doc/locationforecast/datamodel); Open-Meteo's low
+    // clouds and fog reach 3 km, its mid 3–8 km and its high are above 8 km
+    // (open-meteo.com/en/docs).
+    readonly property var cloudLayerKm: providerId === "metno" ? [2, 5] : [3, 8]
+    function cloudDetail(hourSample) {
+        var h = hourSample || currentHourSample;
+        if (!h) return "";
+        var low = h.cloudLow, mid = h.cloudMid, high = h.cloudHigh, fog = h.fog;
+        if (isNaN(low) && isNaN(mid) && isNaN(high) && isNaN(fog)) return "";
+        var total = _at(hourSample, "cloud", cloudCover), rows = "";
+        if (!isNaN(total))
+            rows += "<tr><td>" + _escHtml(i18n("Total")) + "</td><td align=\"right\">&nbsp;&nbsp;" + Math.round(total) + "%</td></tr>";
+        if (!isNaN(low))
+            rows += "<tr><td>" + _escHtml(i18nc("@label low clouds, below a height in kilometres", "Low (< %1 km)", cloudLayerKm[0])) + "</td><td align=\"right\">&nbsp;&nbsp;" + Math.round(low) + "%</td></tr>";
+        if (!isNaN(mid))
+            rows += "<tr><td>" + _escHtml(i18nc("@label mid-level clouds, between two heights in kilometres", "Mid (%1–%2 km)", cloudLayerKm[0], cloudLayerKm[1])) + "</td><td align=\"right\">&nbsp;&nbsp;" + Math.round(mid) + "%</td></tr>";
+        if (!isNaN(high))
+            rows += "<tr><td>" + _escHtml(i18nc("@label high clouds, above a height in kilometres", "High (> %1 km)", cloudLayerKm[1])) + "</td><td align=\"right\">&nbsp;&nbsp;" + Math.round(high) + "%</td></tr>";
+        if (!isNaN(fog))
+            rows += "<tr><td>" + _escHtml(i18n("Fog")) + "</td><td align=\"right\">&nbsp;&nbsp;" + Math.round(fog) + "%</td></tr>";
+        return "<b>" + _escHtml(i18n("Cloud layers")) + "</b><table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>";
+    }
+    function _dayDate(dayIdx, hourSample) {
+        if (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length) return dailyData[dayIdx].date;
+        var h = hourSample || currentHourSample;
+        return h ? h.date : "";
+    }
+    function uvDetail(hourSample, dayIdx) {
+        var uv = _at(hourSample, "uv", uvIndex);
+        var date = _dayDate(dayIdx, hourSample);
+        var peak = NaN, peakIso = "", protStart = "", protEnd = "";
+        if (date && allHourly) {
+            for (var i = 0; i < allHourly.length; ++i) {
+                var h = allHourly[i];
+                if (h.date !== date) continue;
+                var t0 = Grid.wallMs(h.time);
+                if (h.uvHours && h.uvHours.length > 1) {
+                    for (var k = 0; k < h.uvHours.length; ++k) {
+                        var sub = h.uvHours[k];
+                        if (isNaN(sub)) continue;
+                        var subIso = Grid.wallIso(t0 + k * 3600000);
+                        if (isNaN(peak) || sub > peak) { peak = sub; peakIso = subIso; }
+                        if (sub >= 3) {
+                            if (!protStart) protStart = subIso;
+                            protEnd = Grid.wallIso(t0 + (k + 1) * 3600000);
+                        }
+                    }
+                } else if (!isNaN(h.uv)) {
+                    var sp = h.spanHours > 0 ? h.spanHours : 1;
+                    if (isNaN(peak) || h.uv > peak) { peak = h.uv; peakIso = h.time; }
+                    if (h.uv >= 3) {
+                        if (!protStart) protStart = h.time;
+                        protEnd = Grid.wallIso(t0 + sp * 3600000);
+                    }
+                }
+            }
+        }
+        if (isNaN(uv) && isNaN(peak)) return "";
+        var rows = "";
+        if (!isNaN(uv)) {
+            rows += "<tr><td>" + (isCurrentSample(hourSample) ? i18n("Current") : i18n("This hour"))
+                  + "</td><td>&nbsp;&nbsp;" + uvIndexText(uv, true) + "</td></tr>";
+        }
+        if (!isNaN(peak)) {
+            var peakNote = (peak >= 0.5 && peakIso) ? " (" + formatHour(peakIso) + ")" : "";
+            rows += "<tr><td>" + i18n("Day's peak") + "</td><td>&nbsp;&nbsp;"
+                  + uvIndexText(peak, true) + peakNote + "</td></tr>";
+            rows += "<tr><td>" + i18n("Sun protection") + "</td><td>&nbsp;&nbsp;"
+                  + (protStart && protEnd
+                     ? i18nc("UV sun protection time window", "%1–%2 (UV ≥ 3)", formatHour(protStart), formatHour(protEnd))
+                     : i18n("Not needed"))
+                  + "</td></tr>";
+        }
+        return "<b>" + i18n("UV Index") + "</b><table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>";
+    }
+    function _windToKmh(v) {
+        if (isNaN(v)) return NaN;
+        if (windUnitApi === "mph") return v * 1.609344;
+        if (windUnitApi === "ms")  return v * 3.6;
+        if (windUnitApi === "kn")  return v * 1.852;
+        return v;
+    }
+    function beaufortName(b) {
+        return [i18nc("@info Beaufort wind scale", "Calm"),
+                i18nc("@info Beaufort wind scale", "Light air"),
+                i18nc("@info Beaufort wind scale", "Light breeze"),
+                i18nc("@info Beaufort wind scale", "Gentle breeze"),
+                i18nc("@info Beaufort wind scale", "Moderate breeze"),
+                i18nc("@info Beaufort wind scale", "Fresh breeze"),
+                i18nc("@info Beaufort wind scale", "Strong breeze"),
+                i18nc("@info Beaufort wind scale", "Near gale"),
+                i18nc("@info Beaufort wind scale", "Gale"),
+                i18nc("@info Beaufort wind scale", "Strong gale"),
+                i18nc("@info Beaufort wind scale", "Storm"),
+                i18nc("@info Beaufort wind scale", "Violent storm"),
+                i18nc("@info Beaufort wind scale", "Hurricane")][Math.max(0, Math.min(12, b))];
+    }
+    function compassDir(deg) {
+        var pts = [i18nc("@info compass direction", "N"),   i18nc("@info compass direction", "NNE"),
+                   i18nc("@info compass direction", "NE"),  i18nc("@info compass direction", "ENE"),
+                   i18nc("@info compass direction", "E"),   i18nc("@info compass direction", "ESE"),
+                   i18nc("@info compass direction", "SE"),  i18nc("@info compass direction", "SSE"),
+                   i18nc("@info compass direction", "S"),   i18nc("@info compass direction", "SSW"),
+                   i18nc("@info compass direction", "SW"),  i18nc("@info compass direction", "WSW"),
+                   i18nc("@info compass direction", "W"),   i18nc("@info compass direction", "WNW"),
+                   i18nc("@info compass direction", "NW"),  i18nc("@info compass direction", "NNW")];
+        return pts[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+    }
+    function windDetail(hourSample) {
+        var ws = _at(hourSample, "wind", windSpeed);
+        if (isNaN(ws)) return "";
+        var gs = _at(hourSample, "gust", windGust);
+        var h = hourSample || currentHourSample;
+        var dir = h && h.windDir !== undefined && h.windDir !== null ? h.windDir : NaN;
+        var bft = windUnitApi === "bft" ? Math.max(0, Math.min(12, Math.round(ws))) : _beaufort(_windToKmh(ws));
+        var rows = "<tr><td>" + i18n("Sustained") + "</td><td align=\"right\">&nbsp;&nbsp;" + windLabel(ws) + "</td></tr>";
+        if (!isNaN(gs))
+            rows += "<tr><td>" + i18n("Gusts") + "</td><td align=\"right\">&nbsp;&nbsp;" + windLabel(gs) + "</td></tr>";
+        if (!isNaN(dir) && windNum(ws) > 0)
+            rows += "<tr><td>" + i18n("Direction") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + i18nc("wind direction from compass point and bearing", "From %1 (%2°)",
+                          compassDir(dir), Math.round(((dir % 360) + 360) % 360))
+                  + "</td></tr>";
+        return "<b>" + i18nc("Beaufort scale force and description", "Beaufort %1 · %2", bft, beaufortName(bft))
+             + "</b><table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>";
+    }
+    function sunshineDetail(dayIdx, hourSample) {
+        var day = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length)
+                ? dailyData[dayIdx] : (dailyData.length ? dailyData[0] : null);
+        var ss = day ? day.sunshineSec : sunshineToday;
+        if (isNaN(ss)) return "";
+        var whenWord = (dayIdx !== undefined && dayIdx > 0) ? dayName(dayIdx) : i18n("Today");
+        var possSec = NaN;
+        if (day && day.sunrise && day.sunset) {
+            var span = (new Date(day.sunset).getTime() - new Date(day.sunrise).getTime()) / 1000;
+            if (span > 0) possSec = span;
+        }
+        var pctNote = !isNaN(possSec)
+            ? i18nc("percentage of possible daylight that is sunny", "%1% of daylight",
+                    Math.min(100, Math.round(ss / possSec * 100)))
+            : "";
+        var rows = "<tr><td>" + i18n("Bright sunshine") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                 + sunshineText(ss, day, true) + "</td>"
+                 + (pctNote ? "<td>&nbsp;&nbsp;" + pctNote + "</td>" : "") + "</tr>";
+        if (!isNaN(possSec))
+            rows += "<tr><td>" + i18n("Possible daylight") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + _durationHM(possSec) + "</td>" + (pctNote ? "<td></td>" : "") + "</tr>";
+        var sr = _at(hourSample, "solar", solarRad);
+        if (!isNaN(sr))
+            rows += "<tr><td>" + i18n("Solar irradiance") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + solarText(sr, true) + "</td>" + (pctNote ? "<td></td>" : "") + "</tr>";
+        var foot = providerId === "metno"
+            ? i18n("Estimated from solar elevation and cloud cover")
+            : i18n("Time with direct irradiance ≥ 120 W/m²");
+        return "<b>" + i18n("Sunshine (%1)", whenWord) + "</b><table cellspacing=\"0\" cellpadding=\"1\">"
+             + rows + "</table><small>" + foot + "</small>";
+    }
+    function solarDetail(hourSample, dayIdx) {
+        var sr = _at(hourSample, "solar", solarRad);
+        var date = _dayDate(dayIdx, hourSample);
+        var peak = NaN, peakIso = "", energyWh = 0, hasEnergy = false;
+        if (date && allHourly) {
+            for (var i = 0; i < allHourly.length; ++i) {
+                var h = allHourly[i];
+                if (h.date !== date || isNaN(h.solar)) continue;
+                var sp = h.spanHours > 0 ? h.spanHours : 1;
+                energyWh += Math.max(0, h.solar) * sp;
+                hasEnergy = true;
+                if (isNaN(peak) || h.solar > peak) { peak = h.solar; peakIso = h.time; }
+            }
+        }
+        if (isNaN(sr) && isNaN(peak)) return "";
+        var rows = "";
+        if (!isNaN(sr)) {
+            rows += "<tr><td>" + (isCurrentSample(hourSample) ? i18n("Current") : i18n("This hour"))
+                  + "</td><td align=\"right\">&nbsp;&nbsp;" + solarText(sr, true)
+                  + "</td><td>&nbsp;&nbsp;" + _tint(solarLevel(sr), solarColor(sr), Math.round(sr) > 0) + "</td></tr>";
+        }
+        if (!isNaN(peak) && Math.round(peak) > 0) {
+            rows += "<tr><td>" + i18n("Day's peak") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + solarText(peak, true) + "</td><td>&nbsp;&nbsp;"
+                  + (peakIso ? i18nc("at a clock time", "at %1", formatHour(peakIso)) : "") + "</td></tr>";
+        }
+        if (hasEnergy && energyWh > 0) {
+            rows += "<tr><td>" + i18n("Daily energy") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + i18nc("solar energy per square metre", "%1 kWh/m²", (energyWh / 1000).toFixed(2))
+                  + "</td><td></td></tr>";
+        }
+        var foot = providerId === "metno"
+            ? "<small>" + i18n("Estimated from solar elevation and cloud cover") + "</small>" : "";
+        return "<b>" + i18n("Solar radiation") + "</b><table cellspacing=\"0\" cellpadding=\"1\">"
+             + rows + "</table>" + foot;
+    }
+    function sunDetail(dayIdx, day) {
+        var lat = Plasmoid.configuration.latitude, lon = Plasmoid.configuration.longitude;
+        if (!day || !day.date || lat === undefined || lon === undefined || isNaN(lat) || isNaN(lon)) return "";
+        var off = !isNaN(utcOffsetSeconds) ? utcOffsetSeconds : -new Date().getTimezoneOffset() * 60;
+        var tw = Solar.twilightTimes(lat, lon, day.date, off);
+        var clk = function (ms) { return isNaN(ms) ? "" : _sunClock(Solar.toLocalIso(ms + 30000, off)); };
+        var rows = "";
+        var dawn = clk(tw.dawnMs), dusk = clk(tw.duskMs);
+        if (dawn && dusk)
+            rows += "<tr><td>" + i18n("Civil twilight") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + dawn + " \u2013 " + dusk + "</td></tr>";
+        var rise = day.sunrise ? _sunClock(day.sunrise) : "", set = day.sunset ? _sunClock(day.sunset) : "";
+        var gEnd = clk(tw.goldenEndMs), gStart = clk(tw.goldenStartMs);
+        if (rise && gEnd)
+            rows += "<tr><td>" + i18n("Morning golden hour") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + rise + " \u2013 " + gEnd + "</td></tr>";
+        var noon = clk(tw.transitMs);
+        if (noon)
+            rows += "<tr><td>" + i18n("Solar noon") + "</td><td align=\"right\">&nbsp;&nbsp;" + noon + "</td></tr>";
+        if (gStart && set)
+            rows += "<tr><td>" + i18n("Evening golden hour") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                  + gStart + " \u2013 " + set + "</td></tr>";
+        if (!isNaN(tw.daylightDeltaMs)) {
+            var dSec = Math.round(tw.daylightDeltaMs / 1000);
+            var deltaText;
+            if (Math.abs(dSec) < 1) {
+                deltaText = i18n("Same as yesterday");
+            } else {
+                var sign = dSec > 0 ? "+" : "\u2212", abs = Math.abs(dSec);
+                var dm = Math.floor(abs / 60), ds = abs % 60;
+                var dur = dm > 0 && ds > 0 ? i18nc("a duration: minutes and seconds", "%1m %2s", dm, ds)
+                        : dm > 0           ? i18nc("a duration: minutes", "%1m", dm)
+                                           : i18nc("a duration: seconds", "%1s", ds);
+                deltaText = _tint(sign + dur, dSec > 0 ? "#43a047" : "#42a5f5", true);
+            }
+            rows += "<tr><td>" + i18n("vs. yesterday") + "</td><td align=\"right\">&nbsp;&nbsp;" + deltaText + "</td></tr>";
+        }
+        return rows ? "<b>" + i18n("Solar schedule") + "</b><table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>" : "";
+    }
+    function moonDetail(refUtcMs, utcOffset) {
+        if (isNaN(refUtcMs)) return "";
+        var d = Moon.phaseDetails(refUtcMs);
+        var off = !isNaN(utcOffset) ? utcOffset : -new Date().getTimezoneOffset() * 60;
+        var fmtDate = function (ms) {
+            var iso = Solar.toLocalIso(ms, off);
+            return iso ? weekdayDateText(iso.substring(0, 10)) : "—";
+        };
+        var rows = "<tr><td>" + i18n("Illumination") + "</td><td align=\"right\">&nbsp;&nbsp;" + d.litPct + "%</td></tr>"
+                 + "<tr><td>" + i18n("Lunar age") + "</td><td align=\"right\">&nbsp;&nbsp;"
+                 + i18nc("age of the moon in days", "%1 days", d.ageDays.toFixed(1)) + "</td></tr>"
+                 + "<tr><td>" + i18n("Next full moon") + "</td><td align=\"right\">&nbsp;&nbsp;" + fmtDate(d.nextFullMs) + "</td></tr>"
+                 + "<tr><td>" + i18n("Next new moon") + "</td><td align=\"right\">&nbsp;&nbsp;" + fmtDate(d.nextNewMs) + "</td></tr>";
+        return "<b>" + moonPhaseNames[d.index] + "</b><table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>";
     }
     // per-hour precipitation amount → "1.2 mm" / "0.05 in" (see precipUnit).
     // A real-but-sub-display amount (would round to "0.00 in" / "0.0 mm" at the normal
@@ -1082,13 +1749,24 @@ PlasmoidItem {
             return isNaN(cc) ? "" : _dim(i18n("Cloud cover: %1", _value(Math.round(cc) + "%")));
         }
         if (id === "pressure") {
-            var pr = _at(hourSample, "pressure", pressure);
-            return isNaN(pr) ? "" : _dim(i18n("Pressure: %1", _value(pressureStr(pr))));
+            var pr = _displayPressure(hourSample);
+            return isNaN(pr) ? "" : _dim(i18n("Pressure: %1", _value(pressureWithTrend(pr, hourSample, weatherSpecificColors))));
         }
         if (id === "snowSum") {
             var ss = day ? day.snowSum : snowSumToday;
             return isNaN(ss) ? "" : _dim(i18n("Snowfall (%1): %2", whenWord,
                 _value(_snowAmount(ss, weatherSpecificColors))));
+        }
+        if (id === "sunshine") {
+            var ds = day ? day : (dailyData.length ? dailyData[0] : null);
+            var sd = ds ? ds.sunshineSec : sunshineToday;
+            return isNaN(sd) ? "" : _dim(i18n("Sunshine (%1): %2", whenWord,
+                _value(sunshineText(sd, ds, weatherSpecificColors))));
+        }
+        if (id === "solar") {
+            var sr = _at(hourSample, "solar", solarRad);
+            return isNaN(sr) ? "" : _dim(i18n("Solar radiation: %1",
+                _value(solarText(sr, weatherSpecificColors))));
         }
         if (id === "date") return _dim(i18n("Date: %1", _value(dateText(hourSample))));
         if (id === "airQuality") {
@@ -1217,6 +1895,8 @@ PlasmoidItem {
         case "cloud":      return i18n("Cloud cover");
         case "pressure":   return i18n("Pressure");
         case "snowSum":    return i18n("Snowfall (%1)", whenWord);
+        case "sunshine":   return i18n("Sunshine (%1)", whenWord);
+        case "solar":      return i18n("Solar radiation");
         case "date":       return i18n("Date");
         case "moon":       return i18n("Moon");
         }
@@ -1268,12 +1948,21 @@ PlasmoidItem {
             return isNaN(cc) ? "" : Math.round(cc) + "%";
         }
         case "pressure": {
-            var pa = hourly("pressure", pressure);
-            return isNaN(pa) ? "" : pressureStr(pa);
+            var pa = _displayPressure(hourSample);
+            return isNaN(pa) ? "" : pressureWithTrend(pa, hourSample, colored);
         }
         case "snowSum": {
             var ss = day ? day.snowSum : snowSumToday;
             return isNaN(ss) ? "" : _snowAmount(ss, colored);
+        }
+        case "sunshine": {
+            var ds = day ? day : (dailyData.length ? dailyData[0] : null);
+            var sd = ds ? ds.sunshineSec : sunshineToday;
+            return isNaN(sd) ? "" : sunshineText(sd, ds, colored);
+        }
+        case "solar": {
+            var sr = hourly("solar", solarRad);
+            return isNaN(sr) ? "" : solarText(sr, colored);
         }
         case "date": return dateText(hourSample);
         case "moon": return moonPhaseName(hourSample);
@@ -1296,7 +1985,7 @@ PlasmoidItem {
         feelsLike: "thermometer", humidity: "humidity", uv: "uv-index", dewPoint: "thermometer-raindrop",
         hiLo: "thermometer", precipRate: "umbrella", precipSum: "raindrops", wind: "wind",
         cloud: "cloudy", pressure: "barometer", snowSum: "snowflake", sun: "sunrise", moon: "moon-full",
-        visibility: "fog", pollen: "wind-dust"
+        visibility: "fog", pollen: "wind-dust", sunshine: "sunshine", solar: "solar"
     })
     // The time-of-day icon for an hour (0–23), Meteocons' own split of the day.
     function timeOfDayIcon(hour) {
@@ -1436,6 +2125,7 @@ PlasmoidItem {
         "wind":        [0.66, 1],    "sunrise": [0.75, 1],    "sunset": [0.75, 1],
         "thermometer-raindrop": [0.31, 1],
         "fog":         [0.51, 1],    "wind-dust": [0.66, 1],  "air-quality": [0.6, 1],
+        "sunshine":    [0.74, 0.72], "solar":     [0.70, 0.82],
         "moon-new": [0.52, 1], "moon-waxing-crescent": [0.52, 1], "moon-first-quarter": [0.52, 1],
         "moon-waxing-gibbous": [0.52, 1], "moon-full": [0.52, 1], "moon-waning-gibbous": [0.52, 1],
         "moon-last-quarter": [0.52, 1], "moon-waning-crescent": [0.52, 1],
@@ -1548,8 +2238,17 @@ PlasmoidItem {
             return isNaN(cc) ? [] : [_part("cloudy", Math.round(cc) + "%")];
         }
         case "pressure": {
-            var pa = _at(hourSample, "pressure", pressure);
-            return isNaN(pa) ? [] : [_part("barometer", pressureStr(pa))];
+            var pa = _displayPressure(hourSample);
+            return isNaN(pa) ? [] : [_part("barometer", pressureWithTrend(pa, hourSample, colored))];
+        }
+        case "sunshine": {
+            var ds = day ? day : (dailyData.length ? dailyData[0] : null);
+            var sd = ds ? ds.sunshineSec : sunshineToday;
+            return isNaN(sd) ? [] : [_part("sunshine", sunshineText(sd, ds, colored) + " (" + whenWord + ")")];
+        }
+        case "solar": {
+            var sr = _at(hourSample, "solar", solarRad);
+            return isNaN(sr) ? [] : [_part("solar", solarText(sr, colored))];
         }
         case "airQuality": {
             var aqt = airText(_airAt(hourSample), colored);
@@ -1595,10 +2294,11 @@ PlasmoidItem {
                                        w.temp, conditionText(w.code, w.day));
     }
     // The panel reading `id` (an element of panelElements, see panelelements.js) as
-    // icon parts, for now and today; none when it has no data. Coloured like the popup
-    // when the panel shows the coloured icon.
+    // icon parts, for now and today; none when it has no data. Value text is coloured
+    // like the popup when the panel's weather-specific font color is on (independent of
+    // panelColorIcon, which colours the icons only).
     function panelMetricParts(id) {
-        var c = panelColorIcon;
+        var c = panelColorText;
         switch (id) {
         case "hiLo": {   // today's high and low: "↑ 18°  ↓ 9°"
             if (isNaN(lowTemp) || isNaN(highTemp)) return [];
@@ -1650,6 +2350,11 @@ PlasmoidItem {
         }
         case "date":  return metricParts("date", 0, null, c);   // now, to the minute
         case "moon":  return metricParts("moon", 0, null, c);
+        case "sunshine": {
+            var d0s = dailyData.length ? dailyData[0] : null;
+            return isNaN(sunshineToday) ? [] : [_part("sunshine", sunshineText(sunshineToday, d0s, c))];
+        }
+        case "solar": return metricParts("solar", 0, null, c);
         }
         return [];
     }
@@ -1936,8 +2641,17 @@ PlasmoidItem {
         return a !== defaultSourceId && Sources.find(sourceList, a) ? a : "";
     }
     readonly property bool hasAlternative: alternativeSourceId !== ""
-    readonly property string sourceId: hasAlternative && Plasmoid.configuration.alternativeActive
-                                       ? alternativeSourceId : defaultSourceId
+    // The user's chosen forecast (default vs manually toggled alternative).
+    readonly property string preferredSourceId: hasAlternative && Plasmoid.configuration.alternativeActive
+                                                ? alternativeSourceId : defaultSourceId
+    // Transient in-memory fallback when preferredSourceId fails and an alternative is
+    // configured. Never writes to Plasmoid.configuration.alternativeActive, so the next
+    // refresh always retries the preferred source first and recovers automatically.
+    property string _failoverSourceId: ""
+    readonly property bool inFailover: hasAlternative && _failoverSourceId !== ""
+                                       && _failoverSourceId !== preferredSourceId
+                                       && (_failoverSourceId === defaultSourceId || _failoverSourceId === alternativeSourceId)
+    readonly property string sourceId: inFailover ? _failoverSourceId : preferredSourceId
     readonly property var source: Sources.find(sourceList, sourceId)
     // the forecast the button switches to, null when it doesn't
     readonly property var otherSource: hasAlternative
@@ -1946,21 +2660,74 @@ PlasmoidItem {
     // the provider that fetches it
     readonly property string providerId: source && providers[source.provider] ? source.provider : "openmeteo"
     readonly property var provider: providers[providerId]
+    function _fallbackSourceId(fromSourceId) {
+        if (!hasAlternative) return "";
+        return fromSourceId === defaultSourceId ? alternativeSourceId : defaultSourceId;
+    }
     function toggleProvider() {
-        if (hasAlternative)
-            Plasmoid.configuration.alternativeActive = !Plasmoid.configuration.alternativeActive;
+        if (!hasAlternative) return;
+        if (inFailover) {
+            // Already displaying the fallback; clicking retries the preferred source.
+            // The fallback stays in use (and named) until the retry lands: its success
+            // clears _failoverSourceId, and a failure falls back again.
+            fetchWeather();
+            return;
+        }
+        Plasmoid.configuration.alternativeActive = !Plasmoid.configuration.alternativeActive;
     }
     // A new default forecast, chosen in the settings, is the one to show; and with no
     // alternative left, none is in use, so a new one doesn't come in already switched to.
-    onDefaultSourceIdChanged: if (Plasmoid.configuration.alternativeActive) Plasmoid.configuration.alternativeActive = false
+    onDefaultSourceIdChanged: {
+        _failoverSourceId = "";
+        if (Plasmoid.configuration.alternativeActive) Plasmoid.configuration.alternativeActive = false;
+    }
+    onAlternativeSourceIdChanged: _failoverSourceId = ""
     onHasAlternativeChanged: if (!hasAlternative && Plasmoid.configuration.alternativeActive)
                                  Plasmoid.configuration.alternativeActive = false
-    // Another forecast in use: show the one it had last at once, then fetch. (Later,
-    // so the provider and its model have followed it.)
-    onSourceIdChanged: Qt.callLater(root._sourceChanged)
+    // Another forecast chosen by the user: show the one it had last at once, then fetch.
+    // (Later, so the provider and its model have followed it.)
+    onPreferredSourceIdChanged: {
+        _failoverSourceId = "";
+        Qt.callLater(root._sourceChanged);
+    }
     // The header's location button. Location is the first settings page, which is
     // where the dialog opens.
     function openLocationSettings() { Plasmoid.internalAction("configure").trigger(); }
+
+    // Saved locations from General/Location settings, for the header quick-switcher menu.
+    readonly property var savedLocations: {
+        try {
+            var locs = JSON.parse(Plasmoid.configuration.savedLocations || "[]");
+            return Array.isArray(locs) ? locs : [];
+        } catch (e) { return []; }
+    }
+    function isCurrentLocation(loc) {
+        if (!loc || !hasLocation) return false;
+        var lat = Plasmoid.configuration.latitude, lon = Plasmoid.configuration.longitude;
+        return Math.abs(Number(loc.lat) - lat) < 0.01 && Math.abs(Number(loc.lon) - lon) < 0.01;
+    }
+    property bool _switchingLocation: false
+    function selectSavedLocation(loc) {
+        if (!loc) return;
+        var lat = Number(loc.lat), lon = Number(loc.lon);
+        if (isNaN(lat) || isNaN(lon)) return;
+        if (isCurrentLocation(loc) && (loc.name || "") === (Plasmoid.configuration.locationName || ""))
+            return;
+        _switchingLocation = true;
+        try {
+            Plasmoid.configuration.locationName = loc.name || "";
+            Plasmoid.configuration.latitude = lat;
+            Plasmoid.configuration.longitude = lon;
+            Plasmoid.configuration.locationTimezone = loc.tz || "";
+            Plasmoid.configuration.locationConfigured = true;
+        } finally {
+            _switchingLocation = false;
+        }
+        _failoverSourceId = "";
+        weatherAlerts = [];
+        Qt.callLater(fetchWeather);
+        alertsDebounce.restart();
+    }
 
     // ── The location's UTC offset ─────────────────────────────────────────
     // Open-Meteo reports it in every response; met.no has no notion of timezone
@@ -2018,7 +2785,7 @@ PlasmoidItem {
     // Returns a converted COPY: the raw model must stay in °C / km/h to be converted
     // again later, never converted twice.
     function convertUnits(raw) {
-        var out = { utcOffsetSeconds: raw.utcOffsetSeconds, current: null, daily: [], hourly: [] };
+        var out = { utcOffsetSeconds: raw.utcOffsetSeconds, elevation: raw.elevation, current: null, daily: [], hourly: [] };
         var i, x;
         if (raw.current) {
             x = Object.assign({}, raw.current);
@@ -2057,22 +2824,35 @@ PlasmoidItem {
     // Every field the widget shows is set HERE, from that one shape — so two
     // providers can never leave the widget in half-updated states, and a field a
     // provider can't supply just stays NaN and reads as "—" everywhere.
+    // True while applyWeather writes a forecast's values one by one. The passes that
+    // measure every hour's readings (DetailedView.textWidths, HeaderHero
+    // .elementsSteadyWidth) read nearly all of them, so each value written ran them
+    // again: 15 to 19 passes for one switch of forecast, most of a second with every
+    // Details element shown. They hold their last result until it is false again.
+    property bool applyingWeather: false
     function applyWeather(res) {
+        applyingWeather = true;
+        try { _applyWeather(res); } finally { applyingWeather = false; }
+    }
+    function _applyWeather(res) {
         root.utcOffsetSeconds = res.utcOffsetSeconds;
+        root.locationElevation = (res.elevation !== undefined) ? res.elevation : NaN;
         var c = res.current;
         if (c) {
-            root.temperature  = c.temperature;
-            root.weatherCode  = c.weatherCode;
-            root.apparentTemp = c.apparentTemp;
-            root.humidity     = c.humidity;
-            root.dewPoint     = c.dewPoint;
-            root.isDay        = c.isDay;
-            root.uvIndex      = c.uvIndex;
-            root.precipRate   = c.precipRate;
-            root.windSpeed    = c.windSpeed;
-            root.windGust     = c.windGust;
-            root.cloudCover   = c.cloudCover;
-            root.pressure     = c.pressure;
+            root.temperature     = c.temperature;
+            root.weatherCode     = c.weatherCode;
+            root.apparentTemp    = c.apparentTemp;
+            root.humidity        = c.humidity;
+            root.dewPoint        = c.dewPoint;
+            root.isDay           = c.isDay;
+            root.uvIndex         = c.uvIndex;
+            root.precipRate      = c.precipRate;
+            root.windSpeed       = c.windSpeed;
+            root.windGust        = c.windGust;
+            root.cloudCover      = c.cloudCover;
+            root.pressure        = c.pressure;
+            root.surfacePressure = c.surfacePressure !== undefined ? c.surfacePressure : NaN;
+            root.solarRad        = c.solarRad !== undefined ? c.solarRad : NaN;
         }
         if (res.daily && res.daily.length) {
             root.dailyData = res.daily;
@@ -2082,6 +2862,7 @@ PlasmoidItem {
             root.precipSumToday    = d0.precipSum;
             root.precipChanceToday = d0.precipChanceMax;
             root.snowSumToday      = d0.snowSum;
+            root.sunshineToday     = d0.sunshineSec !== undefined ? d0.sunshineSec : NaN;
         }
         if (res.hourly && res.hourly.length)
             root.allHourly = res.hourly;
@@ -2097,13 +2878,16 @@ PlasmoidItem {
     // the ctx it parses with, its URL, and the key that names its data. Shared by the
     // fetch and the offline cache, so a cached copy is only ever used for the exact
     // request it answered. null when there is no usable location.
-    function _requestPlan() {
+    function _requestPlan(overrideSourceId) {
         if (!root.hasLocation) return null;
         var lat = Plasmoid.configuration.latitude;
         var lon = Plasmoid.configuration.longitude;
         if (lat === undefined || lon === undefined || isNaN(lat) || isNaN(lon))
             return null;
-        var p = root.provider;
+        var sid = overrideSourceId || root.preferredSourceId;
+        var src = Sources.find(sourceList, sid);
+        var pid = src && providers[src.provider] ? src.provider : "openmeteo";
+        var p = providers[pid];
         // Privacy: the provider only ever sees the COARSENED coordinate (see
         // coarseCoord) — it builds the URL, so this is the one place that choice
         // can be enforced for all of them.
@@ -2114,13 +2898,14 @@ PlasmoidItem {
             forecastDays: root.fetchDays,
             // Providers that report their own offset ignore this; the ones that
             // can't (met.no) render everything in the location's clock with it.
-            utcOffsetSeconds: resolvedOffsetSeconds
+            utcOffsetSeconds: resolvedOffsetSeconds,
+            model: pid === "openmeteo" ? sid : undefined
         };
         var url = p.buildUrl(ctx);
         // The days are in the key even where the URL lacks them (met.no's): parsed
         // for another count, the data held is not this request's, so it must not be
         // revalidated into a 304 that keeps it.
-        return { provider: p, ctx: ctx, url: url, source: root.sourceId,
+        return { provider: p, ctx: ctx, url: url, source: sid,
                  cacheKey: p.providerId + "|" + url + "|" + ctx.forecastDays + "d" };
     }
 
@@ -2150,14 +2935,17 @@ PlasmoidItem {
             root._rawWeather = held.raw;
             root.applyWeather(root.convertUnits(held.raw));
             root.lastGoodFetch = held.fetched;
+            root.lastGoodFetchSource = plan.source;
+            root.lastGoodFetchKey = plan.cacheKey;
             root._loadedKey = plan.cacheKey;   // what the model holds now (see _loadedKey)
         }
         fetchWeather();
     }
 
-    function fetchWeather() {
+    function fetchWeather(failoverSourceId) {
         if (!root.hasLocation) { root.loading = false; return; }
-        var plan = _requestPlan();
+        var isFailover = typeof failoverSourceId === "string" && failoverSourceId.length > 0;
+        var plan = _requestPlan(isFailover ? failoverSourceId : undefined);
         if (!plan) return;
         loading = true;
         var p = plan.provider, ctx = plan.ctx, url = plan.url;
@@ -2178,12 +2966,25 @@ PlasmoidItem {
         // the route isn't ready (e.g. a VPN tunnel mid-handshake): the connect
         // then HANGS instead of returning HTTP 0. We set a timeout, but a connect
         // stuck in the SYN/black-hole phase doesn't reliably honour xhr.timeout —
-        // so the real safety net is the boot probe, which retries on its own
-        // timer regardless of whether this request ever calls back.
+        // so requestTimeout (below) fails it on its own clock, which also lets the
+        // failover run, and the boot probe keeps retrying regardless of whether
+        // this request ever calls back.
         var done = false;
         function failWeather(why) {
             if (done) return;
             done = true;
+            requestTimeout.stop();
+            // Transparent automatic failover to the configured alternative source
+            // when the primary request fails (HTTP error, timeout, or parse error).
+            if (!isFailover && root.hasAlternative) {
+                var fb = root._fallbackSourceId(plan.source);
+                if (fb) {
+                    console.log("Weather:", why, "— falling back to", fb);
+                    if (bootProbe.running) bootProbe.restart();
+                    root.fetchWeather(fb);
+                    return;
+                }
+            }
             root.loading = false;
             root.fetchFailing = true;
             loadingWatchdog.stop();
@@ -2191,6 +2992,10 @@ PlasmoidItem {
         }
         xhr.timeout = 8000;
         xhr.ontimeout = function () { failWeather("timeout"); };
+        // The same deadline on our own clock, for the connect xhr.timeout misses.
+        // Only the latest request's: one abandoned above never fails over.
+        root._failPending = failWeather;
+        requestTimeout.restart();
         var cacheKey = plan.cacheKey;
         root._fetchingKey = cacheKey;
         xhr.onreadystatechange = function () {
@@ -2202,8 +3007,12 @@ PlasmoidItem {
                 root.loading = false;
                 root.fetchFailing = false;
                 loadingWatchdog.stop();
+                requestTimeout.stop();
                 root._probeUntilOk = false;
+                root._failoverSourceId = isFailover ? plan.source : "";
                 root.lastGoodFetch = Date.now();
+                root.lastGoodFetchSource = plan.source;
+                root.lastGoodFetchKey = cacheKey;
                 root._touchCache(cacheKey, root.lastGoodFetch);
                 var held = root._heldForecasts[plan.source];
                 if (held && held.key === cacheKey) held.fetched = root.lastGoodFetch;
@@ -2213,30 +3022,36 @@ PlasmoidItem {
                 failWeather("HTTP " + xhr.status);   // network likely not up yet (boot)
                 return;
             }
+            var parsed;
+            try {
+                parsed = p.parse(xhr.responseText, ctx);
+            } catch (e) {
+                failWeather("parse error: " + e);
+                return;
+            }
             done = true;
             root.loading = false;
             loadingWatchdog.stop();
+            requestTimeout.stop();
             root._probeUntilOk = false;   // a resume-armed retry has landed
-            try {
-                root._rawWeather = p.parse(xhr.responseText, ctx);
-                root.applyWeather(root.convertUnits(root._rawWeather));
-                root.lastGoodFetch = Date.now();   // stamp success → clears the stale marker
-                root.fetchFailing = false;
-                root._loadedKey = cacheKey;        // the model now holds THIS source's data
-                var lm = "";
-                if (p.conditional) {
-                    lm = xhr.getResponseHeader("Last-Modified") || "";
-                    // Only remember it once the body PARSED — caching a validator for
-                    // data we failed to read would lock us into 304s forever.
-                    if (lm) root._lastModified[cacheKey] = lm;
-                }
-                root._saveCache(cacheKey, xhr.responseText, root.lastGoodFetch, lm);
-                root._holdForecast(plan, root._rawWeather, root.lastGoodFetch);
-                // good data — weatherCode is now ≥ 0, so the boot probe stops
-            } catch (e) {
-                root.fetchFailing = true;
-                console.log("Weather: parse error", e);   // probe keeps retrying while weatherCode < 0
+            root._failoverSourceId = isFailover ? plan.source : "";
+            root._rawWeather = parsed;
+            root.applyWeather(root.convertUnits(root._rawWeather));
+            root.lastGoodFetch = Date.now();   // stamp success → clears the stale marker
+            root.lastGoodFetchSource = plan.source;
+            root.lastGoodFetchKey = cacheKey;
+            root.fetchFailing = false;
+            root._loadedKey = cacheKey;        // the model now holds THIS source's data
+            var lm = "";
+            if (p.conditional) {
+                lm = xhr.getResponseHeader("Last-Modified") || "";
+                // Only remember it once the body PARSED — caching a validator for
+                // data we failed to read would lock us into 304s forever.
+                if (lm) root._lastModified[cacheKey] = lm;
             }
+            root._saveCache(cacheKey, xhr.responseText, root.lastGoodFetch, lm);
+            root._holdForecast(plan, root._rawWeather, root.lastGoodFetch);
+            // good data — weatherCode is now ≥ 0, so the boot probe stops
         };
         xhr.open("GET", url);
         // Provider-required headers (met.no's terms demand an identifying
@@ -2316,7 +3131,7 @@ PlasmoidItem {
                     humidity: s.humidity, dewPoint: s.dew, isDay: s.day, uvIndex: s.uv,
                     precipRate: isNaN(s.precipAmt) ? NaN : s.precipAmt / span,
                     windSpeed: s.wind, windGust: s.gust, cloudCover: s.cloud,
-                    pressure: s.pressure
+                    pressure: s.pressure, surfacePressure: s.surfacePressure, solarRad: s.solar
                 };
                 return true;
             }
@@ -2344,6 +3159,8 @@ PlasmoidItem {
             root._rawWeather = raw;
             root.applyWeather(root.convertUnits(raw));
             root.lastGoodFetch = row.fetched;
+            root.lastGoodFetchSource = plan.source;
+            root.lastGoodFetchKey = plan.cacheKey;
             // A conditional request can now confirm this copy with a 304 instead of
             // downloading it again (see _loadedKey).
             root._loadedKey = plan.cacheKey;
@@ -2985,6 +3802,54 @@ PlasmoidItem {
     }
 
     // ── Value colors ──────────────────────────────────────────────────────
+    // Absolute cold-to-hot temperature ramp for the panel temperature label when
+    // Appearance → Panel → Font color (Use weather-specific color) is enabled.
+    // Dark and light panel palettes are selected from the panel's own textColor
+    // so mixed desktop/panel themes (e.g. Breeze Twilight) always stay legible.
+    readonly property var _panelTempRampDark: [
+        [-10, [100, 181, 246]],   // icy blue
+        [  0, [ 66, 165, 245]],   // cold blue
+        [ 10, [ 77, 198, 200]],   // cool teal
+        [ 18, [129, 199, 132]],   // mild green
+        [ 26, [255, 183,  77]],   // warm amber
+        [ 34, [255, 110,  64]],   // hot coral-orange
+        [ 40, [239,  83,  80]]    // extreme heat red
+    ]
+    readonly property var _panelTempRampLight: [
+        [-10, [ 25, 118, 210]],
+        [  0, [ 30, 136, 229]],
+        [ 10, [  0, 131, 143]],
+        [ 18, [ 46, 125,  50]],
+        [ 26, [198, 127,   0]],
+        [ 34, [230,  81,   0]],
+        [ 40, [198,  40,  40]]
+    ]
+    function panelTempColor(textColor, tempVal) {
+        var fallback = (textColor !== undefined) ? textColor : Kirigami.Theme.textColor;
+        var t = (tempVal !== undefined) ? tempVal : temperature;
+        if (isNaN(t)) return fallback;
+        var c = (units === "fahrenheit") ? (t - 32) * 5 / 9 : t;
+        var ramp = _isDark(fallback) ? _panelTempRampLight : _panelTempRampDark;
+        if (c <= ramp[0][0]) {
+            var lo0 = ramp[0][1];
+            return Qt.rgba(lo0[0] / 255, lo0[1] / 255, lo0[2] / 255, 1);
+        }
+        var last = ramp[ramp.length - 1];
+        if (c >= last[0]) {
+            var hi0 = last[1];
+            return Qt.rgba(hi0[0] / 255, hi0[1] / 255, hi0[2] / 255, 1);
+        }
+        for (var i = 0; i < ramp.length - 1; ++i) {
+            if (c >= ramp[i][0] && c <= ramp[i + 1][0]) {
+                var f = (c - ramp[i][0]) / (ramp[i + 1][0] - ramp[i][0]);
+                var a = ramp[i][1], b = ramp[i + 1][1];
+                return Qt.rgba((a[0] + (b[0] - a[0]) * f) / 255,
+                               (a[1] + (b[1] - a[1]) * f) / 255,
+                               (a[2] + (b[2] - a[2]) * f) / 255, 1);
+            }
+        }
+        return fallback;
+    }
     // Feels-like: warm when apparent sits in the top half of today's range,
     // blue below — ratio-based, so it works in °C or °F without a fixed window.
     function feelsColor(val) {
@@ -3035,6 +3900,9 @@ PlasmoidItem {
     // button (Mullvad, no-logging). No startup detection: boot uses the stored
     // coordinates, so the widget never pings a geolocation service unprompted.
     Component.onCompleted: {
+        // Re-check System Tray hosting in case containment wasn't attached at property init.
+        if (!inSystemTray && _detectInSystemTray()) inSystemTray = true;
+        _syncExtendedTooltip(false);
         // The graph zoom used to be a two-way switch; carry a 12-hour choice over to
         // the three-level setting, and clear the old key so this happens only once.
         if (Plasmoid.configuration.simpleHourly) {
@@ -3107,11 +3975,26 @@ PlasmoidItem {
                 var dl = DetailedElements.parse(c.detailedViewElements), has = {};
                 dl.forEach(function (el) { has[el.id] = true; });
                 ["airQuality", "visibility", "pollen"].forEach(function (id) {
-                    if (!has[id]) dl.push({ id: id, shown: true });
+                    if (!has[id] && DetailedElements.defaultHidden.indexOf(id) < 0)
+                        dl.push({ id: id, shown: true });
                 });
                 c.detailedViewElements = DetailedElements.stringify(dl);
             }
             c.detailedAirElementsAdded = true;
+        }
+        // Sunshine duration (and solar radiation, left in "Add to view" via defaultHidden):
+        // appended once to an edited Detailed view list (a default list includes sunshine already).
+        if (!c.detailedSolarElementsAdded) {
+            if (c.detailedViewElements) {
+                var sl = DetailedElements.parse(c.detailedViewElements), hasS = {};
+                sl.forEach(function (el) { hasS[el.id] = true; });
+                ["sunshine", "solar"].forEach(function (id) {
+                    if (!hasS[id] && DetailedElements.defaultHidden.indexOf(id) < 0)
+                        sl.push({ id: id, shown: true });
+                });
+                c.detailedViewElements = DetailedElements.stringify(sl);
+            }
+            c.detailedSolarElementsAdded = true;
         }
         restoreCache();
         fetchWeather();
@@ -3229,21 +4112,31 @@ PlasmoidItem {
         interval: 12000              // > xhr.timeout (8 s): only catches the never-called-back case
         onTriggered: root.loading = false
     }
+    // The latest request's deadline, kept by us rather than by xhr.timeout, which a
+    // black-holed connect (see fetchWeather) never reaches: past it the request counts
+    // as failed (so the failover still runs) and the next fetch aborts it. Shorter
+    // than the boot probe's 10 s, which would otherwise replace the request first.
+    property var _failPending: null
+    Timer {
+        id: requestTimeout
+        interval: 8500               // a beat after xhr.timeout, which goes first when it works
+        onTriggered: if (root._failPending) root._failPending("no response");
+    }
 
     Connections {
         target: Plasmoid.configuration
-        function onLatitudeChanged()        { root.fetchWeather(); root.weatherAlerts = []; alertsDebounce.restart(); }
-        function onLongitudeChanged()       { root.fetchWeather(); root.weatherAlerts = []; alertsDebounce.restart(); }
+        function onLatitudeChanged()        { if (root._switchingLocation) return; root.fetchWeather(); root.weatherAlerts = []; alertsDebounce.restart(); }
+        function onLongitudeChanged()       { if (root._switchingLocation) return; root.fetchWeather(); root.weatherAlerts = []; alertsDebounce.restart(); }
         // the offset feeds straight into a met.no request — a new zone means the
         // forecast has to be rebuilt on the new clock
-        function onLocationTimezoneChanged() { root.fetchWeather(); }
+        function onLocationTimezoneChanged() { if (root._switchingLocation) return; root.fetchWeather(); }
         function onTemperatureUnitChanged() { Qt.callLater(root.reapplyUnits); }
         function onWindUnitChanged()        { Qt.callLater(root.reapplyUnits); }
         function onShowAlertsChanged()      { root.fetchAlerts(); }
         // On first-time setup, lat/lon and locationConfigured commit together on
         // Apply in an unspecified order — fetch on the flag too so weather always
         // loads even if the coordinates happened to write first (while gated off).
-        function onLocationConfiguredChanged() { root.fetchWeather(); root.fetchAlerts(); }
+        function onLocationConfiguredChanged() { if (root._switchingLocation) return; root.fetchWeather(); root.fetchAlerts(); }
     }
     // A location switch updates latitude AND longitude as two separate writes;
     // debounce so alerts are fetched once with the FINAL point, not on the first
@@ -3261,6 +4154,57 @@ PlasmoidItem {
     // the popup sizes correctly for each layout.
     fullRepresentation: Item {
         id: fullRep
+        // Keyboard shortcuts while the popup has the keyboard (it takes it when it
+        // opens and after a layout switch; see the Connections below), without Ctrl,
+        // Alt or Meta held:
+        //   1 / 2 / 3            Forecast / Graph / Details
+        //   R, F5                refresh
+        //   Left / Right         earlier / later hours (Forecast, Graph), the previous /
+        //                        next hour (Details), a day in the Graph's overview
+        //   Up / Down, PgUp / PgDn   the previous / next day
+        //   + / -                the Graph's shorter / longer range
+        //   Enter                the overview's selected day, in hours
+        //   Home, 0              back to the current hour (every layout; the overview: today)
+        focus: true
+        Keys.onPressed: (e) => handleKey(e)
+        // The popup's keyboard to the shortcuts, in the panel popup only (a desktop
+        // widget would take the keyboard from whatever else has it).
+        function takeKeys() {
+            if (root.expanded && !root.planar) forceActiveFocus();
+        }
+        function handleKey(e) {
+            if (!root.hasLocation) return;
+            var mod = e.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier);
+            if (mod !== Qt.NoModifier) return;
+            var k = e.key, v = fullRep.view;
+            function done() { e.accepted = true; }
+            if (k === Qt.Key_1) { root.setLayout("cards"); return done(); }
+            if (k === Qt.Key_2) { root.setLayout("graph"); return done(); }
+            if (k === Qt.Key_3) { root.setLayout("details"); return done(); }
+            if (k === Qt.Key_R || k === Qt.Key_F5) {
+                if (!root.loading) root.fetchWeather();
+                return done();
+            }
+            if (!v) return;
+            var dayBack = k === Qt.Key_Up || k === Qt.Key_PageUp;
+            var dayOn = k === Qt.Key_Down || k === Qt.Key_PageDown;
+            if (shownLayout === "graph") {
+                if (k === Qt.Key_Plus || k === Qt.Key_Equal) { root.zoomGraphIn(); return done(); }
+                if (k === Qt.Key_Minus || k === Qt.Key_Underscore) { root.zoomGraphOut(); return done(); }
+                if (k === Qt.Key_Left)  { v.stepGraph(-1); return done(); }
+                if (k === Qt.Key_Right) { v.stepGraph(1); return done(); }
+                if (k === Qt.Key_Return || k === Qt.Key_Enter) { v.activateSelectedDay(); return done(); }
+            } else if (shownLayout === "cards") {
+                if (k === Qt.Key_Left)  { v.scrollNotch(-1); return done(); }
+                if (k === Qt.Key_Right) { v.scrollNotch(1); return done(); }
+            } else if (shownLayout === "details") {
+                if (k === Qt.Key_Left)  { v.selectIndex(v.index - 1); return done(); }
+                if (k === Qt.Key_Right) { v.selectIndex(v.index + 1); return done(); }
+            }
+            if (k === Qt.Key_Home || k === Qt.Key_0) { v.goNow(); return done(); }
+            if (dayBack) { v.stepDay(-1); return done(); }
+            if (dayOn)   { v.stepDay(1); return done(); }
+        }
         AnimatedIconCache {
             id: iconCacheItem
             Component.onCompleted: root.iconCache = iconCacheItem
@@ -3314,8 +4258,9 @@ PlasmoidItem {
         readonly property real _deskH: view ? view.implicitHeight : Kirigami.Units.gridUnit * 20
         // Not during a switch (_sizedLayout): Plasma grows the popup to a new minimum at
         // once, and the new view showed for a frame at that size before applySize's.
-        Layout.minimumWidth:  root.planar ? _deskW : (view && _sizedLayout === shownLayout ? view.Layout.minimumWidth  : 0)
-        Layout.minimumHeight: root.planar ? _deskH : (view && _sizedLayout === shownLayout ? view.Layout.minimumHeight : 0)
+        // In the System Tray, leave minimum size at 0 so the shared tray container isn't forced wide.
+        Layout.minimumWidth:  root.planar ? _deskW : root.inSystemTray ? 0 : (view && _sizedLayout === shownLayout ? view.Layout.minimumWidth  : 0)
+        Layout.minimumHeight: root.planar ? _deskH : root.inSystemTray ? 0 : (view && _sizedLayout === shownLayout ? view.Layout.minimumHeight : 0)
         Layout.preferredWidth:  root.planar ? _deskW : (_holdW > 0 ? _holdW : implicitWidth)
         // The height Plasma sizes the popup to, where it does (see showLayout): the
         // layout's saved one (or where a drag is), like the width — with the view's
@@ -3405,8 +4350,10 @@ PlasmoidItem {
         // (KDE Neon / Plasma 6.7 bug report). Return null off-panel so every
         // driver here no-ops; the embedded widget just sizes from its Layout hints.
         function _win() {
-            if (Plasmoid.formFactor === PlasmaCore.Types.Planar) return null;
-            return fullRep.Window.window;
+            if (Plasmoid.formFactor === PlasmaCore.Types.Planar || root.inSystemTray) return null;
+            var win = fullRep.Window.window;
+            if (!win || win.appletInterface !== root) return null;
+            return win;
         }
 
         // The popup's background, faded by Background transparency (the desktop's
@@ -3462,7 +4409,7 @@ PlasmoidItem {
         // layout's size as the card layout's, which then opened too short, cards cut off.
         property double _openedMs: 0
         function _userCanResize() {
-            return root.expanded && Date.now() - _openedMs > 600;
+            return !root.planar && !root.inSystemTray && root.expanded && Date.now() - _openedMs > 600;
         }
 
         // Plasma's echo of the size asked for. Until Plasma reads back a popup size of
@@ -3485,7 +4432,7 @@ PlasmoidItem {
 
         function captureSize() {
             if (_applying || fullRep.width <= 0 || fullRep.height <= 0) return;
-            if (root.planar) return;   // desktop auto-fits to content; nothing to capture
+            if (root.planar || root.inSystemTray) return;   // desktop & system tray own their own size
             if (!_userCanResize()) return;
             // the size asked for, where Plasma gave back its echo of it (see _echoSlack)
             var w = Math.round(fullRep.width), h = Math.round(fullRep.height);
@@ -3629,13 +4576,18 @@ PlasmoidItem {
                     fullRep._syncLastWinGeom();
                     Qt.callLater(fullRep.applySize);
                     fullRep.armFit();
+                    // the keyboard shortcuts (handleKey), once the popup is up
+                    if (!root.planar) Qt.callLater(fullRep.takeKeys);
                 } else {
                     fullRep._cancelPointerResync();
                 }
             }
             // The views stay warm (loaders below), so a switch just flips which is
             // visible — no rebuild, no blank frame.
-            function onPopupLayoutChanged() { fullRep.showLayout(); }
+            function onPopupLayoutChanged() {
+                fullRep.showLayout();
+                fullRep.takeKeys();
+            }
         }
 
         // The layouts stay instantiated once built, toggling visibility instead of
@@ -3659,23 +4611,27 @@ PlasmoidItem {
         // In a panel, the hidden ones wait for the popup's first opening: Plasma builds
         // the popup's content at login, and building every layout then cost memory and
         // startup work in every session, even those where the popup never opened.
-        property bool warmHidden: false
+        // Stagger warm-up until after the active view's entrance animation (700 ms)
+        // and animated-icon build (750 ms) have finished so cold-start opens never
+        // stall mid-animation compiling hidden views on the GUI thread.
+        property int warmStage: 0
         property bool detailBuilt: false
         property bool simpleBuilt: false
         property bool detailedBuilt: false
         readonly property var shownLoader: shownLayout === "graph" ? simpleLoader
                                          : shownLayout === "details" ? detailedLoader : detailLoader
         Timer {
-            interval: 400
-            running: root.hasLocation && !fullRep.warmHidden && fullRep.shownLoader.status === Loader.Ready
+            repeat: true
+            interval: fullRep.warmStage === 0 ? 1100 : 500
+            running: root.hasLocation && fullRep.warmStage < 2 && fullRep.shownLoader.status === Loader.Ready
                      && (root.expanded || root.planar)
-            onTriggered: fullRep.warmHidden = true
+            onTriggered: fullRep.warmStage += 1
         }
         Loader {
             id: detailLoader
             readonly property bool shown: fullRep.shownLayout === "cards"
             anchors.fill: parent
-            active: root.hasLocation && (shown || fullRep.warmHidden || fullRep.detailBuilt)
+            active: root.hasLocation && (shown || fullRep.warmStage >= 2 || fullRep.detailBuilt)
             asynchronous: !shown
             onLoaded: fullRep.detailBuilt = true
             visible: shown
@@ -3685,7 +4641,7 @@ PlasmoidItem {
             id: simpleLoader
             readonly property bool shown: fullRep.shownLayout === "graph"
             anchors.fill: parent
-            active: root.hasLocation && (shown || fullRep.warmHidden || fullRep.simpleBuilt)
+            active: root.hasLocation && (shown || fullRep.warmStage >= 1 || fullRep.simpleBuilt)
             asynchronous: !shown
             onLoaded: fullRep.simpleBuilt = true
             visible: shown
@@ -3695,7 +4651,7 @@ PlasmoidItem {
             id: detailedLoader
             readonly property bool shown: fullRep.shownLayout === "details"
             anchors.fill: parent
-            active: root.hasLocation && (shown || fullRep.warmHidden || fullRep.detailedBuilt)
+            active: root.hasLocation && (shown || fullRep.warmStage >= 1 || fullRep.detailedBuilt)
             asynchronous: !shown
             onLoaded: fullRep.detailedBuilt = true
             visible: shown
@@ -3767,7 +4723,7 @@ PlasmoidItem {
         MouseArea {
             id: layoutWheelCatcher
             anchors.fill: parent
-            anchors.margins: root.planar ? 0 : -Kirigami.Units.gridUnit * 200
+            anchors.margins: (root.planar || root.inSystemTray) ? 0 : -Kirigami.Units.gridUnit * 200
             z: 1000
             enabled: root.layoutWheelHeld
             acceptedButtons: Qt.NoButton
@@ -3811,7 +4767,7 @@ PlasmoidItem {
         // pointer focus away and back, causing KWin to emit wl_pointer.enter with the
         // true surface-local coordinates — restoring hover, clicks and wheel delivery.
         readonly property bool _isWayland: Qt.platform.pluginName.indexOf("wayland") === 0
-        readonly property var _popupWin: root.planar ? null : fullRep.Window.window
+        readonly property var _popupWin: (root.planar || root.inSystemTray) ? null : fullRep.Window.window
         property double _layoutSwitchMs: 0
         property double _resyncEndedMs: 0
         property bool _resyncAbsorbOne: false

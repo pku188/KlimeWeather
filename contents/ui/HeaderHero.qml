@@ -40,8 +40,19 @@ RowLayout {
     // and forth. Worked out once per forecast and settings change, and only while
     // the header is shown (the layout warming up in the background skips it).
     // On the steady clock (main.qml's measureSteady): the Date element's readings
-    // read the clock, which made this run again every minute.
-    readonly property real elementsSteadyWidth: weatherRoot ? weatherRoot.measureSteady(_measureElements) : 0
+    // read the clock, which made this run again every minute. It reads the font too,
+    // so a new font measures again: advanceWidth() is a function call, which a
+    // binding doesn't watch.
+    // While main.qml writes a forecast (applyingWeather) it keeps the width it has, to
+    // measure once when the forecast is in (see DetailedView.textWidths).
+    readonly property real elementsSteadyWidth: {
+        var _font = elementsFont.font;
+        if (weatherRoot && weatherRoot.applyingWeather) return _widthHeld.last;
+        var w = weatherRoot ? weatherRoot.measureSteady(_measureElements) : 0;
+        _widthHeld.last = w;
+        return w;
+    }
+    readonly property var _widthHeld: ({ last: 0 })
     function _measureElements() {
         if (!weatherRoot || !visible || !metrics || !metrics.length) return 0;
         var hours = readingHours || [], days = Math.min(readingDays, weatherRoot.dailyData.length);
