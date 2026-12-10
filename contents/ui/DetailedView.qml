@@ -36,6 +36,11 @@ Item {
     // between a reading's icon and its text: a few pixels past the spacing, which the
     // wider artwork (the wind's, the cloud's) nearly filled
     readonly property int iconGap: Kirigami.Units.largeSpacing + Math.round(fontPx * 0.3)
+    // The rows' widest and the room between them were made for the elements' default
+    // 16 px font: a larger one, whose elements are wider and taller, widens and spaces
+    // the rows in step, so they keep as much room around them in a popup made larger
+    // for it. A smaller one keeps them as they are.
+    readonly property real fontScale: Math.max(1, fontPx / 16)
 
     // ── Coming in ──
     // As the Daily forecast deals its cards, when the view shows, when the popup opens
@@ -228,7 +233,19 @@ Item {
     // window on one (as in the graph layout).
     readonly property bool pillsUnderHeader: !rightBlock.pillsFit
 
-    implicitWidth:  Math.max(Kirigami.Units.gridUnit * 34, content.implicitWidth + pad * 2)
+    // The width the rows ask for: three equal columns, each as wide as the widest
+    // reading in any of them (columnWidths, steady while the hour changes) and a gap,
+    // so no name or value is cut short. The sun and the moon, whose lines change with
+    // the clock, are left out: they are narrower than the readings beside them.
+    readonly property int columnGap: Math.round(Kirigami.Units.gridUnit * fontScale)
+    readonly property real rowsWidth: {
+        var widest = Math.max.apply(null, rowsColumn.columnWidths);
+        return widest > iconSize + iconGap ? 3 * (widest + Math.max(columnGap, Kirigami.Units.smallSpacing)) : 0;
+    }
+    // At least as wide as its rows ask for: the popup opens at this width before one
+    // is saved, and on the desktop it is the box's natural size and its minimum.
+    implicitWidth:  Math.max(Kirigami.Units.gridUnit * 34, content.implicitWidth + pad * 2,
+                             Math.ceil(rowsWidth) + pad * 2)
     implicitHeight: content.implicitHeight + pad + Math.round(pad * 1.0)
     // the other layouts' minimum, so they all squeeze to the same width; and all of its
     // height, as nothing in it scrolls (the wheel moves the hour)
@@ -325,10 +342,12 @@ Item {
         ColumnLayout {
             id: rowsColumn
             Layout.fillWidth: true
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 52
+            // never narrower than the rows ask for (dv.rowsWidth), which a long name in a
+            // large font can take past the usual widest
+            Layout.maximumWidth: Math.max(Math.round(Kirigami.Units.gridUnit * 52 * dv.fontScale), Math.ceil(dv.rowsWidth))
             Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
             Layout.topMargin: Kirigami.Units.largeSpacing * 2 + toolbar.contentGap
-            spacing: Math.round(Kirigami.Units.gridUnit * 1.3)
+            spacing: Math.round(Kirigami.Units.gridUnit * 1.3 * dv.fontScale)
 
             // For each column, the widest reading in it: the column's readings start
             // where that one centres, so they line up.

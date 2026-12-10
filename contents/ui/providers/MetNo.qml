@@ -78,10 +78,11 @@ QtObject {
     // actually branch on (clear / partly / overcast / fog / sleet / rain /
     // snow / showers / thunder), so what matters is landing in the right bucket,
     // not matching WMO's exact intensity semantics.
-    // Note sleet → 66: WMO has no "sleet", and 56/57/66/67 is the range
-    // KlimeWeather renders with the sleet glyph. It is also the range
-    // precipAwareCode deliberately exempts from its sub-freezing "must be snow"
-    // rule, which is right for a genuine mixed-phase forecast.
+    // Sleet is WMO's rain and snow mixed: 68/69, and 83/84 in showers (main.qml's
+    // isSleetCode), shown with the sleet glyph and named "Sleet". It used to be 66,
+    // WMO's freezing rain, whose text said so. precipAwareCode exempts these codes
+    // from its sub-freezing "must be snow" rule, which is right for a genuine
+    // mixed-phase forecast.
     readonly property var symbolToWmo: ({
         "clearsky":           0,
         "fair":               1,
@@ -96,12 +97,12 @@ QtObject {
         "rainshowers":       81,
         "heavyrainshowers":  82,
 
-        "lightsleet":        66,
-        "sleet":             66,
-        "heavysleet":        67,
-        "lightsleetshowers": 66,
-        "sleetshowers":      66,
-        "heavysleetshowers": 67,
+        "lightsleet":        68,
+        "sleet":             69,
+        "heavysleet":        69,
+        "lightsleetshowers": 83,
+        "sleetshowers":      84,
+        "heavysleetshowers": 84,
 
         "lightsnow":         71,
         "snow":              73,
@@ -138,7 +139,8 @@ QtObject {
     function _severity(c) {
         if (c >= 95) return 6;                                        // thunderstorm
         if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 5;   // snow
-        if (c === 56 || c === 57 || c === 66 || c === 67) return 4;   // sleet
+        if (c === 56 || c === 57 || c === 66 || c === 67
+            || c === 68 || c === 69 || c === 83 || c === 84) return 4;   // sleet, freezing rain
         if ((c >= 51 && c <= 65) || (c >= 80 && c <= 82)) return 3;   // rain
         if (c === 45 || c === 48) return 2;                           // fog
         if (c === 3) return 1;                                        // overcast

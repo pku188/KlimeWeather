@@ -95,8 +95,12 @@ Item {
     // while the popup still has that layout's size: judged by the strip's width then
     // (574 px from the graph's 620), only the cards that fitted it dealt, and the ones
     // the larger popup showed a moment later were already at rest.
+    // On the desktop the box's width this layout gets back instead (main.qml's
+    // desktopViewWidth): the popup's saved width has nothing to do with it there, and
+    // a box wider than that left the cards past it at rest.
     readonly property real dealWidth: {
-        var w = Plasmoid.configuration.detailPopupWidth || 0;
+        var w = weatherRoot && weatherRoot.planar ? weatherRoot.desktopViewWidth("cards")
+                                                  : (Plasmoid.configuration.detailPopupWidth || 0);
         return w > 0 && hourlyFlick.width > 0 ? w - (width - hourlyFlick.width) : 0;
     }
 

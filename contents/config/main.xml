@@ -188,8 +188,8 @@
       <default>false</default>
     </entry>
     <!-- How see-through the widget's background is, in percent: the popup's on a
-         panel, and on the desktop the frame "Show Background" adds. 0 leaves the
-         theme's background as it is. -->
+         panel, and the frame on the desktop. 0 leaves the theme's background as it
+         is, 100 shows none. -->
     <entry name="backgroundTransparency" type="Int">
       <default>0</default>
     </entry>
@@ -422,6 +422,12 @@
     </entry>
     <entry name="simplePopupHeight" type="Int">
       <default>500</default>
+    </entry>
+    <!-- On the desktop: each layout's size of the widget's box, as JSON,
+         {"cards": [width, height], ...}, which switching to it brings back
+         (main.qml, _restoreDesktopSize). No setting of its own. -->
+    <entry name="desktopLayoutSizes" type="String">
+      <default></default>
     </entry>
     <!-- Latches true when the user manually resizes the Simple popup's WIDTH, so
          auto-fit-to-day-tabs stops overriding their size. Cleared when the day

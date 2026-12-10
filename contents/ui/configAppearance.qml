@@ -444,7 +444,7 @@ Item {
                             textFromValue: (value, locale) => i18n("%1%", value)
                             valueFromText: (text, locale) => parseInt(text.replace(/[^0-9]/g, "") || "0", 10)
                             ToolTip.visible: hovered
-                            ToolTip.text: i18n("How see-through the widget's background is: the popup's when the widget is on a panel, and on the desktop the frame that \"Show Background\" adds. 0% leaves the theme's background as it is.")
+                            ToolTip.text: i18n("How see-through the widget's background is: the popup's when the widget is on a panel, its frame when it is on the desktop. 0% leaves the theme's background as it is, 100% shows none.")
                         }
                         ConfigSpinBox {
                             id: heroSpin

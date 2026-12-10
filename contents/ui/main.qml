@@ -93,11 +93,13 @@ PlasmoidItem {
     // opened, the popup content is kept anyway.
     preloadFullRepresentation: true
 
-    // Transparent on the desktop by default — the widget paints its own content
-    // and looks better floating frameless over the wallpaper. ConfigurableBackground
-    // keeps the "Show background" toggle in settings, so the standard applet frame
-    // is one click away for anyone who wants it. No-op on the panel.
-    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground | PlasmaCore.Types.ConfigurableBackground
+    // On the desktop the theme's standard frame, as most widgets have. Background
+    // transparency (Appearance → Common) fades it, all the way for a widget that
+    // floats over the wallpaper. Not ConfigurableBackground: that adds edit mode's
+    // "Show Background" button, a second switch for the same frame, and one users
+    // didn't find while the widget started frameless (see _keepHiddenBackground).
+    // No-op on the panel.
+    Plasmoid.backgroundHints: PlasmaCore.Types.StandardBackground
     // Keep the widget visible in the System Tray when set to "Shown when relevant".
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
 
@@ -200,16 +202,236 @@ PlasmoidItem {
     // leaves the theme's background as it is. It fades the popup's background (see
     // fullRepresentation) and the desktop frame below.
     readonly property real backgroundOpacity: 1 - Math.max(0, Math.min(100, Plasmoid.configuration.backgroundTransparency ?? 0)) / 100
-    // The frame "Show Background" puts around the widget on the desktop. Neither the
-    // widget's to draw nor to reach through any API: the containment draws it as the
-    // background of the container this item is the content (applet) of. With the
-    // frame off it is still there, only without an image, so the fade shows nothing.
-    readonly property Item desktopFrame: {
+    // The box the desktop holds the widget in: the container this item is the content
+    // (applet) of, from Plasma's desktop layout. Not an API of the widget's, so used
+    // only where nothing else reaches.
+    readonly property Item desktopBox: {
         if (!planar) return null;
         for (var p = root.parent; p; p = p.parent)
-            if (p.applet === root) return p.background || null;
+            if (p.applet === root) return p;
         return null;
     }
+    // The frame around the widget on the desktop (backgroundHints), which the
+    // containment draws as the box's background.
+    readonly property Item desktopFrame: desktopBox ? desktopBox.background || null : null
+    // A box too small for the view. The layout gives a widget it has no size for yet a
+    // 96×96 box, and grows a box to its minimum only through a signal it hooks up once
+    // the box has its place on the grid; a box that never got one stays as it is (seen
+    // with two widgets added in one go by a script, and with a box reaching past the
+    // screen's edge), the view spilling out of its frame. Then the layout's own
+    // placement is asked for again: the nearest free spot where the whole box fits,
+    // which also hooks the box up for later growth. Not while it is being moved or
+    // resized; once things settle, and again when a size changes or edit mode ends.
+    readonly property size desktopBoxNeeds: desktopBox ? Qt.size(desktopBox.Layout.minimumWidth, desktopBox.Layout.minimumHeight) : Qt.size(0, 0)
+    readonly property size desktopBoxHas: desktopBox ? Qt.size(desktopBox.width, desktopBox.height) : Qt.size(0, 0)
+    property int _desktopBoxTries: 0
+    onDesktopBoxNeedsChanged: {
+        _desktopBoxTries = 0;
+        desktopBoxCheck.restart();
+        // a new layout's view still loading: its size again once it has its minimum
+        if (Date.now() - _desktopSwitchMs < 3000) Qt.callLater(_restoreDesktopSize);
+        else Qt.callLater(_keepDesktopCorner);
+    }
+    onDesktopBoxHasChanged: {
+        desktopBoxCheck.restart();
+        // and once the box has grown, should Plasma grow it after the minimum's change
+        if (Date.now() - _desktopSwitchMs >= 3000) Qt.callLater(_keepDesktopCorner);
+    }
+    // Settled: the desktop out of edit mode (the layout's editMode; the box's own is
+    // only on while the widget is held) and the box not being dragged. Settling again,
+    // the widget may have been moved somewhere roomier, so the check runs again with
+    // its tries back, as for a new size.
+    readonly property bool desktopBoxSettled: desktopBox
+        ? !desktopBox.editMode && !desktopBox.dragActive && !(desktopBox.layout && desktopBox.layout.editMode)
+        : false
+    // edit mode (or a drag) under way, as opposed to the box not there yet
+    property bool _desktopBoxWasBusy: false
+    // refresh size and corner once desktopBoxCheck settles after a drag/edit-mode drop,
+    // in case Plasma's drop-snap Behavior is still easing x/y onto the grid
+    property bool _desktopReanchor: false
+    onDesktopBoxSettledChanged: {
+        if (!desktopBoxSettled) {
+            if (desktopBox) _desktopBoxWasBusy = true;
+            return;
+        }
+        _desktopBoxTries = 0;
+        desktopBoxCheck.restart();
+        // the size edit mode leaves is the shown layout's from now on; not the size a
+        // box has as it first appears, before the widget has loaded
+        if (_desktopBoxWasBusy) {
+            _desktopBoxWasBusy = false;
+            _desktopReanchor = true;
+            _rememberDesktopSize(false);
+            _anchorDesktopBox(false);
+        }
+    }
+    Timer {
+        id: desktopBoxCheck
+        interval: 500
+        onTriggered: {
+            var box = root.desktopBox;
+            if (!box || !box.layout || typeof box.layout.positionItem !== "function"
+                    || !root.desktopBoxSettled) return;
+            if (box.width + 0.5 >= box.Layout.minimumWidth && box.height + 0.5 >= box.Layout.minimumHeight) {
+                root._desktopBoxTries = 0;
+                var force = root._desktopReanchor;
+                root._desktopReanchor = false;
+                // a layout with no size of its own yet keeps the first it fits at, and
+                // the widget its corner (_desktopRight) where it first fits — or where
+                // the last drag/edit-mode drop finished snapping
+                root._rememberDesktopSize(!force);
+                root._anchorDesktopBox(!force);
+                return;
+            }
+            if (root._desktopBoxTries >= 3) return;
+            root._desktopBoxTries++;
+            // Asked for at the size a widget added the usual way starts at (the view's
+            // stand-in size while it loads, see fullRep's _deskW), or the view's own if
+            // larger; the layout makes it smaller where only less fits, never below the
+            // minimum.
+            var padW = (box.leftPadding || 0) + (box.rightPadding || 0);
+            var padH = (box.topPadding || 0) + (box.bottomPadding || 0);
+            box.width = Math.max(box.width, box.Layout.minimumWidth,
+                                 Kirigami.Units.gridUnit * 32 + padW);
+            box.height = Math.max(box.height, box.Layout.minimumHeight,
+                                  Kirigami.Units.gridUnit * 20 + padH);
+            box.layout.positionItem(box);
+        }
+    }
+    // A size for each layout. Plasma keeps one box per desktop widget, which it grows
+    // to a layout's minimum but never shrinks: a widget sized for the Forecast kept the
+    // taller Detailed view's height once switched back. So each layout remembers its
+    // box's size (desktopLayoutSizes): the size edit mode last left it at, else the
+    // first it fitted at. Switching to a layout brings its size back, never below its
+    // minimum, through the layout's own placement as above, which frees the room a
+    // larger box took (and moves a box that grows where others now are).
+    property real _desktopSwitchMs: 0
+    function _desktopSizes() {
+        try {
+            var s = JSON.parse(Plasmoid.configuration.desktopLayoutSizes || "{}");
+            return s && typeof s === "object" ? s : {};
+        } catch (e) {
+            return {};
+        }
+    }
+    function _rememberDesktopSize(keepExisting) {
+        var box = desktopBox;
+        if (!box || !desktopBoxSettled) return;
+        // a box still growing to its minimum has no size anyone chose, nor one whose
+        // widget hasn't loaded yet (no minimum: the box measures 0×0 then)
+        if (box.Layout.minimumWidth <= 0 || box.Layout.minimumHeight <= 0
+                || box.width + 0.5 < box.Layout.minimumWidth || box.height + 0.5 < box.Layout.minimumHeight) return;
+        var sizes = _desktopSizes(), had = sizes[popupLayout];
+        var w = Math.round(box.width), h = Math.round(box.height);
+        if (had && (keepExisting || (had[0] === w && had[1] === h))) return;
+        sizes[popupLayout] = [w, h];
+        Plasmoid.configuration.desktopLayoutSizes = JSON.stringify(sizes);
+    }
+    // Right after the switch's bindings have settled (the new view's minimum, and the
+    // box Plasma grows to it in the same step), so a box shrinks as quickly as one
+    // grows; again as the new view's minimum changes while it loads (onDesktopBoxNeedsChanged).
+    onPopupLayoutChanged: {
+        if (!desktopBox) return;
+        // Anchor before the box grows for the new layout if desktopBoxCheck hasn't fired yet,
+        // and don't let a pending post-drag re-anchor overwrite the corner after a switch.
+        _anchorDesktopBox(true);
+        _desktopReanchor = false;
+        _desktopSwitchMs = Date.now();
+        Qt.callLater(_restoreDesktopSize);
+    }
+    function _restoreDesktopSize() {
+        var box = desktopBox;
+        if (!box || !box.layout || typeof box.layout.positionItem !== "function"
+                || !desktopBoxSettled) return;
+        _anchorDesktopBox(true);
+        var size = _desktopSizes()[popupLayout];
+        var w, h;
+        if (size && size.length === 2) {
+            w = Math.max(Number(size[0]) || 0, box.Layout.minimumWidth);
+            h = Math.max(Number(size[1]) || 0, box.Layout.minimumHeight);
+        } else {
+            // First switch to a layout with no remembered size yet: fit to its own
+            // natural size instead of keeping and locking in the previous layout's
+            // larger box (desktopBoxCheck remembers it once settled).
+            if (box.Layout.minimumWidth <= 0 || box.Layout.minimumHeight <= 0) return;
+            w = box.Layout.minimumWidth;
+            h = box.Layout.minimumHeight;
+        }
+        // Plasma rounds a box's size up to whole cells of its grid as it places it, and
+        // its x to the nearest cell: a size off the grid (a view's natural width, 898)
+        // came out a cell wider (912), its right edge a cell past the corner. Rounded
+        // here, the corner holds.
+        var cw = box.layout.cellWidth || 0, ch = box.layout.cellHeight || 0;
+        if (cw > 0) w = Math.ceil((w - 0.01) / cw) * cw;
+        if (ch > 0) h = Math.ceil((h - 0.01) / ch) * ch;
+        // from the top right corner (see _desktopRight), wider or narrower to the left
+        var x = _desktopRight >= 0 ? Math.max(0, _desktopRight - w) : box.x;
+        var y = _desktopTop >= 0 ? _desktopTop : box.y;
+        if (Math.abs(box.width - w) < 1 && Math.abs(box.height - h) < 1
+                && Math.abs(box.x - x) < 1 && Math.abs(box.y - y) < 1) return;
+        // The desktop eases its boxes' x and y (a Behavior, for drops): assigned, they
+        // read back the old place until the easing moves them, and the layout's
+        // placement, reading them at once, kept the box where it was. An animation's
+        // own writes pass a Behavior by, so PropertyActions move the box at once.
+        _boxXAction.target = box;
+        _boxXAction.value = x;
+        _boxYAction.target = box;
+        _boxYAction.value = y;
+        _boxXAction.start();
+        _boxYAction.start();
+        box.width = w;
+        box.height = h;
+        box.layout.positionItem(box);
+    }
+    PropertyAction { id: _boxXAction; property: "x" }
+    PropertyAction { id: _boxYAction; property: "y" }
+    // The width a layout's view gets on the desktop once a switch has brought its size
+    // back (_restoreDesktopSize): its remembered box, never under the box's minimum,
+    // less the box's padding; 0 off the desktop, or for a layout with no size of its
+    // own yet. The Forecast layout deals its hourly cards as it shows, while the box
+    // still has the last layout's size (FullView's dealWidth).
+    function desktopViewWidth(layout) {
+        var box = desktopBox;
+        if (!box) return 0;
+        var size = _desktopSizes()[layout];
+        if (!size || size.length !== 2) return 0;
+        return Math.max(Number(size[0]) || 0, box.Layout.minimumWidth)
+               - (box.leftPadding || 0) - (box.rightPadding || 0);
+    }
+    // The corner a switch keeps: the top right, where every layout has its layout
+    // buttons, so they stay put from one layout to the next, a narrower or wider one
+    // changing to the left; the widget has one place, not one per layout. Where the
+    // widget was last put (edit mode, or a drag, ended) or first fitted at. A layout
+    // too wide to grow left from it is placed where it fits by the layout; the next
+    // switch to a narrower one comes back to the corner.
+    property real _desktopRight: -1
+    property real _desktopTop: -1
+    function _anchorDesktopBox(keepExisting) {
+        var box = desktopBox;
+        if (!box || box.width <= 0 || box.Layout.minimumWidth <= 0) return;
+        if (keepExisting && _desktopRight >= 0) return;
+        _desktopRight = box.x + box.width;
+        _desktopTop = box.y;
+    }
+    // Content grown outside a switch (a new widget's location set, which replaces the
+    // narrower "No location set" view; a larger font; a longer place name): Plasma
+    // grows the box to the right, keeping its left edge, so the layout buttons left the
+    // corner, and the next switch brought them back with a jump (32 px, the first switch
+    // on a new widget). Right after the growth the box goes back to the corner, grown
+    // to the left as a switch does. Only past the corner: a box the layout placed
+    // elsewhere, one too wide to grow left near the screen's edge, stays where it is.
+    function _keepDesktopCorner() {
+        var box = desktopBox;
+        if (!box || !box.layout || typeof box.layout.positionItem !== "function"
+                || !desktopBoxSettled || _desktopRight < 0) return;
+        if (box.x + box.width <= _desktopRight + 0.5) return;
+        _boxXAction.target = box;
+        _boxXAction.value = Math.max(0, _desktopRight - box.width);
+        _boxXAction.start();
+        box.layout.positionItem(box);
+    }
+    // another containment's box (the widget moved to another screen): its own corner
+    onDesktopBoxChanged: { _desktopRight = -1; _desktopTop = -1; _desktopBoxWasBusy = false; _desktopReanchor = false; }
     Binding {
         target: root.desktopFrame
         when: root.desktopFrame !== null
@@ -217,16 +439,122 @@ PlasmoidItem {
         value: root.backgroundOpacity
         restoreMode: Binding.RestoreBindingOrValue
     }
-    // A theme with a "blurred" frame lays a blurred copy of the wallpaper under it, as
-    // an item of its own; it fades along, or a fully transparent frame left a blurred
-    // box on the wallpaper.
+    // The frame's solid look, the one the panel popup has. Where the Plasma style has a
+    // "blurred" frame (Breeze's is 80% of the background colour), the desktop draws that
+    // one over a blurred, contrast-boosted copy of the wallpaper, which left the colour
+    // washed out next to the popup's; the style's plain frame is the background colour
+    // itself. See-through from Background transparency alone, then.
+    Binding {
+        target: root.desktopFrame
+        when: root.desktopFrame !== null && "prefix" in root.desktopFrame
+        property: "prefix"
+        value: ""
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    // The blurred copy of the wallpaper, an item of its own under the frame, stays: a
+    // faded frame shows the wallpaper frosted behind it, as a faded popup does (the
+    // window manager blurs what is behind a popup). It fades along, or a fully
+    // transparent frame left a blurred box on the wallpaper; under the full frame,
+    // where nothing of it shows, it isn't drawn at all.
     readonly property Item desktopFrameBlur: desktopFrame && desktopFrame.maskItem ? desktopFrame.maskItem : null
     Binding {
         target: root.desktopFrameBlur
         when: root.desktopFrameBlur !== null
         property: "opacity"
-        value: root.backgroundOpacity
+        value: root.backgroundOpacity < 1 ? root.backgroundOpacity : 0
         restoreMode: Binding.RestoreBindingOrValue
+    }
+    // With the frame faded out completely the widget's text sits on the wallpaper: light
+    // text then, as Plasma gives its frameless widgets (the colours the desktop uses for
+    // a ShadowBackground applet), and what fullRep's drop shadow is made for. Any frame
+    // showing keeps the theme's own colours, which match it. Set on the widget itself,
+    // so lightTheme and everything below follow; its menus and tooltips take their
+    // background from the same colours, so they turn dark along with the light text.
+    // A light theme's dark text turns light sooner, from lightTextTransparency on: the
+    // wallpaper then shows through more than the light frame does, and dark text over
+    // it needed a light halo, which blurred every glyph and icon. Below it, on dark and
+    // mid-tone wallpapers alike, dark text with no halo read better than light.
+    readonly property int lightTextTransparency: 70
+    readonly property bool desktopLightText: planar && (backgroundOpacity <= 0
+            || (Math.round((1 - backgroundOpacity) * 100) >= lightTextTransparency
+                && _isDark(themeProbe.Kirigami.Theme.textColor)))
+    Binding {
+        target: root.Kirigami.Theme
+        when: root.desktopLightText
+        property: "colorSet"
+        value: Kirigami.Theme.Complementary
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: root.Kirigami.Theme
+        when: root.desktopLightText
+        property: "inherit"
+        value: false
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    // Plasma styles whose metadata names no X-Plasma-API of 5 or later count as made for
+    // Plasma 4, and libplasma answers every colour set but Window with the Button colours
+    // for them, so on a light colour scheme the light text above comes out dark.
+    // complementaryProbe reads what the style gives for Complementary: text that isn't
+    // light means the style left it out, and the widget then takes the complementary
+    // colours Breeze's colour schemes have. Set the whole time the widget has light text,
+    // from the probe when the style is fine: a colour taken away while the widget keeps
+    // colours of its own reads transparent until Plasma next refreshes them, while one
+    // taken away as the widget goes back to its parent's colours is simply dropped.
+    Item {
+        id: complementaryProbe
+        // Visible on the desktop, though without a size: Plasma refreshes only a visible
+        // item's colours. Off on the panel/tray where desktopLightText is never active.
+        visible: root.planar
+        Kirigami.Theme.inherit: false
+        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+    }
+    // The theme's own text colour, which the colours set below don't reach: dark on a
+    // light theme. Visible for the same reason as complementaryProbe.
+    Item {
+        id: themeProbe
+        visible: root.planar
+        Kirigami.Theme.inherit: false
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+    }
+    readonly property bool _styleHasComplementary: !_isDark(complementaryProbe.Kirigami.Theme.textColor)
+    readonly property var _probeTheme: complementaryProbe.Kirigami.Theme
+    // undefined resets a colour, back to the one the widget's colour set gives
+    Kirigami.Theme.textColor: !desktopLightText ? undefined
+        : _styleHasComplementary ? _probeTheme.textColor : "#fcfcfc"
+    Kirigami.Theme.disabledTextColor: !desktopLightText ? undefined
+        : _styleHasComplementary ? _probeTheme.disabledTextColor : "#a1a9b1"
+    Kirigami.Theme.backgroundColor: !desktopLightText ? undefined
+        : _styleHasComplementary ? _probeTheme.backgroundColor : "#2a2e32"
+    Kirigami.Theme.alternateBackgroundColor: !desktopLightText ? undefined
+        : _styleHasComplementary ? _probeTheme.alternateBackgroundColor : "#1b1e20"
+    Kirigami.Theme.activeTextColor: !desktopLightText ? undefined
+        : _styleHasComplementary ? _probeTheme.activeTextColor : "#3daee9"
+    Kirigami.Theme.linkColor: !desktopLightText ? undefined
+        : _styleHasComplementary ? _probeTheme.linkColor : "#1d99f3"
+    Kirigami.Theme.negativeTextColor: !desktopLightText ? undefined
+        : _styleHasComplementary ? _probeTheme.negativeTextColor : "#da4453"
+    Kirigami.Theme.neutralTextColor: !desktopLightText ? undefined
+        : _styleHasComplementary ? _probeTheme.neutralTextColor : "#f67400"
+    Kirigami.Theme.positiveTextColor: !desktopLightText ? undefined
+        : _styleHasComplementary ? _probeTheme.positiveTextColor : "#27ae60"
+    // The widget used to start frameless on the desktop, with edit mode's "Show
+    // Background" button to add the frame. A frame shown and then hidden again with it
+    // stays hidden: as a fully transparent background, the one switch left. The
+    // button stored its choice as the applet's user background hints, which Plasma
+    // reads back on every start but ignores now (no ConfigurableBackground); resetting
+    // them to the frame makes this happen only once. Never pressed, the button
+    // stored nothing, and that widget gets the frame like a new one.
+    function _keepHiddenBackground() {
+        if (!planar) return;
+        var framed = PlasmaCore.Types.StandardBackground | PlasmaCore.Types.TranslucentBackground;
+        if (Plasmoid.userBackgroundHints & framed) return;
+        Plasmoid.configuration.backgroundTransparency = 100;
+        Plasmoid.userBackgroundHints = PlasmaCore.Types.StandardBackground;
+    }
+    Connections {
+        target: Plasmoid
+        function onUserBackgroundHintsChanged() { root._keepHiddenBackground(); }
     }
 
     // ── Live weather state ────────────────────────────────────────────────
@@ -990,7 +1318,7 @@ PlasmoidItem {
         // is more confusing than a low number.
         case "precip": {
             if (isNaN(m.precip)) return "";
-            var isPrecipCode = (m.code >= 51 && m.code <= 82) || m.code >= 95;
+            var isPrecipCode = m.code >= 51;   // WMO 51-99: precipitation of every kind
             return (m.precip <= precipDisplayFloor && !isPrecipCode) ? "" : (Math.round(m.precip) + "%");
         }
         case "precipAmt":
@@ -3460,6 +3788,14 @@ PlasmoidItem {
         };
     }
 
+    // Rain and snow mixed (WMO 68/69), or in showers (83/84): sleet. Neither provider
+    // sends these: Met Norway's sleet symbols are mapped to them, and precipAwareCode
+    // turns rain in the few degrees above freezing into them. Freezing rain (56/57,
+    // 66/67) is another thing: rain that freezes as it lands.
+    function isSleetCode(code) {
+        return code === 68 || code === 69 || code === 83 || code === 84;
+    }
+
     // ── WMO weather code → human text ─────────────────────────────────────
     function conditionText(code, day) {
         if (code === 0 || code === 1)      return (day === 0) ? i18n("Clear night") : i18n("Clear sky");
@@ -3467,6 +3803,8 @@ PlasmoidItem {
         if (code === 3)                    return i18n("Overcast");
         if (code === 45 || code === 48)    return i18n("Fog");
         if (code === 56 || code === 57 || code === 66 || code === 67) return i18n("Freezing rain");
+        if (code === 68 || code === 69)    return i18n("Sleet");
+        if (code === 83 || code === 84)    return i18n("Sleet showers");
         if (code >= 51 && code <= 67)      return i18n("Rain");
         if (code >= 71 && code <= 77)      return i18n("Snow");
         if (code >= 80 && code <= 82)      return i18n("Showers");
@@ -3627,23 +3965,26 @@ PlasmoidItem {
         // (same test the chance-upgrade rule below uses). Both the sub-freezing
         // and mix-band rules need to fire on EITHER, else a cloudy-but-likely hour
         // slips past them and gets rain-upgraded.
-        var precipCode = (code >= 51 && code <= 67) || (code >= 71 && code <= 86);
+        var precipCode = (code >= 51 && code <= 69) || (code >= 71 && code <= 86);
         var chanceUp   = code <= 3 && ((!isNaN(precip) && precip >= rainIconThreshold)
                                     || (!isNaN(precipAmt) && precipAmt >= rainAmountThreshold));
         var hasPrecip  = precipCode || chanceUp;
         // Sub-freezing air can't produce liquid rain/drizzle, yet Open-Meteo can
         // return a plain rain code (or a likely-rain cloudy code) at e.g. -6 °C.
         // Force snow. SKIP explicit freezing-rain codes (56/57/66/67) — legit
-        // supercooled liquid, stays sleet.
+        // supercooled liquid — and sleet (isSleetCode, Met Norway's): a mixed-phase
+        // forecast made as such.
         var freezingRain = (code === 56 || code === 57 || code === 66 || code === 67);
-        if (!isNaN(temp) && temp <= freezing && hasPrecip && !freezingRain)
+        if (!isNaN(temp) && temp <= freezing && hasPrecip && !freezingRain && !isSleetCode(code))
             return 71;                                // → snow icon (71–77 all map to snow)
         // Just above freezing (~33–39 °F / 0–4 °C), a RAIN code is the dubious one:
         // liquid rain at near-freezing amid cold air is really wintry MIX (verified
         // across GFS/ECMWF/ICON/wttr/met.no — they split, two independents said
         // sleet). So a rain/drizzle/shower hour (or a cloudy hour chance-upgraded to
-        // rain) in that band → sleet (66 → wi-sleet). A SNOW code here is left ALONE
-        // — it's a confident snow forecast, so consistent snow runs at 35–38 °F stay
+        // rain) in that band → sleet: 68, or 83 for showers (wi-sleet, "Sleet"). It was
+        // 66 once, whose text is "Freezing rain": rain freezing as it lands, which this
+        // guess never meant; an explicit freezing-rain code stays as it is. A SNOW code
+        // here is left ALONE — it's a confident snow forecast, so consistent snow runs at 35–38 °F stay
         // snow instead of being blanket-converted to sleet. See DEVELOPMENT.
         // Forecast snowfall wins over that guess, though not over an explicit freezing-
         // rain code: the snow rule below was written for just this band, and never
@@ -3651,7 +3992,7 @@ PlasmoidItem {
         var mixCeil = (units === "fahrenheit") ? 39 : 4;
         var rainType = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || chanceUp;
         if (!isNaN(temp) && temp > freezing && temp <= mixCeil && rainType && (!snowing || freezingRain))
-            return 66;                                // → sleet icon (56/57/66/67 all map to sleet)
+            return freezingRain ? code : (code >= 80 && code <= 82) ? 83 : 68;
         // Near freezing, Open-Meteo can return a RAIN weather_code while still
         // forecasting snowfall (cm). The amount is the honest signal, so trust it
         // over a rain/drizzle/showers code and show snow — keeping the icon in
@@ -3680,8 +4021,9 @@ PlasmoidItem {
         // Daytime precip uses SUN-FREE stems (wi-rain/snow/sleet/thunderstorm) so a
         // 100%-overcast rain hour doesn't show a sun. Night keeps wi-night-alt-*, with
         // the moon.
-        // freezing drizzle/rain (56/57/66/67) — the sleet glyph (rain + snowflakes)
-        if (code === 56 || code === 57 || code === 66 || code === 67)
+        // freezing drizzle/rain (56/57/66/67) and sleet (isSleetCode) — the sleet glyph
+        // (rain + snowflakes)
+        if (code === 56 || code === 57 || code === 66 || code === 67 || isSleetCode(code))
             return night ? "wi-night-alt-sleet" : "wi-sleet";
         if (code >= 51 && code <= 67)      return night ? "wi-night-alt-rain" : "wi-rain";
         if (code >= 80 && code <= 82)      return night ? "wi-night-alt-rain" : "wi-rain";
@@ -3704,6 +4046,7 @@ PlasmoidItem {
         // Breeze extension (not in the freedesktop standard set); sparse themes
         // without it fall back to their generic icon — acceptable for the rarer code.
         if (code === 56 || code === 57 || code === 66 || code === 67) return "weather-freezing-rain";
+        if (isSleetCode(code))          return "weather-snow-rain";
         if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "weather-showers";
         return "weather-many-clouds";
     }
@@ -3903,6 +4246,7 @@ PlasmoidItem {
         // Re-check System Tray hosting in case containment wasn't attached at property init.
         if (!inSystemTray && _detectInSystemTray()) inSystemTray = true;
         _syncExtendedTooltip(false);
+        _keepHiddenBackground();
         // The graph zoom used to be a two-way switch; carry a 12-hour choice over to
         // the three-level setting, and clear the old key so this happens only once.
         if (Plasmoid.configuration.simpleHourly) {
@@ -4248,14 +4592,19 @@ PlasmoidItem {
                       : (savedW > 0 ? savedW : (view ? view.implicitWidth : Kirigami.Units.gridUnit * 32))
         implicitHeight: view ? view.implicitHeight : Kirigami.Units.gridUnit * 20
         // On the panel the popup keeps its own sizing. On the DESKTOP a widget has ONE
-        // stored geometry that Plasma only ever grows (never shrinks) — per-layout or
-        // auto-shrink sizing is impossible. We pin the minimum to the content size so
-        // the box is always big enough for the active layout (no graph/pills spilling
-        // past the edge, toolbar stays in the corner); the box settles at the largest
-        // layout's size and both layouts share it. Size is driven by content
-        // (Appearance settings). Panel popup keeps its own implicit sizing.
-        readonly property real _deskW: view ? view.implicitWidth  : Kirigami.Units.gridUnit * 32
-        readonly property real _deskH: view ? view.implicitHeight : Kirigami.Units.gridUnit * 20
+        // stored geometry that Plasma only ever grows (never shrinks). We pin the
+        // minimum to the content size so the box is always big enough for the active
+        // layout (no graph/pills spilling past the edge, toolbar stays in the corner);
+        // each layout's own size comes back on a switch from root's _restoreDesktopSize.
+        // Size is driven by content (Appearance settings). Panel popup keeps its own
+        // implicit sizing.
+        // Never under the view's own minimum, which the popup keeps to as well: the
+        // Forecast view's content alone asks for less width than its header needs, and
+        // a desktop box squeezed to that ran the layout buttons into the header.
+        readonly property real _deskW: view ? Math.max(view.implicitWidth, view.Layout.minimumWidth)
+                                            : Kirigami.Units.gridUnit * 32
+        readonly property real _deskH: view ? Math.max(view.implicitHeight, view.Layout.minimumHeight)
+                                            : Kirigami.Units.gridUnit * 20
         // Not during a switch (_sizedLayout): Plasma grows the popup to a new minimum at
         // once, and the new view showed for a frame at that size before applySize's.
         // In the System Tray, leave minimum size at 0 so the shared tray container isn't forced wide.
@@ -4270,15 +4619,21 @@ PlasmoidItem {
         Layout.preferredHeight: root.planar ? _deskH : _holdH > 0 ? _holdH
                               : (_dragH > 0 ? _dragH : (savedH > 0 ? savedH : implicitHeight))
 
-        // On the desktop the widget floats frameless over the wallpaper, so its text
-        // can wash out on bright/busy backgrounds. Drop a soft shadow behind the whole
-        // view (text + icons) for contrast. Desktop only — the panel popup has its own
-        // background. ponytail: one layer effect instead of a shadow on every label;
-        // the layer re-rasterises with the hero animation, fine for one desktop widget.
-        layer.enabled: root.planar
+        // On the desktop, with its frame faded (Background transparency), the widget
+        // floats over the wallpaper, so its light text can wash out on bright/busy
+        // backgrounds. Drop a soft shadow behind the whole view (text + icons) for
+        // contrast. Dark text gets none: a light halo round it blurred every glyph, and
+        // a light theme's text turns light once the frame is mostly faded (see
+        // desktopLightText). Desktop only — the panel popup has its own background.
+        // ponytail: one layer effect instead of a shadow on every label; the layer
+        // re-rasterises with the hero animation, fine for one desktop widget.
+        layer.enabled: root.planar && root.backgroundOpacity < 1 && !root.lightTheme
         layer.effect: MultiEffect {
             shadowEnabled: true
-            shadowColor: Qt.rgba(0, 0, 0, 0.9)
+            // As strong as the frame is see-through on a dark theme, whose dark frame
+            // helps the light text along; at full strength on a light theme's light
+            // frame, which doesn't.
+            shadowColor: Qt.rgba(0, 0, 0, 0.9 * (root.desktopLightText ? 1 : 1 - root.backgroundOpacity))
             shadowBlur: 0.55
             shadowVerticalOffset: 1
             shadowHorizontalOffset: 0
