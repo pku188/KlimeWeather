@@ -1021,7 +1021,8 @@ PlasmoidItem {
     function airText(a, colored) {
         var v = airIndex(a);
         if (isNaN(v)) return "";
-        return _tint("" + Math.round(v), aqiColors[aqiBand(v)], colored === true) + " (" + aqiLevel(aqiBand(v)) + ")";
+        var s = "" + Math.round(v), b = aqiBand(v);
+        return (colored === true ? _tint(s, aqiColors[b], true) : s) + " (" + aqiLevel(b) + ")";
     }
     // The Detailed view's tooltip: the index, then each pollutant's own index on the
     // same scale and its band — the index is the highest of them, so the list shows
@@ -1105,22 +1106,25 @@ PlasmoidItem {
     // the hourly cards).
     function airNumber(a, colored) {
         var v = airIndex(a);
-        return isNaN(v) ? "" : _tint("" + Math.round(v), aqiColors[aqiBand(v)], colored === true);
+        if (isNaN(v)) return "";
+        var s = "" + Math.round(v);
+        return colored === true ? _tint(s, aqiColors[aqiBand(v)], true) : s;
     }
     // The day's strongest pollen level alone, in its colour when `colored`: "High" (the
     // panel, the hourly cards); "" with none in the air or no data, `none` given: "None".
     function pollenLevelText(list, colored, none) {
         if (!list) return "";
         if (!list.length) return none ? pollenLevel(0) : "";
-        return _tint(pollenLevel(list[0].band), pollenColors[list[0].band], colored === true);
+        var lvl = pollenLevel(list[0].band);
+        return colored === true ? _tint(lvl, pollenColors[list[0].band], true) : lvl;
     }
     // "Birch (High)", "+1" for each other type in the air; the type in its level's colour
     // when `colored`. "None" with no pollen in the air.
     function pollenText(list, colored) {
         if (!list) return "";
         if (!list.length) return pollenLevel(0);
-        var top = list[0];
-        return _tint(pollenName(top.type), pollenColors[top.band], colored === true)
+        var top = list[0], name = pollenName(top.type);
+        return (colored === true ? _tint(name, pollenColors[top.band], true) : name)
              + " (" + pollenLevel(top.band) + ")" + (list.length > 1 ? " +" + (list.length - 1) : "");
     }
     function pollenDetail(s) {
@@ -1170,7 +1174,7 @@ PlasmoidItem {
         // widget's other values)
         var dist = visibilityMiles ? i18nc("a distance in miles", "%1 mi", "" + d)
                                    : i18nc("a distance in kilometres", "%1 km", "" + d);
-        return _tint(dist, visibilityColors[visibilityBand(m)], colored === true);
+        return colored === true ? _tint(dist, visibilityColors[visibilityBand(m)], true) : dist;
     }
 
     // ── Severe-weather alerts (KDE FOSS Public Alert Server, worldwide) ────
@@ -1559,7 +1563,8 @@ PlasmoidItem {
     }
     function sunshineText(sec, day, colored) {
         if (isNaN(sec)) return "";
-        return _tint(sunshineStr(sec), sunshineColor(sec, day), colored === true && sec >= 60);
+        var s = sunshineStr(sec);
+        return (colored === true && sec >= 60) ? _tint(s, sunshineColor(sec, day), true) : s;
     }
     function solarStr(wm2) {
         return isNaN(wm2) ? "" : i18nc("solar irradiance in watts per square metre", "%1 W/m²", Math.round(Math.max(0, wm2)));
@@ -1581,8 +1586,8 @@ PlasmoidItem {
     }
     function solarText(wm2, colored) {
         if (isNaN(wm2)) return "";
-        var r = Math.round(Math.max(0, wm2));
-        return _tint(solarStr(r), solarColor(r), colored === true && r > 0);
+        var r = Math.round(Math.max(0, wm2)), s = solarStr(r);
+        return (colored === true && r > 0) ? _tint(s, solarColor(r), true) : s;
     }
 
     // ── Detailed view hover tooltips ──────────────────────────────────────
@@ -2158,10 +2163,11 @@ PlasmoidItem {
     // while the popup switches to light text (fadedLightText), so the popup's dimmed
     // colour drew their steady pressure arrow light on a light panel.
     function _dim(t, base) {
+        if (_steady.on) return t;
         var c = base === undefined ? _nameColor : Qt.rgba(base.r, base.g, base.b, 0.7);
         return "<font color=\"" + c + "\">" + t + "</font>";
     }
-    function _value(t) { return "<font color=\"" + viewTextColor + "\">" + t + "</font>"; }
+    function _value(t) { return _steady.on ? t : "<font color=\"" + viewTextColor + "\">" + t + "</font>"; }
     // rich-text "Label: value" for a metric id (or "" when unavailable / none).
     // dayIdx (optional) selects the day for the daily-total metrics (snowSum /
     // precipSum) so a scrolling view shows the day in focus. hourSample (optional)
@@ -2169,6 +2175,7 @@ PlasmoidItem {
     // to the scrolled hour, and only that hour's (see _at); without it, current
     // conditions. Defaults to today / now.
     function metricText(id, dayIdx, hourSample) {
+        var colored = !_steady.on && weatherSpecificColors;
         var day = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length) ? dailyData[dayIdx] : null;
         // word for the daily-total labels: "today" for day 0 / unset, else the
         // focused day's name (so a scrolled view reads e.g. "Snowfall (Sun): …")
@@ -2176,41 +2183,41 @@ PlasmoidItem {
         if (id === "feelsLike") {
             var ft = _at(hourSample, "feels", apparentTemp);
             return isNaN(ft) ? "" : _dim(i18n("Feels like: %1",
-                _value(_tint(tempStr(ft), feelsColor(ft), weatherSpecificColors))));
+                _value(colored ? _tint(tempStr(ft), feelsColor(ft), true) : tempStr(ft))));
         }
         if (id === "humidity") {
             var hum = _at(hourSample, "humidity", humidity);
-            return isNaN(hum) ? "" : _dim(i18n("Humidity: %1", _value(humidityText(hum, weatherSpecificColors))));
+            return isNaN(hum) ? "" : _dim(i18n("Humidity: %1", _value(humidityText(hum, colored))));
         }
         if (id === "uv") {
             var uv = _at(hourSample, "uv", uvIndex);
-            return isNaN(uv) ? "" : _dim(i18n("UV Index: %1", _value(uvIndexText(uv, weatherSpecificColors))));
+            return isNaN(uv) ? "" : _dim(i18n("UV Index: %1", _value(uvIndexText(uv, colored))));
         }
         if (id === "dewPoint") {
             var dp = _at(hourSample, "dew", dewPoint);
-            return isNaN(dp) ? "" : _dim(i18n("Dew point: %1", _value(dewPointText(dp, weatherSpecificColors))));
+            return isNaN(dp) ? "" : _dim(i18n("Dew point: %1", _value(dewPointText(dp, colored))));
         }
         // the day's high and low, high first: "H/L: ↑ 18°  ↓ 9°"
         if (id === "hiLo") {
             var dh = day ? day : (dailyData.length ? dailyData[0] : null);
             if (!dh || isNaN(dh.hi) || isNaN(dh.lo)) return "";
-            return _dim(i18n("H/L: %1", _value(_hiLoText(dh.hi, dh.lo, weatherSpecificColors))));
+            return _dim(i18n("H/L: %1", _value(_hiLoText(dh.hi, dh.lo, colored))));
         }
         // the hour's amount, and its chance after a slash: "Precip.: 0.2 mm / 40%"
         if (id === "precipRate") {
             var pr = _at(hourSample, "precipAmt", precipRate);
             if (isNaN(pr)) return "";
             var pc = _hourChance(hourSample);
-            var amt = _value(_precipAmount(pr, weatherSpecificColors));
+            var amt = _value(_precipAmount(pr, colored));
             return _dim(isNaN(pc) ? i18n("Precip.: %1", amt)
                                     : i18n("Precip.: %1 / %2", amt,
-                                           _value(_precipChance(pc, weatherSpecificColors))));
+                                           _value(_precipChance(pc, colored))));
         }
         // the day's total, the day in brackets: "Precip. (Tue): 1.7 mm"
         if (id === "precipSum") {
             var ps = day ? day.precipSum : precipSumToday;
             return isNaN(ps) ? "" : _dim(i18n("Precip. (%1): %2", whenWord,
-                _value(_precipAmount(ps, weatherSpecificColors))));
+                _value(_precipAmount(ps, colored))));
         }
         if (id === "wind") {
             var ws = _at(hourSample, "wind", windSpeed);
@@ -2235,35 +2242,35 @@ PlasmoidItem {
         }
         if (id === "pressure") {
             var pr = _displayPressure(hourSample);
-            return isNaN(pr) ? "" : _dim(i18n("Pressure: %1", _value(pressureWithTrend(pr, hourSample, weatherSpecificColors))));
+            return isNaN(pr) ? "" : _dim(i18n("Pressure: %1", _value(pressureWithTrend(pr, hourSample, colored))));
         }
         if (id === "snowSum") {
             var ss = day ? day.snowSum : snowSumToday;
             return isNaN(ss) ? "" : _dim(i18n("Snowfall (%1): %2", whenWord,
-                _value(_snowAmount(ss, weatherSpecificColors))));
+                _value(_snowAmount(ss, colored))));
         }
         if (id === "sunshine") {
             var ds = day ? day : (dailyData.length ? dailyData[0] : null);
             var sd = ds ? ds.sunshineSec : sunshineToday;
             return isNaN(sd) ? "" : _dim(i18n("Sunshine (%1): %2", whenWord,
-                _value(sunshineText(sd, ds, weatherSpecificColors))));
+                _value(sunshineText(sd, ds, colored))));
         }
         if (id === "solar") {
             var sr = _at(hourSample, "solar", solarRad);
             return isNaN(sr) ? "" : _dim(i18n("Solar radiation: %1",
-                _value(solarText(sr, weatherSpecificColors))));
+                _value(solarText(sr, colored))));
         }
         if (id === "date") return _dim(i18n("Date: %1", _value(dateText(hourSample))));
         if (id === "airQuality") {
-            var aqt = airText(_airAt(hourSample), weatherSpecificColors);
+            var aqt = airText(_airAt(hourSample), colored);
             return aqt ? _dim(i18n("Air quality: %1", _value(aqt))) : "";
         }
         if (id === "visibility") {
-            var vt = visibilityText(_visAt(hourSample), weatherSpecificColors);
+            var vt = visibilityText(_visAt(hourSample), colored);
             return vt ? _dim(i18n("Visibility: %1", _value(vt))) : "";
         }
         if (id === "pollen") {
-            var pt = pollenText(pollenAt(hourSample), weatherSpecificColors);
+            var pt = pollenText(pollenAt(hourSample), colored);
             return pt ? _dim(i18n("Pollen: %1", _value(pt))) : "";
         }
         if (id === "moon") return _dim(i18n("Moon: %1", _value(moonPhaseName(hourSample))));
@@ -2277,8 +2284,8 @@ PlasmoidItem {
             if (!d0 || !d0.sunrise || !d0.sunset) return "";
             var rise = _sunClock(d0.sunrise), set = _sunClock(d0.sunset);
             if (!rise || !set) return "";
-            var up = _tint("↑", sunColor, weatherSpecificColors);
-            var dn = _tint("↓", sunColor, weatherSpecificColors);
+            var up = _tint("↑", sunColor, colored);
+            var dn = _tint("↓", sunColor, colored);
             return up + " " + rise + "&#160;&#160;" + dn + " " + set;
         }
         return "";
@@ -2290,22 +2297,25 @@ PlasmoidItem {
     property double clockMs: Date.now()
     function tickClock() {
         clockMs = Date.now();
-        _steadyClock.ms = clockMs;
+        _steady.ms = clockMs;
         clockTimer.interval = 60000 - (clockMs % 60000) + 20;
         clockTimer.restart();
     }
-    // The clock as a measurement reads it. The widest text an element can show
-    // (HeaderHero.elementsSteadyWidths, DetailedView.textWidths) is worked out over
-    // every hour of the forecast, and the Date, Moon and weather elements read the
-    // clock (isCurrentSample): a binding that reads clockMs runs again on every
-    // tick, so those ran each minute, popup open or not. measureSteady runs `fn`
-    // with the clock read from `ms`, a plain field no binding registers on, which
-    // tickClock keeps current; everything else `fn` reads is followed as before.
-    readonly property var _steadyClock: ({ on: false, ms: Date.now() })
-    function _clock() { return _steadyClock.on ? _steadyClock.ms : clockMs; }
+    // Steady mode for width measurements (HeaderHero.elementsSteadyWidths,
+    // DetailedView.textWidths), which scan every hour of the forecast:
+    //  1) The Date, Moon and weather elements read the clock (isCurrentSample), so
+    //     reading clockMs would re-run them every minute; _clock() reads plain `_steady.ms`
+    //     instead, which tickClock keeps current without registering a binding.
+    //  2) Colours do not change glyph widths, so _dim/_value and metricText/metricParts/
+    //     metricValue skip colour markup and colour-table reads while `_steady.on` is true.
+    //     That keeps width bindings off viewTextColor and weatherSpecificColors — avoiding
+    //     redundant full-forecast scans on colour-scheme switches, transparency threshold
+    //     crossings, and System Tray popup disable/enable toggles.
+    readonly property var _steady: ({ on: false, ms: Date.now() })
+    function _clock() { return _steady.on ? _steady.ms : clockMs; }
     function measureSteady(fn) {
-        _steadyClock.on = true;
-        try { return fn(); } finally { _steadyClock.on = false; }
+        _steady.on = true;
+        try { return fn(); } finally { _steady.on = false; }
     }
     Timer {
         id: clockTimer
@@ -2389,12 +2399,13 @@ PlasmoidItem {
     }
     // `base`, optional: the text colour of a surface other than the popup (see _dim)
     function metricValue(id, dayIdx, hourSample, colored, base) {
+        if (_steady.on) colored = false;
         var day = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length) ? dailyData[dayIdx] : null;
         function hourly(field, fallback) { return _at(hourSample, field, fallback); }
         switch (id) {
         case "feelsLike": {
             var ft = hourly("feels", apparentTemp);
-            return isNaN(ft) ? "" : _tint(tempStr(ft), feelsColor(ft), colored);
+            return isNaN(ft) ? "" : (colored ? _tint(tempStr(ft), feelsColor(ft), true) : tempStr(ft));
         }
         case "humidity": {
             var hum = hourly("humidity", humidity);
@@ -2673,12 +2684,13 @@ PlasmoidItem {
     // total is followed by the day it is for: "1.7 mm (Today)", "(Tue)".
     // `base`, optional: the text colour of a surface other than the popup (see _dim)
     function metricParts(id, dayIdx, hourSample, colored, base) {
+        if (_steady.on) colored = false;
         var day = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length) ? dailyData[dayIdx] : null;
         var whenWord = (dayIdx !== undefined && dayIdx > 0) ? dayName(dayIdx) : i18n("Today");
         switch (id) {
         case "feelsLike": {
             var ft = _at(hourSample, "feels", apparentTemp);
-            return isNaN(ft) ? [] : [_part("thermometer", _tint(tempStr(ft), feelsColor(ft), colored))];
+            return isNaN(ft) ? [] : [_part("thermometer", colored ? _tint(tempStr(ft), feelsColor(ft), true) : tempStr(ft))];
         }
         case "humidity": {
             var hum = _at(hourSample, "humidity", humidity);
@@ -4376,17 +4388,21 @@ PlasmoidItem {
     // panel's reading) just the value.
     function uvIndexText(uv, colored, withLevel) {
         if (isNaN(uv)) return "—";
-        var num = _tint("" + Math.round(uv * 10) / 10, uvColor(uv), colored === true);
+        var s = "" + Math.round(uv * 10) / 10;
+        var num = colored === true ? _tint(s, uvColor(uv), true) : s;
         return withLevel === false ? num : num + " (" + uvLevel(uv) + ")";
     }
     function dewPointText(d, colored, withLevel) {
         if (isNaN(d)) return "—";
-        var num = _tint(tempStr(d), dewColor(d), colored === true);
+        var s = tempStr(d);
+        var num = colored === true ? _tint(s, dewColor(d), true) : s;
         return withLevel === false ? num : num + " (" + dewLevel(d) + ")";
     }
     // humidity, "75%": alone in its colour when `colored`
     function humidityText(h, colored) {
-        return isNaN(h) ? "—" : _tint(Math.round(h) + "%", humidityColor(h), colored === true);
+        if (isNaN(h)) return "—";
+        var s = Math.round(h) + "%";
+        return colored === true ? _tint(s, humidityColor(h), true) : s;
     }
 
     // ── Value colors ──────────────────────────────────────────────────────
@@ -4994,9 +5010,10 @@ PlasmoidItem {
         // shortcuts and need the focus. Not in the System Tray, whose popup is shared
         // with other widgets.
         readonly property bool popupShown: _popupOwnerWin === null || _popupOwnerWin.visible
+        readonly property Item _popupMainItem: _popupOwnerWin ? (_popupOwnerWin.mainItem || null) : null
         Binding {
-            target: fullRep._popupOwnerWin ? (fullRep._popupOwnerWin.mainItem || null) : null
-            when: target !== null
+            target: fullRep._popupMainItem
+            when: fullRep._popupMainItem !== null
             property: "enabled"
             value: true
             restoreMode: Binding.RestoreBindingOrValue

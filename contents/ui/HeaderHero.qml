@@ -113,10 +113,11 @@ RowLayout {
     readonly property real rowHeight: rowProbe.implicitHeight
     readonly property real windRowHeight: Math.max(rowHeight, weatherRoot ? weatherRoot.windArrowSize : 21)
     // An element as the column prints it, for measuring: its text, or in the icon style
-    // its parts (JSON, so identical readings are measured once).
+    // its parts (JSON, so identical readings are measured once). Uncoloured so width
+    // measurement never depends on theme or weather-specific colours (see measureSteady).
     function _reading(id, day, sample) {
         if (!weatherRoot.elementsAsIcons) return weatherRoot.metricText(id, day, sample);
-        var p = weatherRoot.metricParts(id, day, sample, true);
+        var p = weatherRoot.metricParts(id, day, sample, false);
         return p.length ? JSON.stringify(p) : "";
     }
     // the width of an icon-style element (ElementReading): an icon slot and its value
