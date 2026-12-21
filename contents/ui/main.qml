@@ -1193,8 +1193,15 @@ PlasmoidItem {
     }
     // alerts at or above the user's minimum severity — the filtered view that
     // drives the banner + tooltip. weatherAlerts holds the FULL fetched set, so
-    // changing minAlertRank re-filters live without waiting for the next fetch.
+    // changing minAlertRank re-filters live without waiting for the next fetch. The
+    // most severe first, then by when they start (the server's list has no order).
     readonly property var displayAlerts: weatherAlerts.filter(function (a) { return root._alertShown(a); })
+                                                      .sort(root._alertOrder)
+    function _alertOrder(a, b) {
+        function start(x) { return new Date(x.starts).getTime() || x.sent || 0; }
+        return root.alertRank(b.severity) - root.alertRank(a.severity) || start(a) - start(b)
+            || String(a.event).localeCompare(String(b.event));
+    }
     function _alertShown(a) {
         if (alertRank(a.severity) < minAlertRank) return false;
         // CAP urgency "Past" = responsive action no longer required. GDACS never sets an
@@ -1213,23 +1220,21 @@ PlasmoidItem {
         }
         return true;
     }
-    // drives the header banner
-    readonly property var topAlert: {
-        if (!displayAlerts.length) return null;
-        var best = displayAlerts[0];
-        for (var i = 1; i < displayAlerts.length; ++i)
-            if (alertRank(displayAlerts[i].severity) > alertRank(best.severity)) best = displayAlerts[i];
-        return best;
-    }
+    // drives the header banner: the most severe, the first in displayAlerts
+    readonly property var topAlert: displayAlerts.length ? displayAlerts[0] : null
     // short text: "Heat Advisory until Fri 8:00 PM"
     function alertText(a) {
         if (!a) return "";
         var t = a.event;
-        if (a.ends) {
-            var d = new Date(a.ends);
-            if (!isNaN(d.getTime())) t += " " + i18n("until %1", d.toLocaleString(Qt.locale(), use24Hour ? "ddd H:mm" : "ddd h:mm AP"));
-        }
+        var until = alertEnds(a);
+        if (until) t += " " + i18n("until %1", until);
         return t;
+    }
+    // when an alert ends, on the location's clock as the forecast's times are ("" if
+    // it doesn't say): an alert for Los Angeles ends at its time there, not the viewer's
+    function alertEnds(a) {
+        var ms = a && a.ends ? new Date(a.ends).getTime() : NaN;
+        return isNaN(ms) ? "" : locAt(ms).toLocaleString(Qt.locale(), use24Hour ? "ddd H:mm" : "ddd h:mm AP");
     }
     // NWS descriptions are hard-wrapped at ~65 cols; every wrap is a \n. Join those
     // continuation lines back into flowing text (the Label wraps it), but keep "*"/"-"
@@ -1243,21 +1248,19 @@ PlasmoidItem {
         }
         return out;
     }
-    // full alert text for the hover tooltip: top alert's headline + description +
-    // instruction, then every other active alert as a one-liner. No caps — the
-    // point-in-polygon filter keeps the set small (only alerts covering us).
-    function alertDetail() {
-        var top = topAlert;   // updates after displayAlerts: null for a moment
-        if (!displayAlerts.length || !top) return "";
-        var s = top.headline;
-        if (top.description) s += "\n\n" + _flowAlert(top.description);
-        if (top.instruction) s += "\n\n" + _flowAlert(top.instruction);
-        if (displayAlerts.length > 1) {
-            s += "\n\n" + i18n("Also active:");
-            for (var i = 0; i < displayAlerts.length; ++i)
-                if (displayAlerts[i] !== top) s += "\n• " + alertText(displayAlerts[i]);
-        }
-        return s;
+    // the areas an alert was issued for, as the hover box names them ("" without any)
+    function alertAreas(a) {
+        return a && a.areas && a.areas.length ? i18n("Issued for: %1", a.areas.join("; ")) : "";
+    }
+    // an alert's description and instruction, flowed: the body of its text in the hover
+    // box, and what tells two alerts' texts apart there (NWS writes one text for all the
+    // hazards of a zone: a Freeze Watch and a Frost Advisory can share it word for word)
+    function alertBody(a) {
+        if (!a) return "";
+        var parts = [];
+        if (a.description) parts.push(_flowAlert(a.description));
+        if (a.instruction) parts.push(_flowAlert(a.instruction));
+        return parts.join("\n\n");
     }
 
     // Weather Elements: up to 4 user-selected metric lines beside the temperature.
@@ -3775,22 +3778,40 @@ PlasmoidItem {
     // expire (KMI/Belgium: 7 of one rain warning). So of the alerts with the same event
     // and headline whose times overlap, only the newest <sent> stays. Overlapping only:
     // DWD's headline doesn't name the place or the night ("Amtliche WARNUNG vor
-    // FROST"), and tonight's frost must not hide behind tomorrow night's.
+    // FROST"), and tonight's frost must not hide behind tomorrow night's. A copy that
+    // goes gives the one kept its area names: NWS sends one copy per forecast zone
+    // (seven of one Wind Advisory around Los Angeles), and the box names them all.
     function _newestVersions(list) {
-        // an alert's time: from its onset (else when it was sent) until it expires
-        // (open-ended without an <expires>)
+        // an alert's time: from its onset (else when it was sent) until the event ends
+        // (else the message expires; open-ended without either). One that would end
+        // before it starts (a NWS watch sent days ahead expires at the next update) is
+        // its onset alone, which still meets a span around it, or its own twin.
         function from(a)  { return new Date(a.starts).getTime() || a.sent; }
-        function until(a) { return new Date(a.expires).getTime() || Infinity; }
-        var byNewest = list.slice().sort(function (a, b) { return b.sent - a.sent; });
+        function until(a) {
+            return Math.max(new Date(a.eventEnd).getTime() || new Date(a.expires).getTime() || Infinity, from(a));
+        }
+        function overlap(a, b) {
+            var af = from(a), au = until(a), bf = from(b), bu = until(b);
+            if (af === au || bf === bu) return af <= bu && bf <= au;
+            return af < bu && bf < au;
+        }
+        // newest first; copies sent together in id order, so a refresh keeps the same one
+        var byNewest = list.slice().sort(function (a, b) {
+            return b.sent - a.sent || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+        });
         var kept = [];
         byNewest.forEach(function (a) {
-            var superseded = kept.some(function (k) {
-                return k.event === a.event && k.headline === a.headline
-                    && from(a) < until(k) && from(k) < until(a);
-            });
-            if (!superseded) kept.push(a);
+            for (var i = 0; i < kept.length; ++i) {
+                var k = kept[i];
+                if (k.event === a.event && k.headline === a.headline && overlap(a, k)) {
+                    (a.areas || []).forEach(function (n) { if (k.areas.indexOf(n) < 0) k.areas.push(n); });
+                    return;
+                }
+            }
+            // a copy, so the merged names stay out of _alertCache's parsed alerts
+            kept.push(Object.assign({}, a, { areas: (a.areas || []).slice() }));
         });
-        return list.filter(function (a) { return kept.indexOf(a) >= 0; });
+        return kept;
     }
     // ── Alert notifications ───────────────────────────────────────────────
     // "Notify about new alerts" (General): every alert the widget shows goes to
@@ -3834,11 +3855,7 @@ PlasmoidItem {
         // and the start of the description, the rest a click away in the popup
         var lines = [];
         if (a.headline && a.headline !== a.event) lines.push(a.headline);
-        var until = "";
-        if (a.ends) {
-            var d = new Date(a.ends);
-            if (!isNaN(d.getTime())) until = d.toLocaleString(Qt.locale(), use24Hour ? "ddd H:mm" : "ddd h:mm AP");
-        }
+        var until = alertEnds(a);
         lines.push(until ? i18n("%1, until %2", locationShortName, until) : locationShortName);
         var desc = a.description ? _flowAlert(a.description) : "";
         if (desc.length > 300) desc = desc.substring(0, 300).replace(/\s+\S*$/, "") + "…";
@@ -3916,20 +3933,44 @@ PlasmoidItem {
             if (lang === "en" && !english) english = infos[i];
         }
         var blk = chosen || english || infos[0];
-        // Local point-in-polygon filter: if the block carries polygon geometry, drop
-        // the alert unless our EXACT point is inside one. Kills neighbour-area false
-        // positives (a watch clipping the coarse query box). Geocode-only blocks have
-        // no polygon to test → fall through and stay (box behaviour, can't do better).
-        var polys = blk.match(/<polygon>[\s\S]*?<\/polygon>/g);
-        if (polys && polys.length) {
-            var plat = Plasmoid.configuration.latitude;
-            var plon = Plasmoid.configuration.longitude;
-            var inAny = false;
-            for (var p = 0; p < polys.length; ++p)
-                if (root._pointInRing(plon, plat, polys[p])) { inAny = true; break; }
-            if (!inAny) return null;
+        // Local point-in-polygon filter, area by area: if the block carries polygon
+        // geometry, drop the alert unless our EXACT point is inside one. Kills
+        // neighbour-area false positives (a watch clipping the coarse query box).
+        // Geocode-only areas have no polygon to test → they stay (box behaviour,
+        // can't do better). The names of the areas that count are kept for the hover
+        // box: the server gives NWS alerts their whole county's outline (from the SAME
+        // code), not their zone's, so in Los Angeles every zone of the county passes,
+        // and only the name tells which part of it an alert is for.
+        var plat = Plasmoid.configuration.latitude;
+        var plon = Plasmoid.configuration.longitude;
+        var areas = blk.match(/<area\b[\s\S]*?<\/area>/g) || [blk];
+        var hit = [], open = [], polygons = false, inAny = false, hasOpen = false;
+        function addAreaNames(dst, raw) {
+            if (!raw) return;
+            var parts = raw.split(/\s*;\s*/);
+            for (var k = 0; k < parts.length; ++k) {
+                var s = parts[k].trim();
+                if (s && dst.indexOf(s) < 0) dst.push(s);
+            }
         }
+        for (var r = 0; r < areas.length; ++r) {
+            var name = root._capTag(areas[r], "areaDesc");
+            var polys = areas[r].match(/<polygon>[\s\S]*?<\/polygon>/g);
+            if (!polys || !polys.length) { hasOpen = true; addAreaNames(open, name); continue; }
+            polygons = true;
+            for (var p = 0; p < polys.length; ++p)
+                if (root._pointInRing(plon, plat, polys[p])) { inAny = true; addAreaNames(hit, name); break; }
+        }
+        if (polygons && !inAny && !hasOpen) return null;
+        var names = inAny ? hit : open;
         var ev = root._capTag(blk, "event");
+        var onset = root._capTag(blk, "onset");
+        var expires = root._capTag(blk, "expires");
+        // when the event itself ends: <expires> is when the MESSAGE runs out, and NWS
+        // sets it to the next update, so a watch sent days ahead even expires before its
+        // onset. NWS says the event's end in this parameter; other senders mean both.
+        var rawEventEnd = root._capParam(blk, "eventEndingTime");
+        var eventEnd = rawEventEnd && !isNaN(new Date(rawEventEnd).getTime()) ? rawEventEnd : "";
         // Some senders tag their lowest "green / no action" level Moderate in <severity>
         // (KMI Belgium's awareness_level "1; Green; Minor", GDACS's alertlevel "Green"),
         // which would headline it as a real warning. Trust the colour: green → Minor.
@@ -3940,9 +3981,11 @@ PlasmoidItem {
             severity:    green ? "Minor" : (root._capTag(blk, "severity") || "Unknown"),
             urgency:     root._capTag(blk, "urgency"),
             headline:    root._capTag(blk, "headline") || ev,
-            starts:      root._capTag(blk, "onset") || root._capTag(blk, "effective") || "",   // for _newestVersions
-            ends:        root._capTag(blk, "expires") || root._capTag(blk, "onset") || "",
-            expires:     root._capTag(blk, "expires") || "",   // real CAP <expires>, for the expiry filter (ends may fall back to onset)
+            areas:       names,   // the <areaDesc>s around us (or all, without polygons)
+            starts:      onset || root._capTag(blk, "effective") || "",   // for _newestVersions and the order
+            eventEnd:    eventEnd,   // NWS's end of the event ("" elsewhere), for _newestVersions
+            ends:        eventEnd || expires || onset || "",   // the "until" shown
+            expires:     expires || "",   // real CAP <expires>, for the expiry filter (ends may fall back to onset)
             description: root._capTag(blk, "description") || "",
             instruction: root._capTag(blk, "instruction") || ""
         };
@@ -5323,19 +5366,28 @@ PlasmoidItem {
         // popup's own item (fullRepHover), not from here: a HoverHandler on an item
         // over the others takes the hover from every button under it, and their hover
         // backgrounds went.
-        MouseArea {
-            id: layoutWheelCatcher
+        // Switched on and off as an Item: a MouseArea's own `enabled` only turns its
+        // mouse handling off and leaves the item in place, and every MouseArea has an
+        // arrow cursor from the start, so the idle catcher put the arrow over the whole
+        // popup, over the alert box's links and the graph's hand alike. A disabled Item
+        // has no say in the cursor. (The MouseArea keeps its arrow while it catches: in
+        // Qt 6.12 a cursor is also what makes its reach past the popup count.)
+        Item {
             anchors.fill: parent
             anchors.margins: (root.planar || root.inSystemTray) ? 0 : -Kirigami.Units.gridUnit * 200
             z: 1000
             enabled: root.layoutWheelHeld
-            acceptedButtons: Qt.NoButton
-            property real acc: 0   // the notch in progress (see wheel.js)
-            onWheel: (wheel) => {
-                wheel.accepted = true;
-                var ad = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
-                var dir = Wheel.step(layoutWheelCatcher, ad);
-                if (dir !== 0) root.stepLayout(dir);
+            MouseArea {
+                id: layoutWheelCatcher
+                anchors.fill: parent
+                acceptedButtons: Qt.NoButton
+                property real acc: 0   // the notch in progress (see wheel.js)
+                onWheel: (wheel) => {
+                    wheel.accepted = true;
+                    var ad = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
+                    var dir = Wheel.step(layoutWheelCatcher, ad);
+                    if (dir !== 0) root.stepLayout(dir);
+                }
             }
         }
         // Lets go of layoutWheelHeld once the pointer moves. Only a move does: hover

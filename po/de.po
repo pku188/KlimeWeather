@@ -1958,9 +1958,21 @@ msgstr "%1 km"
 msgid "until %1"
 msgstr "bis %1"
 
-#: contents/ui/main.qml:916
+#: contents/ui/AlertIndicator.qml:116
 msgid "Also active:"
 msgstr "Außerdem aktiv:"
+
+#: contents/ui/main.qml:1253
+msgid "Issued for: %1"
+msgstr "Gilt für: %1"
+
+#: contents/ui/AlertIndicator.qml:125
+msgid "%1 · same text as above"
+msgstr "%1 · gleicher Text wie oben"
+
+#: contents/ui/AlertIndicator.qml:125
+msgid "Same text as above"
+msgstr "Gleicher Text wie oben"
 
 #: contents/ui/main.qml:1369
 msgctxt "@label snowfall too little to give as a figure"

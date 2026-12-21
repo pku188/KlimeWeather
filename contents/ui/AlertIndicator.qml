@@ -2,9 +2,11 @@
  * Severe-weather alert indicator — a severity-coloured warning mark (its own SVG,
  * contents/icons/alert.svg) shown left of the location in the header when the alert
  * feed has an active alert, as large as the toolbar's icons (Appearance → Common →
- * Toolbar icon size). Hover shows the full alert headline + description: its text
- * selectable (and copied as it is selected, for a middle-click paste), its web
- * addresses links that open in the browser.
+ * Toolbar icon size). Hover shows the most severe alert's whole text (headline, the
+ * areas it was issued for, description and instruction), then every other active
+ * alert as a link: a click on one shows its whole text in place of the first, until
+ * the box closes. The text is selectable (and copied as it is selected, for a
+ * middle-click paste), its web addresses links that open in the browser.
  *
  * That tooltip is an item drawn in the view's WeatherToolbar, placed under the mark,
  * not a QQC2 ToolTip: those rely on Qt flipping them below a control in the popup's
@@ -56,6 +58,8 @@ Kirigami.Icon {
     }
     Timer { id: showTimer; interval: 150; onTriggered: indicator._tipShown = true }
     Timer { id: hideTimer; interval: 130; onTriggered: indicator._tipShown = false }
+    // a box that opens again starts at the most severe alert
+    on_TipShownChanged: if (!_tipShown) pickedId = ""
 
     // At once, with the popup closing or the layout switching away, and on Escape.
     function _hideTip() {
@@ -73,16 +77,70 @@ Kirigami.Icon {
         function onEscapePressed() { indicator._hideTip(); }
     }
 
-    // The alert's text as rich text: the rest escaped, the line breaks kept, and each
-    // web address a link in `linkColor` (the punctuation that ends a sentence after one
-    // left out).
-    function _richDetail(t, linkColor) {
-        var esc = String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        esc = esc.replace(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'])/g,
-                          '<a href="$1" style="color:' + linkColor + '">$1</a>');
-        return esc.replace(/\n/g, "<br>");
+    // The alerts in the box, the most severe first, and the one whose whole text shows:
+    // the one picked from the list under it, else the first. Picked by id, as a refresh
+    // brings new alert objects.
+    readonly property var _alerts: weatherRoot ? weatherRoot.displayAlerts : []
+    property string pickedId: ""
+    readonly property var shownAlert: {
+        for (var i = 0; i < _alerts.length; ++i)
+            if (_alerts[i].id && _alerts[i].id === pickedId) return _alerts[i];
+        return _alerts.length ? _alerts[0] : null;
     }
-    readonly property string _detail: weatherRoot ? weatherRoot.alertDetail() : ""
+    // the links that pick an alert, told apart from the web addresses in the text
+    readonly property string _pickScheme: "klimeweather-alert:"
+
+    function _escape(t) {
+        return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    // Text as rich text: the rest escaped, the line breaks kept, and each web address a
+    // link in `linkColor` (the punctuation that ends a sentence after one left out).
+    function _richText(t, linkColor) {
+        return _escape(t).replace(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'])/g,
+                                  '<a href="$1" style="color:' + linkColor + '">$1</a>')
+                         .replace(/\n/g, "<br>");
+    }
+    // The box's rich text: the shown alert's headline, its areas (dimmed), description
+    // and instruction; then the others, each a link (with its "until") and under it a
+    // dimmed line, set in by the bullet: its areas, and whether its text is the one above.
+    function _richDetail(linkColor, dimColor, bulletWidth) {
+        var a = shownAlert, w = weatherRoot;
+        if (!a || !w) return "";
+        var dim = '<span style="color:' + dimColor + '">';
+        var s = _richText(a.headline, linkColor);
+        var areas = w.alertAreas(a);
+        if (areas) s += "<br>" + dim + _escape(areas) + "</span>";
+        var body = w.alertBody(a);
+        if (body) s += "<br><br>" + _richText(body, linkColor);
+        if (_alerts.length > 1) {
+            s += "<br><br>" + _escape(i18n("Also active:"));
+            for (var i = 0; i < _alerts.length; ++i) {
+                var o = _alerts[i];
+                if (o === a) continue;
+                s += '<div style="margin-top:' + Kirigami.Units.smallSpacing + 'px">'
+                   + '<span style="color:' + w.alertColor(o.severity) + '">•</span> <a href="'
+                   + _pickScheme + encodeURIComponent(o.id) + '" style="color:' + linkColor
+                   + '; text-decoration:none">' + _escape(w.alertText(o)) + "</a></div>";
+                var note = (o.areas || []).join("; ");
+                if (body && w.alertBody(o) === body)
+                    note = note ? i18n("%1 · same text as above", note) : i18n("Same text as above");
+                if (note)
+                    s += '<div style="margin-left:' + Math.round(bulletWidth) + 'px">' + dim + _escape(note) + "</span></div>";
+            }
+        }
+        return s;
+    }
+    // Every alert's text, one line each, which the box measures its width on: the
+    // widest of them all, so it keeps its width as another alert is picked.
+    readonly property string _measureText: {
+        var w = weatherRoot, lines = [];
+        if (!w) return "";
+        for (var i = 0; i < _alerts.length; ++i) {
+            var o = _alerts[i];
+            lines.push(o.headline, w.alertAreas(o), w.alertBody(o), "• " + w.alertText(o), (o.areas || []).join("; "));
+        }
+        return lines.join("\n");
+    }
 
     Loader {
         id: tipLoader
@@ -110,6 +168,10 @@ Kirigami.Icon {
             Kirigami.Theme.inherit: false
 
             visible: indicator._tipShown
+            // Hold the tallest content height reached while open so switching from a
+            // tall alert to a shorter one doesn't shrink the box out from under the
+            // pointer that just clicked the link at the bottom; resets on close.
+            property real _peakH: 0
             width: Math.ceil(content.width) + pad * 2
             height: Math.ceil(content.height) + pad * 2
 
@@ -122,7 +184,14 @@ Kirigami.Icon {
                 x = Math.max(windowOrigin.x + margin, Math.min(windowOrigin.x + windowWidth - margin - width, cx));
                 y = Math.round(p.y + indicator.height + gap);
             }
-            onVisibleChanged: if (visible) place()
+            onVisibleChanged: {
+                if (visible) {
+                    _peakH = Math.max(_peakH, tipText.implicitHeight);
+                    place();
+                } else {
+                    _peakH = 0;
+                }
+            }
             onWidthChanged: if (visible) place()
             MoveWatcher {
                 item: tip.visible ? indicator : null
@@ -163,14 +232,20 @@ Kirigami.Icon {
                 width: Math.max(Kirigami.Units.gridUnit,
                                 Math.min(measure.implicitWidth, Kirigami.Units.gridUnit * 19, tip.roomWidth))
                 height: Math.max(Kirigami.Units.gridUnit,
-                                 Math.min(tipText.implicitHeight, Kirigami.Units.gridUnit * 22, tip.roomHeight))
+                                 Math.min(Math.max(tipText.implicitHeight, tip._peakH), Kirigami.Units.gridUnit * 22, tip.roomHeight))
                 // the text's width on one line, which the wrapped text below can't tell
                 Text {
                     id: measure
                     visible: false
-                    text: indicator._detail
+                    text: indicator._measureText
                     textFormat: Text.PlainText
                     font: tipText.font
+                }
+                // the bullet's width, which sets the line under each listed alert in
+                TextMetrics {
+                    id: bullet
+                    font: tipText.font
+                    text: "• "
                 }
                 ScrollView {
                     id: tipScroll
@@ -185,12 +260,19 @@ Kirigami.Icon {
                         selectByMouse: true
                         textFormat: TextEdit.RichText
                         wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
-                        text: indicator._richDetail(indicator._detail, Kirigami.Theme.linkColor)
+                        text: indicator._richDetail(Kirigami.Theme.linkColor, Kirigami.Theme.disabledTextColor,
+                                                    bullet.advanceWidth)
+                        onImplicitHeightChanged: if (tip.visible && implicitHeight > tip._peakH) tip._peakH = implicitHeight
                         font: Kirigami.Theme.defaultFont
                         color: Kirigami.Theme.textColor
                         selectionColor: Kirigami.Theme.highlightColor
                         selectedTextColor: Kirigami.Theme.highlightedTextColor
-                        onLinkActivated: (link) => Qt.openUrlExternally(link)
+                        onLinkActivated: (link) => {
+                            if (link.indexOf(indicator._pickScheme) !== 0) { Qt.openUrlExternally(link); return; }
+                            indicator.pickedId = decodeURIComponent(link.substring(indicator._pickScheme.length));
+                            // the picked alert's text starts at the top
+                            tipScroll.contentItem.contentY = 0;
+                        }
                         HoverHandler { cursorShape: tipText.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
                     }
                 }
