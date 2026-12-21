@@ -4981,6 +4981,26 @@ PlasmoidItem {
             var win = fullRep.Window.window;
             return (win && win.appletInterface === root) ? win : null;
         }
+        // Plasma (6.8's CompactApplet) disables a popup's whole content while the popup is
+        // closed. A disabled item gets the greyed-out palette, so every close and every
+        // open recoloured each label, icon and canvas of all three layouts and measured
+        // the text columns again, only to end on the colours it started from: 50-70 ms
+        // of the click, before the popup showed at all. Kept enabled, it opens in under
+        // 10 ms. Plasma does it for QTBUG-146992: a closed popup can count as the active
+        // window, and a keyboard shortcut in it then clashes with the same one in the
+        // popup that is open. The only ones here are the Alt+letter shortcuts of buttons
+        // with a text, the notices' below, which go off with popupShown instead (as any
+        // button with a text added to the popup has to). handleKey's keys are no
+        // shortcuts and need the focus. Not in the System Tray, whose popup is shared
+        // with other widgets.
+        readonly property bool popupShown: _popupOwnerWin === null || _popupOwnerWin.visible
+        Binding {
+            target: fullRep._popupOwnerWin ? (fullRep._popupOwnerWin.mainItem || null) : null
+            when: target !== null
+            property: "enabled"
+            value: true
+            restoreMode: Binding.RestoreBindingOrValue
+        }
         // The popup's background, faded by Background transparency (the desktop's
         // frame is root.desktopFrame). Plasma's popup window draws it as an item of its
         // own beside the popup's content (mainItem) — the only other child of the
@@ -5314,6 +5334,7 @@ PlasmoidItem {
                 anchors.margins: Kirigami.Units.largeSpacing
                 z: 100
                 visible: !root.hasLocation
+                enabled: fullRep.popupShown   // its button's shortcut (see popupShown)
                 type: Kirigami.MessageType.Information
                 text: i18n("No location set. Open settings to choose where to show the weather.")
                 actions: [
@@ -5335,6 +5356,7 @@ PlasmoidItem {
                 anchors.margins: Kirigami.Units.largeSpacing
                 z: 100
                 visible: root.hasLocation && root.weatherCode < 0 && root.fetchFailing
+                enabled: fullRep.popupShown   // its button's shortcut (see popupShown)
                 type: Kirigami.MessageType.Warning
                 text: i18n("Can't reach %1 yet. Retrying automatically.", root.provider ? root.provider.displayName : "")
                 actions: [
