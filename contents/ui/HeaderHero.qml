@@ -39,7 +39,9 @@ RowLayout {
     // enough that the location, day buttons and source sit right after it, they
     // otherwise moved with every reading — a hover across the graph slid them back
     // and forth. Worked out once per forecast and settings change, and only while
-    // the header is shown (the layout warming up in the background skips it).
+    // the header is shown (the layout warming up in the background skips it): hidden,
+    // it keeps its widths, and measures again once shown only if something they depend
+    // on has changed meanwhile (see DetailedView.textWidths).
     // On the steady clock (main.qml's measureSteady): the Date element's readings
     // read the clock, which made this run again every minute. It reads the font too,
     // so a new font measures again: advanceWidth() is a function call, which a
@@ -50,16 +52,25 @@ RowLayout {
     // arrow included, 0 for an element with nothing to show), so the lines right of
     // the column can stay clear of just the elements beside them (elementsEndAt).
     readonly property var elementsSteadyWidths: {
-        var _font = elementsFont.font;
+        var _turn = _measureTurn, _font = elementsFont.font;
+        if (!_widthHeld.shown) { _widthHeld.stale = true; return _widthHeld.last; }
         if (weatherRoot && weatherRoot.applyingWeather) return _widthHeld.last;
         var w = weatherRoot ? weatherRoot.measureSteady(_measureElements) : [];
         _widthHeld.last = w;
+        _widthHeld.stale = false;
         return w;
     }
     readonly property real elementsSteadyWidth: Math.max.apply(null, [0].concat(elementsSteadyWidths))
-    readonly property var _widthHeld: ({ last: [] })
+    readonly property var _widthHeld: ({ last: [], shown: false, stale: true })
+    property int _measureTurn: 0   // a step makes elementsSteadyWidths run again
+    function _syncMeasuring() {
+        _widthHeld.shown = visible;
+        if (visible && _widthHeld.stale) ++_measureTurn;
+    }
+    onVisibleChanged: _syncMeasuring()
+    Component.onCompleted: _syncMeasuring()
     function _measureElements() {
-        if (!weatherRoot || !visible || !metrics || !metrics.length) return [];
+        if (!weatherRoot || !metrics || !metrics.length) return [];
         var hours = readingHours || [], days = Math.min(readingDays, weatherRoot.dailyData.length);
         var gap = Kirigami.Units.smallSpacing, widths = [], icons = weatherRoot.elementsAsIcons;
         for (var m = 0; m < metrics.length; ++m) {

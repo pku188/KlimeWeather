@@ -73,11 +73,8 @@ Item {
         if (onScreen && !iconsLive) iconsLiveTimer.restart();
     }
     signal entrance()
-    // Holds textWidths until all child FontMetrics/rows/dayCount bindings settle
-    // at Component.onCompleted so cold creation measures once instead of 4×.
-    property bool _ready: false
     Component.onCompleted: {
-        _ready = true;
+        _syncMeasuring();
         if (visible) Qt.callLater(dv._playEntrance);
     }
     onOnScreenChanged: {
@@ -90,6 +87,7 @@ Item {
     }
     // shown, it comes in; left, it is back at the current hour for the next time
     onVisibleChanged: {
+        _syncMeasuring();
         if (visible) {
             _playEntrance();
         } else {
@@ -207,18 +205,30 @@ Item {
     // While main.qml writes a forecast (applyingWeather) it answers with the widths it
     // has: reading nothing else then, it measures once when the forecast is in, rather
     // than once for each value written.
+    // Hidden, it keeps the widths too, and measures again once shown only if something
+    // they depend on has changed meanwhile (`stale`: this ran while hidden). It used to
+    // read `visible`, so every switch to this layout, and every opening of the System
+    // Tray's popup, measured the whole forecast again. `shown` is a plain field for that
+    // reason, set by _syncMeasuring; false until the view is complete, so that creating
+    // it measures once, with the fonts, rows and dayCount settled, rather than 4×.
     readonly property var textWidths: {
-        if (!_ready) return _widthsHeld.last;
-        var _fonts = [labelFont.font, valueFont.font];
+        var _turn = _measureTurn, _fonts = [labelFont.font, valueFont.font];
+        if (!_widthsHeld.shown) { _widthsHeld.stale = true; return _widthsHeld.last; }
         if (weatherRoot && weatherRoot.applyingWeather) return _widthsHeld.last;
         var w = weatherRoot ? weatherRoot.measureSteady(_measureTexts) : ({});
         _widthsHeld.last = w;   // a plain object's field: no change signal, no loop
+        _widthsHeld.stale = false;
         return w;
     }
-    readonly property var _widthsHeld: ({ last: ({}) })
+    readonly property var _widthsHeld: ({ last: ({}), shown: false, stale: true })
+    property int _measureTurn: 0   // a step makes textWidths run again
+    function _syncMeasuring() {
+        _widthsHeld.shown = visible;
+        if (visible && _widthsHeld.stale) ++_measureTurn;
+    }
     function _measureTexts() {
         var out = {};
-        if (!weatherRoot || !visible) return out;
+        if (!weatherRoot) return out;
         var days = weatherRoot.dailyData || [];
         var nDays = Math.min(dayCount, days.length);
         var cutoff = nDays > 0 ? days[nDays - 1].date : "";

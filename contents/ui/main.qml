@@ -2309,8 +2309,8 @@ PlasmoidItem {
     //  2) Colours do not change glyph widths, so _dim/_value and metricText/metricParts/
     //     metricValue skip colour markup and colour-table reads while `_steady.on` is true.
     //     That keeps width bindings off viewTextColor and weatherSpecificColors — avoiding
-    //     redundant full-forecast scans on colour-scheme switches, transparency threshold
-    //     crossings, and System Tray popup disable/enable toggles.
+    //     redundant full-forecast scans on the first open (the popup's colours settle in
+    //     steps), colour-scheme switches and transparency threshold crossings.
     readonly property var _steady: ({ on: false, ms: Date.now() })
     function _clock() { return _steady.on ? _steady.ms : clockMs; }
     function measureSteady(fn) {
