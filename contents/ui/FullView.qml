@@ -24,6 +24,13 @@ Item {
     property int leadDay: 0
     property int chosenDay: -1
     readonly property int selectedDay: (chosenDay >= 0 && chosenDay < dayTabsRep.count) ? chosenDay : leadDay
+    // The date picked: chosenDay counts from the forecast's first day, which moves on
+    // with the first forecast fetched after midnight (onDailyDataChanged below).
+    property string _chosenDate: ""
+    onChosenDayChanged: {
+        var d = weatherRoot && chosenDay >= 0 ? weatherRoot.dailyData[chosenDay] : null;
+        _chosenDate = d ? d.date : "";
+    }
     // hour whose card the pointer is over, so the header's Weather Elements read it
     // like the graph scrubs: its hour, and for the day-based ones (precip/snow totals,
     // sun, high/low) its day. null when not hovering, so they fall back to the active
@@ -69,11 +76,13 @@ Item {
     // a day-break divider in view leaves a small remainder, but the common
     // resting view (today, no midnight in frame) fills cleanly.
     readonly property int hourCardBaseW: Math.round(Kirigami.Units.gridUnit * 5.9)
-    readonly property int hourCardCount: {
-        var avail = hourlyFlick.width;
+    // How many is a function of the width, as a deal needs it for one the strip doesn't
+    // have yet (redeal).
+    function _cardCountIn(avail) {
         if (avail <= 0) return 1;
         return Math.max(1, Math.round(avail / (hourCardBaseW + hourGapBase)));
     }
+    readonly property int hourCardCount: _cardCountIn(hourlyFlick.width)
     readonly property int hourCardW: {
         var avail = hourlyFlick.width;
         if (avail <= 0) return hourCardBaseW;
@@ -90,18 +99,25 @@ Item {
     readonly property int  dealDuration: Math.max(0, Math.round(dealDurationBase * dealPercent))
     readonly property int  dealStagger:  Math.max(0, Math.round(dealStaggerBase  * dealPercent))
     // How wide the strip will be once the popup has this layout's size: its saved width
-    // (detailPopupWidth, the popup's content) less this view's sides, 0 before one is
-    // saved. A switch from another layout shows this view, and so deals its cards,
-    // while the popup still has that layout's size: judged by the strip's width then
-    // (574 px from the graph's 620), only the cards that fitted it dealt, and the ones
-    // the larger popup showed a moment later were already at rest.
+    // (detailPopupWidth, the popup's content) — or its implicit width before one is
+    // saved — less this view's sides. A switch from another layout shows this view, and so deals
+    // its cards, while the popup still has that layout's size: judged by the strip's
+    // width then (574 px from the graph's 620), only the cards that fitted it dealt, and
+    // the ones the larger popup showed a moment later were already at rest.
     // On the desktop the box's width this layout gets back instead (main.qml's
     // desktopViewWidth): the popup's saved width has nothing to do with it there, and
     // a box wider than that left the cards past it at rest.
+    // In the System Tray too it is as wide as it is: the popup there keeps its size from
+    // one layout to the next.
     readonly property real dealWidth: {
-        var w = weatherRoot && weatherRoot.planar ? weatherRoot.desktopViewWidth("cards")
-                                                  : (Plasmoid.configuration.detailPopupWidth || 0);
-        return w > 0 && hourlyFlick.width > 0 ? w - (width - hourlyFlick.width) : 0;
+        if (!weatherRoot || weatherRoot.inSystemTray) return hourlyFlick.width;
+        if (hourlyFlick.width <= 0) return hourlyFlick.width;
+        var w = weatherRoot.planar
+            ? weatherRoot.desktopViewWidth("cards", Math.max(implicitWidth, Layout.minimumWidth))
+            : (Plasmoid.configuration.detailPopupWidth || Math.round(implicitWidth));
+        if (w <= 0) return hourlyFlick.width;
+        // never under the view's minimum, as the popup isn't either (main.qml's applySize)
+        return Math.max(w, Math.ceil(Layout.minimumWidth)) - (width - hourlyFlick.width);
     }
 
     readonly property int hourCardH: (weatherRoot ? weatherRoot.hourlyIconSize : 32)
@@ -132,6 +148,8 @@ Item {
         if (avail <= 0 || hourCardCount <= 1) return hourGapBase;
         return Math.max(2, (avail - hourCardCount * hourCardW) / (hourCardCount - 1));
     }
+    // from one card's left edge to the next one's
+    readonly property real cardPitch: hourCardW + hourGap
     // Fixed height for a per-hour readout row. Each card always reserves this
     // height per configured metric (even when a given hour has no value, e.g.
     // snow on a dry hour), so the centered time/icon/temp cluster sits at the
@@ -216,8 +234,14 @@ Item {
     // layout switch keeps the scroll position) still cascades from the left edge instead
     // of every card waiting out the maximum delay and landing at once.
     property int dealBase: 0
+    // The last one on screen then, or the one after it, as a strip resting between two
+    // cards shows one more. Both are for the strip at the width it is about to have
+    // (dealWidth), not by where the cards are now: at the last layout's width other ones
+    // can be on screen, and the resized popup showed cards left at rest.
+    property int dealEnd: 0
     function redeal() {
-        dealBase = leadingEntry(hourlyFlick.contentX);
+        dealBase = Math.min(leadingEntry(stripPlace * cardPitch), _lastPlaceIn(dealWidth));
+        dealEnd = dealBase + _cardCountIn(dealWidth);
         dealRun++;
         if (!iconsLive) iconsLiveTimer.restart();
     }
@@ -228,11 +252,20 @@ Item {
         function onExpandedChanged() {
             if (full.weatherRoot.expanded) {
                 scrollAnim.stop();
+                full.stripPlace = 0;
                 hourlyFlick.contentX = 0;   // always reopen on today's tab
                 full.chosenDay = -1;
                 dayTabsBox.keepSelectedShown(false);   // today's tab in view at once
                 if (full.visible) full.redeal();
             }
+        }
+        // The days count from a new first one after midnight, while a scrolled desktop
+        // widget stays on the hours it shows: the highlight follows them, or the header
+        // and the tab would be a day ahead. A picked day that is over is no pick.
+        function onDailyDataChanged() {
+            if (full.chosenDay >= 0)
+                full.chosenDay = full.weatherRoot.dailyData.findIndex(d => d.date === full._chosenDate);
+            full.leadDay = full.leadingDay(hourlyFlick.contentX);
         }
     }
 
@@ -303,7 +336,7 @@ Item {
         return true;
     }
     function syncTimelineModel() {
-        var next = timeline || [], cur = _syncedTimeline, i;
+        var next = timeline || [], cur = _syncedTimeline, i, dropped = 0;
         // 1. drop what has scrolled into the past: find the new first entry among the
         //    current rows and remove everything before it. No match (a new location,
         //    provider or day count) → nothing to drop; rows are overwritten below.
@@ -311,7 +344,7 @@ Item {
             var firstKey = _entryKey(next[0]);
             for (i = 0; i < cur.length; ++i) {
                 if (_entryKey(cur[i]) !== firstKey) continue;
-                if (i > 0) { timelineModel.remove(0, i); cur = cur.slice(i); }
+                if (i > 0) { timelineModel.remove(0, i); cur = cur.slice(i); dropped = i; }
                 break;
             }
         }
@@ -328,6 +361,12 @@ Item {
             timelineModel.remove(common, cur.length - common);
         }
         _syncedTimeline = next.slice();
+        // keep a scrolled strip on the same hour when expired ones drop off the front,
+        // and never past the end when fewer cards remain (Forecast days, another source)
+        var prevPlace = stripPlace;
+        if (dropped > 0 && stripPlace > 0) stripPlace = Math.max(0, stripPlace - dropped);
+        stripPlace = Math.min(stripPlace, _lastPlaceIn(dealWidth));
+        if (stripPlace !== prevPlace) placeStrip();
     }
     onTimelineChanged: syncTimelineModel()
 
@@ -364,7 +403,7 @@ Item {
     // walked to, as day breaks are as wide as cards (dayBreakW): this runs on every
     // frame of a scroll.
     function _entryAt(contentX) {
-        var pitch = hourCardW + hourGap;
+        var pitch = cardPitch;
         if (pitch <= 0) return timeline.length ? 0 : -1;
         var i = Math.max(0, Math.floor(contentX / pitch));
         if (contentX - i * pitch >= hourCardW) ++i;
@@ -379,6 +418,30 @@ Item {
         if (!weatherRoot) return 0;
         var i = _entryAt(contentX);
         return i >= 0 ? weatherRoot.dayIndexForDate(timeline[i].date) : 0;
+    }
+
+    // Where the strip was scrolled to, in cards from its start (a fraction between two).
+    // Its pixel offset can't tell: the cards flex with the strip, so at another width the
+    // same offset is another card's place, further off the later the day. And a layout
+    // switch gives this view the other layouts' widths while it is hidden, where the
+    // strip may end short of the offset: Flickable pulls it back then, and the last day
+    // came back cards too early, cut off at the edges. So only a scroll sets the place
+    // (scrollAnim, or the user's drag), and a new width puts the strip back on it.
+    property real stripPlace: 0
+    // the furthest place of a strip that wide: its last cards filling it
+    function _lastPlaceIn(avail) {
+        return Math.max(0, timeline.length - _cardCountIn(avail));
+    }
+    function placeStrip() {
+        if (hourlyFlick.moving && visible) return;   // the user's to move; it snaps at the end
+        var x = Math.min(stripPlace * cardPitch, Math.max(0, hourlyFlick.contentWidth - hourlyFlick.width));
+        if (scrollAnim.running) {
+            if (Math.abs(scrollAnim.to - x) < 1) return;
+            // a scroll the resize caught: its target is where that card was
+            scrollAnim.stop();
+            pendingDay = -1;
+        }
+        hourlyFlick.contentX = x;
     }
 
     // clicking a day tab animates the timeline to that day's first card
@@ -927,8 +990,13 @@ Item {
             onContentXChanged: {
                 scrollDir = contentX >= _prevContentX ? 1 : -1;
                 _prevContentX = contentX;
+                if (moving && full.visible) full.stripPlace = contentX / full.cardPitch;
                 full.leadDay = full.leadingDay(contentX);
             }
+            // the cards are as wide as the new width makes them only once their row is
+            // laid out again, which changes contentWidth
+            onWidthChanged: full.placeStrip()
+            onContentWidthChanged: full.placeStrip()
             // the user took the strip itself: the edge day is the selection again
             onMovementStarted: full.chosenDay = -1
 
@@ -991,6 +1059,7 @@ Item {
                 property: "contentX"
                 duration: quickMs
                 easing.type: Easing.OutCubic
+                onStarted: full.stripPlace = to / full.cardPitch
                 onFinished: full.pendingDay = -1   // chain closed; resume from selectedDay
             }
 
@@ -1038,7 +1107,7 @@ Item {
                                 }
                                 NumberAnimation {
                                     target: dealTr; property: "x"
-                                    from: 60; to: 0; duration: full.dealDuration
+                                    from: cardLoader.dealFromX; to: 0; duration: full.dealDuration
                                     easing.type: Easing.BezierSpline
                                     easing.bezierCurve: [0.2, 0.7, 0.25, 1, 1, 1]
                                 }
@@ -1050,18 +1119,19 @@ Item {
                                 }
                             }
                         }
+                        property real dealFromX: 60
                         function deal() {
                             // Only cards on screen take part — on screen once the popup
                             // has its size, which on a layout switch it doesn't have yet
-                            // (full.dealWidth). The strip holds a week of cards and
+                            // (full.redeal), or as it is now, should a frame be drawn
+                            // before that. The strip holds a week of cards and
                             // animating all of them on every open is wasted work; the
                             // rest come to rest immediately and still slide in as they
                             // are scrolled into view (slideIn below).
                             // (A strip not laid out yet has no view to test against, so
                             // everything deals, as it always did.)
-                            var reach = Math.max(hourlyFlick.width, full.dealWidth);
-                            var shown = (x + width) > hourlyFlick.contentX
-                                        && x < hourlyFlick.contentX + reach;
+                            var shown = inView
+                                        || (index >= full.dealBase && index <= full.dealEnd);
                             if (hourlyFlick.width > 0 && !shown) {
                                 dealAnim.stop();
                                 slideInAnim.stop();
@@ -1070,8 +1140,12 @@ Item {
                                 dealScale.xScale = 1;
                                 return;
                             }
+                            // One before the strip's left edge once resized only fades:
+                            // sliding, its side would show at that edge.
+                            slideInAnim.stop();
+                            dealFromX = index < full.dealBase ? 0 : 60;
                             opacity = 0;
-                            dealTr.x = 60;
+                            dealTr.x = dealFromX;
                             dealScale.xScale = 0.75;
                             dealAnim.restart();
                         }
@@ -1122,6 +1196,7 @@ Item {
                             }
                         }
                         function slideIn(fromX) {
+                            dealAnim.stop();
                             opacity = 0;
                             dealTr.x = fromX;
                             dealScale.xScale = 0.75;

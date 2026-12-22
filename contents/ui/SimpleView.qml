@@ -64,6 +64,13 @@ Item {
     // scroll of the graph itself hands the selection back to the window.
     property int chosenDay: -1
     readonly property int selectedDay: (chosenDay >= 0 && chosenDay < dayCount) ? chosenDay : leadDay
+    // The date picked: chosenDay counts from the forecast's first day, which moves on
+    // with the first forecast fetched after midnight (onDailyDataChanged below).
+    property string _chosenDate: ""
+    onChosenDayChanged: {
+        var d = weatherRoot && chosenDay >= 0 ? weatherRoot.dailyData[chosenDay] : null;
+        _chosenDate = d ? d.date : "";
+    }
     readonly property int leadDay: {
         if (!weatherRoot || !weatherRoot.dailyData || !samples.length) return 0;
         // the day at the START of the window (where you actually are) — using the
@@ -313,12 +320,24 @@ Item {
         var want = chosenDay >= 0 ? dayFirstSampleIndex(chosenDay) : Math.round(hourPos);
         hourPos = Math.max(0, Math.min(max, want));
     }
+    // Hours that have passed drop off the front of the samples: a scrolled window moves
+    // back by as many, so a graph left on the desktop stays on the hours it shows. They
+    // are counted from the first sample's time, kept here from the last change.
+    property real _samplesT0: NaN
     // Fewer hours — fewer forecast days, or a shorter forecast — can leave the window
     // past their end, where it showed no graph at all until a day was picked. It
     // goes back to the last hours there are, and a picked day that is gone with them
     // no longer counts. (Worked out from the samples, as above, which maxHourPos may
     // not have caught up with yet.)
     onSamplesChanged: {
+        var t0 = samples && samples.length ? wallMs(samples[0].time) : NaN;
+        var gone = (t0 - _samplesT0) / sampleStepMs;
+        if (!isNaN(t0)) _samplesT0 = t0;
+        var pos = posAnim.running ? posAnim.to : flickAnim.running ? flickAnim.to : hourPos;
+        if (gone > 0 && pos > 0) {
+            posAnim.stop(); cancelDayMorph();
+            hourPos = Math.max(0, pos - gone);
+        }
         if (chosenDay >= dayCount) chosenDay = -1;
         var max = Math.max(0, (samples ? samples.length : 0) - pointsVisible);
         if (hourPos <= max && !(posAnim.running && posAnim.to > max)) return;
@@ -1133,9 +1152,10 @@ Item {
     // marker's own curve-tracking y, so once a readout is being dodged the marker
     // parks just above it instead of riding the curve.
     function readoutNeed(h, bottom) {
-        var rows = readoutRowsForHour(h);
-        if (!rows) return 0;
-        var s = samples[h];
+        // With fewer forecast days this can run on the new samples before
+        // readoutRowsByHour has caught up, for an hour that is no longer there.
+        var rows = readoutRowsForHour(h), s = samples[h];
+        if (!rows || !s) return 0;
         var slotH = showPrecipAmt ? readoutRowH : 0;
         var hgt = slotH + 1 + ((rows & 4) ? readoutRowH : 0);
         var top = Math.max(0, readoutTopFor(tempY(s.temp),
@@ -1875,6 +1895,10 @@ Item {
             } else {
                 simple.clearHoverState();
             }
+        }
+        function onDailyDataChanged() {
+            if (simple.chosenDay >= 0)
+                simple.chosenDay = simple.weatherRoot.dailyData.findIndex(d => d.date === simple._chosenDate);
         }
     }
 

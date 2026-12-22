@@ -388,17 +388,24 @@ PlasmoidItem {
     PropertyAction { id: _boxXAction; property: "x" }
     PropertyAction { id: _boxYAction; property: "y" }
     // The width a layout's view gets on the desktop once a switch has brought its size
-    // back (_restoreDesktopSize): its remembered box, never under the box's minimum,
-    // less the box's padding; 0 off the desktop, or for a layout with no size of its
-    // own yet. The Forecast layout deals its hourly cards as it shows, while the box
-    // still has the last layout's size (FullView's dealWidth).
-    function desktopViewWidth(layout) {
+    // back (_restoreDesktopSize): its remembered box (or the view's own minimum before a
+    // size is saved), never under the box's minimum and rounded up to whole cells of the
+    // desktop grid just as _restoreDesktopSize does, less the box's padding; 0 off the
+    // desktop. The Forecast layout deals its hourly cards as it shows, while the box
+    // still has the last layout's size (FullView's dealWidth). minViewW is the least
+    // the view takes, its contents' width or its own minimum: the box's, as fullRep's
+    // _deskW has it.
+    function desktopViewWidth(layout, minViewW) {
         var box = desktopBox;
         if (!box) return 0;
+        var pad = (box.leftPadding || 0) + (box.rightPadding || 0);
+        var minBoxW = minViewW > 0 ? minViewW + pad : box.Layout.minimumWidth;
         var size = _desktopSizes()[layout];
-        if (!size || size.length !== 2) return 0;
-        return Math.max(Number(size[0]) || 0, box.Layout.minimumWidth)
-               - (box.leftPadding || 0) - (box.rightPadding || 0);
+        var w = (size && size.length === 2) ? Math.max(Number(size[0]) || 0, minBoxW) : minBoxW;
+        if (w <= 0) return 0;
+        var cw = (box.layout && box.layout.cellWidth) || 0;
+        if (cw > 0) w = Math.ceil((w - 0.01) / cw) * cw;
+        return w - pad;
     }
     // The corner a switch keeps: the top right, where every layout has its layout
     // buttons, so they stay put from one layout to the next, a narrower or wider one
