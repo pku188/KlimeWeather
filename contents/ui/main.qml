@@ -5425,7 +5425,7 @@ PlasmoidItem {
         // Switched on and off as an Item: a MouseArea's own `enabled` only turns its
         // mouse handling off and leaves the item in place, and every MouseArea has an
         // arrow cursor from the start, so the idle catcher put the arrow over the whole
-        // popup, over the alert box's links and the graph's hand alike. A disabled Item
+        // popup, over the alert box's links and the graph's drag hand alike. A disabled Item
         // has no say in the cursor. (The MouseArea keeps its arrow while it catches: in
         // Qt 6.12 a cursor is also what makes its reach past the popup count.)
         Item {

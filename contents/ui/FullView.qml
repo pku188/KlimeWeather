@@ -1244,7 +1244,6 @@ Item {
                                 // B's freshly-set value (whichever order the events fire).
                                 HoverHandler {
                                     id: cardHover
-                                    cursorShape: Qt.PointingHandCursor
                                     onHoveredChanged: {
                                         if (hovered) full.hoveredHourSample = card.hourData;
                                         else if (full.hoveredHourSample === card.hourData) full.hoveredHourSample = null;

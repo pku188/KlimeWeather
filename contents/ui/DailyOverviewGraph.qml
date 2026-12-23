@@ -640,7 +640,6 @@ Item {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
         onPositionChanged: (m) => { overview.hoveredDay = overview.dayIndexAtX(m.x); }
         onExited: overview.hoveredDay = -1
         onContainsMouseChanged: if (!containsMouse) overview.hoveredDay = -1

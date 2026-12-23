@@ -2340,7 +2340,7 @@ Item {
                 anchors.fill: parent
                 enabled: !simple.dailyOverview
                 preventStealing: true
-                cursorShape: simple.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                cursorShape: simple.dragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
                 property bool pressedDown: false
                 property bool dragMoved: false
                 property bool panning: false
@@ -3283,7 +3283,7 @@ Item {
                 visible: !simple.dailyOverview
                 acceptedButtons: Qt.NoButton
                 hoverEnabled: true
-                cursorShape: simple.dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                cursorShape: simple.dragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
                 onPositionChanged: (m) => { simple.hoverX = m.x; }
                 onExited: simple.hoverX = NaN
                 onContainsMouseChanged: if (!containsMouse) simple.hoverX = NaN
