@@ -62,6 +62,9 @@ Item {
 
     // Uniform padding around the whole popup
     readonly property int pad: Math.round(Kirigami.Units.gridUnit * 0.85)
+    // How much further in the day tabs and the hourly cards start and end: the same for
+    // both, so their outer edges line up. The day tabs' arrows sit in this margin.
+    readonly property int cardsInset: Kirigami.Units.largeSpacing
 
     // Top of the header row, in view coordinates (the content's top margin plus the
     // header's own lift). The header content is positioned from the shared geometry in
@@ -78,9 +81,16 @@ Item {
     readonly property int hourCardBaseW: Math.round(Kirigami.Units.gridUnit * 5.9)
     // How many is a function of the width, as a deal needs it for one the strip doesn't
     // have yet (redeal).
+    // The day tabs stand in line with the cards when there are enough days to fill their
+    // row, so the cards don't get narrower than a tab's text needs then: at "↑ -48° ↓ -50°"
+    // that is wider than a card can be, and there is one card fewer. With fewer days the
+    // tabs are wider than the cards anyway, and their text sets no limit.
     function _cardCountIn(avail) {
         if (avail <= 0) return 1;
-        return Math.max(1, Math.round(avail / (hourCardBaseW + hourGapBase)));
+        var n = Math.round(avail / (hourCardBaseW + hourGapBase));
+        var tabs = Math.floor((avail + hourGapBase) / (dayTabsBox.tabMinWidth + hourGapBase));
+        if (dayTabsRep.count >= tabs) n = Math.min(n, tabs);
+        return Math.max(1, n);
     }
     readonly property int hourCardCount: _cardCountIn(hourlyFlick.width)
     readonly property int hourCardW: {
@@ -653,39 +663,43 @@ Item {
         }
 
         // ── Daily tabs (count limited by the Forecast days setting) ───────────
-        // The tabs share the row equally, but never so narrow that one's contents
-        // would run into the next one's: the days that don't fit are left out from
-        // the end, and a dim arrow at either side says days are left out there (a
-        // click on it picks the nearest of them). The tabs shown follow the selected
-        // day, moving only as far as it takes — a wheel notch over them brings in one
-        // tab — and slide there as the hourly cards do (Appearance → Daily forecast →
-        // Scroll animation). So stepping onto a day left out (the wheel over the tabs,
-        // or scrolling the cards into it) brings it in, and a wider popup shows more.
+        // The tabs share the row equally, but never get narrower than an hourly card:
+        // there are at most as many of them as cards, and then each stands right in line
+        // with a card. The days that don't fit are left out from the end, and an arrow in
+        // the margin at either side says days are left out there (a click on it picks the
+        // nearest of them). The tabs shown follow the selected day, moving only as far as
+        // it takes — a wheel notch over them brings in one tab — and slide there as the
+        // hourly cards do (Appearance → Daily forecast → Scroll animation). So stepping
+        // onto a day left out (the wheel over the tabs, or scrolling the cards into it)
+        // brings it in, and a wider popup shows more.
         Item {
             id: dayTabsBox
             Layout.row: content.cardsFirst ? 2 : 1
             Layout.fillWidth: true
             Layout.topMargin: content.cardsFirst ? content.betweenRows : content.underHeader
+            Layout.leftMargin: full.cardsInset
+            Layout.rightMargin: full.cardsInset
             implicitHeight: dayTabsRow.height
 
-            readonly property int spacing: Kirigami.Units.smallSpacing
             // The widest contents of any tab (not only the ones shown, so how many fit
-            // doesn't change as they move), and the room a tab needs for them: a
-            // little air on either side, so neighbours never touch.
+            // doesn't change as they move), and the least a tab can be for them: a
+            // little air on either side, so the highlight never touches them. Mostly
+            // less than a card; a large font or long temperatures can need more, and
+            // the cards then keep to it too (_cardCountIn).
             property real tabContentWidth: 0
-            readonly property real tabMinWidth: tabContentWidth + Kirigami.Units.largeSpacing
-            function _fitIn(w) { return Math.floor((w + spacing) / (tabMinWidth + spacing)); }
-            // Whether days are left out. The arrows then get room at both sides, even
-            // where none is shown, so how many tabs fit doesn't change as they move.
-            readonly property bool overflow: tabContentWidth > 0 && width > 0 && _fitIn(width) < dayTabsRep.count
-            readonly property int arrowRoom: overflow ? Kirigami.Units.iconSizes.small : 0
-            // how many tabs fit, how wide each is (whole pixels, so their text stays
-            // sharp), from one tab's start to the next one's, and the pixels left
-            // over, split between the two ends
-            readonly property int tabsFit: overflow ? Math.max(1, _fitIn(width - 2 * arrowRoom)) : dayTabsRep.count
-            readonly property int tabWidth: tabsFit > 0 ? Math.floor((tabsViewport.width - (tabsFit - 1) * spacing) / tabsFit) : 0
-            readonly property int pitch: tabWidth + spacing
-            readonly property int inset: tabsFit > 0 ? Math.floor((tabsViewport.width - tabsFit * pitch + spacing) / 2) : 0
+            readonly property real tabMinWidth: tabContentWidth + Kirigami.Units.smallSpacing
+            // how many tabs are shown, and whether days are left out
+            readonly property int tabsFit: width > 0 ? Math.min(dayTabsRep.count, full.hourCardCount) : dayTabsRep.count
+            readonly property bool overflow: tabsFit < dayTabsRep.count
+            // Each tab's width, the gap between two, and from one tab's start to the next
+            // one's. Worked out as the hourly cards' are (hourCardW, hourGap), so as many
+            // tabs as cards get exactly the cards' places.
+            readonly property int tabWidth: tabsFit > 0
+                ? Math.max(0, Math.floor((width - (tabsFit - 1) * full.hourGapBase) / tabsFit)) : 0
+            readonly property real spacing: tabsFit > 1 ? Math.max(0, (width - tabsFit * tabWidth) / (tabsFit - 1)) : 0
+            readonly property real pitch: tabWidth + spacing
+            // The margin at either side, from the tabs out to the popup's edge.
+            readonly property int sideRoom: full.cardsInset + full.pad
             // The first tab shown, and the same as the strip slides there (in tabs).
             property int firstTab: 0
             property real shownFirst: 0
@@ -748,29 +762,31 @@ Item {
                 font: tabNameProbe.font
             }
 
-            // Wheel over the day tabs steps whole days: down = later, up = earlier,
-            // matching the card strip's own scroll direction. scrollToDay honours the
-            // "Day starts at" setting (and its 6-hour-block exemption) because it goes
-            // through dayCardX, exactly like a tab click.
-            WheelHandler {
-                id: dayTabsWheel
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                property real acc: 0
-                onWheel: (wheel) => {
-                    wheel.accepted = true;
-                    var ad = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
-                    var dir = Wheel.step(dayTabsWheel, ad);
-                    if (dir !== 0) full.stepDay(dir);
+            // Wheel over the day tabs, and the arrows in the margins beside them, steps
+            // whole days: down = later, up = earlier, matching the card strip's own scroll
+            // direction. scrollToDay honours the "Day starts at" setting (and its
+            // 6-hour-block exemption) because it goes through dayCardX, exactly like a tab
+            // click.
+            Item {
+                anchors.fill: parent
+                anchors.leftMargin: -dayTabsBox.sideRoom
+                anchors.rightMargin: -dayTabsBox.sideRoom
+                WheelHandler {
+                    id: dayTabsWheel
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    property real acc: 0
+                    onWheel: (wheel) => {
+                        wheel.accepted = true;
+                        var ad = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
+                        var dir = Wheel.step(dayTabsWheel, ad);
+                        if (dir !== 0) full.stepDay(dir);
+                    }
                 }
             }
 
-            // Where the tabs show, between the arrows; the strip of all of them slides
-            // inside it.
+            // Where the tabs show; the strip of all of them slides inside it.
             Item {
-                id: tabsViewport
-                x: dayTabsBox.arrowRoom
-                width: dayTabsBox.width - 2 * dayTabsBox.arrowRoom
-                height: dayTabsBox.height
+                anchors.fill: parent
                 clip: dayTabsBox.overflow
 
                 // Single selection highlight that SLIDES between tabs, under them. It
@@ -781,7 +797,7 @@ Item {
                     readonly property Item sel: dayTabsRep.count > full.selectedDay
                                                 ? dayTabsRep.itemAt(full.selectedDay) : null
                     visible: sel !== null
-                    x: sel ? dayTabsBox.inset - dayTabsBox.firstTab * dayTabsBox.pitch + sel.x : 0
+                    x: sel ? sel.x - dayTabsBox.firstTab * dayTabsBox.pitch : 0
                     y: sel ? sel.y : 0
                     width: sel ? sel.width : 0
                     height: sel ? sel.height : 0
@@ -794,7 +810,7 @@ Item {
 
                 Row {
                     id: dayTabsRow
-                    x: Math.round(dayTabsBox.inset - dayTabsBox.shownFirst * dayTabsBox.pitch)
+                    x: -dayTabsBox.shownFirst * dayTabsBox.pitch
                     spacing: dayTabsBox.spacing
 
                     Repeater {
@@ -895,11 +911,11 @@ Item {
                 }
             }
 
-            // The hint that days are left out: an arrow in the room at that side, drawn
+            // The hint that days are left out: an arrow in the margin at that side, drawn
             // as the day buttons' arrows are (PillRow), with their plate under the
             // pointer. A click picks the nearest day left out there, as a click on its
-            // tab would. It answers over its room and the popup's padding beyond it, a
-            // wider target than the arrow alone.
+            // tab would. It answers over the whole margin, a wider target than the arrow
+            // alone.
             Repeater {
                 id: tabsArrows
                 model: [-1, 1]
@@ -910,13 +926,10 @@ Item {
                     readonly property int day: modelData < 0 ? dayTabsBox.firstTab - 1
                                                              : dayTabsBox.firstTab + dayTabsBox.tabsFit
                     readonly property bool shown: dayTabsBox.overflow && day >= 0 && day < dayTabsRep.count
-                    // the padding it reaches into, out to the popup's edge
-                    readonly property real reach: full.pad
-                    // how far the arrow sits out from the middle of its room, towards the
-                    // edge
-                    readonly property int nudge: Math.round(Kirigami.Units.smallSpacing * 0.75)
-                    x: modelData < 0 ? -reach : dayTabsBox.width - dayTabsBox.arrowRoom
-                    width: dayTabsBox.arrowRoom + reach
+                    // how far the arrow stands off the tab beside it
+                    readonly property int standOff: Math.round(Kirigami.Units.smallSpacing * 0.75)
+                    x: modelData < 0 ? -width : dayTabsBox.width
+                    width: dayTabsBox.sideRoom
                     height: dayTabsBox.height
                     visible: arrowIcon.opacity > 0
                     // the plate under the pointer, round-ended and upright like the day
@@ -924,7 +937,7 @@ Item {
                     // beside it, and no further
                     Rectangle {
                         anchors.centerIn: arrowIcon
-                        width: dayTabsBox.arrowRoom + 2 * tabsArrow.nudge
+                        width: arrowIcon.width + 2 * tabsArrow.standOff
                         height: Math.round(width * 1.5)
                         radius: width / 2
                         color: arrowHover.hovered && tabsArrow.shown
@@ -934,9 +947,7 @@ Item {
                     }
                     Kirigami.Icon {
                         id: arrowIcon
-                        // centred in its room, then nudged a little out towards the edge
-                        x: (tabsArrow.modelData < 0 ? tabsArrow.reach : 0)
-                           + Math.round((dayTabsBox.arrowRoom - width) / 2) + tabsArrow.modelData * tabsArrow.nudge
+                        x: tabsArrow.modelData < 0 ? tabsArrow.width - width - tabsArrow.standOff : tabsArrow.standOff
                         anchors.verticalCenter: parent.verticalCenter
                         width: Kirigami.Units.iconSizes.small
                         height: width
@@ -969,8 +980,8 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: full.hourCardH + Kirigami.Units.smallSpacing * 2
             Layout.topMargin: content.cardsFirst ? content.underHeader : content.betweenRows
-            Layout.leftMargin: Kirigami.Units.largeSpacing                     // inset from the day tabs
-            Layout.rightMargin: Kirigami.Units.largeSpacing
+            Layout.leftMargin: full.cardsInset
+            Layout.rightMargin: full.cardsInset
             contentWidth: hourlyRow.width
             contentHeight: height
             flickableDirection: Flickable.HorizontalFlick
