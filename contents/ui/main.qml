@@ -4951,6 +4951,16 @@ PlasmoidItem {
         // reached the compositor as two frames, the popup moving with each.
         function _resizeWindow(win, w, h) {
             if (win.width === w && win.height === h) return;
+            // The last frame first. A resize tells the compositor at once to show the
+            // popup's picture at the new size, and only then is one of that size drawn.
+            // While anything in the popup moves, one more frame of the old size is still
+            // on its way to the screen: it went out in between, and the old layout was
+            // shown stretched (or squeezed) to the new one's size for a moment, the
+            // header swelling and snapping back. releaseResources() is the one call QML
+            // has that waits for the render thread to finish that frame, one screen
+            // refresh at most. (What it is named for, dropping cached drawing data,
+            // costs little: the next frame makes it again.)
+            if (win.visible) win.releaseResources();
             if (win.width !== w && win.height !== h) win.setGeometry(win.x, win.y, w, h);
             else if (win.width !== w) win.width = w;
             else win.height = h;
