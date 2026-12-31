@@ -121,21 +121,26 @@
     <entry name="graphZoom" type="Int">
       <default>1</default>
     </entry>
-    <!-- up to 4 metrics shown in the DETAILED layout header next to the temperature -->
+    <!-- The Weather Elements beside the temperature, in the Daily forecast's header and in
+         the Weather graph's, and the readouts on the hourly cards (elementlines.js): up to
+         four lines, each the element it shows and then its fallbacks in order, JSON
+         [["wind"],["snow","precip"]]. Empty = never edited: the older settings under this. -->
+    <entry name="headerElements" type="String"><default></default></entry>
+    <entry name="simpleHeaderElements" type="String"><default></default></entry>
+    <entry name="hourlyElements" type="String"><default></default></entry>
+    <!-- Up to v2.41, one setting per element. Only read, and only until the list above
+         is edited, so a choice made with them carries over; their defaults are the
+         lists' own, but for the hourly cards' (elementlines.js hourlyDefault). -->
     <entry name="headerMetric1" type="String"><default>sun</default></entry>
-    <entry name="headerMetric2" type="String"><default>precipSum</default></entry>
+    <entry name="headerMetric2" type="String"><default>feelsLike</default></entry>
     <entry name="headerMetric3" type="String"><default>none</default></entry>
     <entry name="headerMetric4" type="String"><default>none</default></entry>
-    <!-- independent header metrics for the SIMPLE layout -->
-    <entry name="simpleHeaderMetric1" type="String"><default>date</default></entry>
-    <entry name="simpleHeaderMetric2" type="String"><default>pressure</default></entry>
-    <entry name="simpleHeaderMetric3" type="String"><default>uv</default></entry>
+    <entry name="simpleHeaderMetric1" type="String"><default>pressure</default></entry>
+    <entry name="simpleHeaderMetric2" type="String"><default>uv</default></entry>
+    <entry name="simpleHeaderMetric3" type="String"><default>none</default></entry>
     <entry name="simpleHeaderMetric4" type="String"><default>none</default></entry>
     <entry name="hourlyMetric1" type="String"><default>wind</default></entry>
     <entry name="hourlyMetric2" type="String"><default>precipAmt</default></entry>
-    <!-- per-slot fallbacks, tried in order when the primary readout has no value
-         for an hour (e.g. snow on a dry hour falls back to precip chance, then
-         to wind) -->
     <entry name="hourlyMetric1Fallback" type="String"><default>none</default></entry>
     <entry name="hourlyMetric1Fallback2" type="String"><default>none</default></entry>
     <entry name="hourlyMetric2Fallback" type="String"><default>precip</default></entry>
@@ -178,7 +183,7 @@
       <default>48</default>
     </entry>
     <entry name="dailyIconSize" type="Int">
-      <default>46</default>
+      <default>48</default>
     </entry>
     <!-- card layout: the strip of hourly cards above the day tabs instead of below -->
     <entry name="hourlyCardsFirst" type="Bool">
@@ -186,6 +191,10 @@
     </entry>
     <!-- card-layout day tabs: show the date (day and month) under each day name -->
     <entry name="showDayDate" type="Bool">
+      <default>true</default>
+    </entry>
+    <!-- card-layout day tabs: the day's precipitation total under its high and low -->
+    <entry name="showDayPrecip" type="Bool">
       <default>true</default>
     </entry>
     <!-- card-layout day tabs: pixel size of the day name; the date under it follows
@@ -199,14 +208,20 @@
     </entry>
     <!-- pixel size of the wind-direction arrow (hourly cards + both Wind elements) -->
     <entry name="windArrowSize" type="Int">
-      <default>20</default>
+      <default>18</default>
     </entry>
     <entry name="hourlyIconSize" type="Int">
-      <default>46</default>
+      <default>48</default>
     </entry>
-    <!-- Detailed hourly-card element font (time + per-hour readouts/glyphs) -->
+    <!-- "Weather elements font": the hourly cards' readouts and the daily tabs'
+         precipitation -->
     <entry name="hourlyCardFontSize" type="Int">
       <default>13</default>
+    </entry>
+    <!-- "Hour font": the hour on the hourly cards. 0 = never picked: it goes by the
+         font above, which used to size it too, a tenth larger. -->
+    <entry name="hourFontSize" type="Int">
+      <default>0</default>
     </entry>
     <entry name="hourlyTempFontSize" type="Int">
       <default>18</default>
@@ -228,8 +243,12 @@
       <default>15</default>
     </entry>
     <!-- Weather Elements style: 0 = text labels ("Humidity: 78%"), 1 = icons (the
-         hourly cards' icon before each value) -->
+         hourly cards' icon before each value). The Forecast layout's, and the Graph
+         layout's (-1 = never picked, as the Forecast's). -->
     <entry name="headerElementsStyle" type="Int">
+      <default>0</default>
+    </entry>
+    <entry name="simpleHeaderElementsStyle" type="Int">
       <default>1</default>
     </entry>
     <!-- the header's Weather Elements' icons in Meteocons' flat colours, rather than
@@ -242,11 +261,12 @@
          precipitation, the UV scale's green to red, …). Off, they are in the theme's
          text colour. -->
     <entry name="weatherSpecificColors" type="Bool">
-      <default>true</default>
+      <default>false</default>
     </entry>
-    <!-- The same two for the other views (Appearance → Daily forecast, Detailed view):
-         the daily tabs' high and low in their colours; the hourly cards' readout icons
-         and values; the Detailed view's element icons and values. -->
+    <!-- The same two for the other views (Appearance → Daily forecast → Weather elements
+         style, Detailed view): the daily tabs' high and low in their colours; the icons
+         and values of the hourly cards' readouts and the daily tabs' precipitation; the
+         Detailed view's element icons and values. -->
     <entry name="dailyHiLoColored" type="Bool">
       <default>true</default>
     </entry>
@@ -255,6 +275,11 @@
     </entry>
     <entry name="hourlyValuesColored" type="Bool">
       <default>false</default>
+    </entry>
+    <!-- font weight of the hourly cards' readouts and the daily tabs' precipitation:
+         400 Regular, 600 SemiBold or 700 Bold -->
+    <entry name="forecastElementsFontWeight" type="Int">
+      <default>400</default>
     </entry>
     <!-- the hourly cards' precipitation wash: rain blue from the bottom-left corner,
          snow white from the top-right (Appearance → Daily forecast → Hourly cards) -->
@@ -375,7 +400,15 @@
       <default>868</default>
     </entry>
     <entry name="detailPopupHeight" type="Int">
-      <default>500</default>
+      <default>540</default>
+    </entry>
+    <!-- how tall the hourly cards (and the day tabs' precipitation line) were when
+         detailPopupHeight was last set: the popup grows and shrinks with them (main.qml
+         followForecastRows). 0 = never stored: the height is the default, or one saved
+         before v2.42, when every card was as tall.
+         No setting of its own. -->
+    <entry name="detailPopupRowsHeight" type="Int">
+      <default>0</default>
     </entry>
     <entry name="simplePopupWidth" type="Int">
       <default>868</default>
@@ -388,7 +421,7 @@
       <default>0</default>
     </entry>
     <entry name="simplePopupHeight" type="Int">
-      <default>500</default>
+      <default>540</default>
     </entry>
     <!-- On the desktop: each layout's size of the widget's box, as JSON,
          {"cards": [width, height], ...}, which switching to it brings back
@@ -409,7 +442,7 @@
          weight, shared by both layouts. Weight is 400 Regular, 600 SemiBold or 700
          Bold; a font without a SemiBold draws the nearest face, normally its Bold. -->
     <entry name="headerInfoFontSize" type="Int">
-      <default>14</default>
+      <default>15</default>
     </entry>
     <entry name="headerInfoFontWeight" type="Int">
       <default>600</default>
@@ -483,7 +516,7 @@
     <!-- What the panel shows, in order (Appearance → Panel → Panel Elements): a JSON list
          of {"id", "shown"}. The ids: "icon", "temp", "location", "condition", and the
          readings "hiLo", "precipRate", "wind", "feelsLike", "humidity", "precipSum",
-         "uv", "pressure", "sun", "dewPoint", "snowSum", "cloud" (see
+         "uv", "pressure", "sun", "dewPoint", "snowSum", "cloud", "moonTimes", … (see
          contents/ui/panelelements.js). Empty = never edited: the weather icon and the
          temperature. -->
     <entry name="panelElements" type="String">

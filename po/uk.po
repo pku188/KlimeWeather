@@ -211,11 +211,20 @@ msgstr ""
 "прокручування. Більший крок долає більшу відстань, тож потребує довшого "
 "ковзання, щоб здаватися таким самим. 0 — перехід одразу."
 
-#: contents/ui/configAppearance.qml:20
-msgid "The element header readouts follow whichever hour you hover."
+#: contents/ui/configAppearance.qml:21
+msgid ""
+"Each row is one line beside the temperature, up to four. Add fallbacks to a "
+"row for when its first element has nothing to show, such as snowfall on a "
+"day without snow. The readings follow whichever hour you hover."
 msgstr ""
-"Показання в заголовку елемента змінюються відповідно до години, яку ви "
-"виберете."
+"Кожен ряд — це один рядок біля температури, щонайбільше чотири. Додайте до "
+"ряду резервні елементи на випадок, коли першому немає що показати, як-от "
+"снігопад у день без снігу. Показники відповідають годині, на яку наведено "
+"курсор."
+
+#: contents/ui/configAppearance.qml:22
+msgid "The header shows no elements beside the temperature."
+msgstr "Заголовок не показує елементів біля температури."
 
 #: contents/ui/configAppearance.qml:22
 msgid ""
@@ -295,6 +304,10 @@ msgstr "Дата"
 msgid "Moon phase"
 msgstr "Фаза місяця"
 
+#: contents/ui/configAppearance.qml:158 contents/ui/configAppearance.qml:208
+msgid "Moonrise / moonset"
+msgstr "Схід / захід місяця"
+
 #: contents/ui/configAppearance.qml:152
 msgid "Weather and temperature"
 msgstr "Погода й температура"
@@ -364,6 +377,10 @@ msgstr "Виберіть папку зі значками"
 #: contents/ui/configAppearance.qml:300
 msgid "Common"
 msgstr "Загальні"
+
+#: contents/ui/configAppearance.qml:335
+msgid "Elements"
+msgstr "Елементи"
 
 #: contents/ui/configAppearance.qml:301
 msgid "Daily forecast"
@@ -620,9 +637,13 @@ msgstr "Шрифт:"
 msgid "Font style:"
 msgstr "Накреслення шрифту:"
 
-#: contents/ui/configAppearance.qml:574
-msgid "Style:"
-msgstr "Стиль:"
+#: contents/ui/configAppearance.qml:625
+msgid "Forecast style:"
+msgstr "Стиль прогнозу:"
+
+#: contents/ui/configAppearance.qml:639
+msgid "Graph style:"
+msgstr "Стиль графіка:"
 
 #: contents/ui/configAppearance.qml:577
 msgid "Icons"
@@ -632,13 +653,15 @@ msgstr "Значки"
 msgid "Text"
 msgstr "Текст"
 
-#: contents/ui/configAppearance.qml:582
+#: contents/ui/configAppearance.qml:29
 msgid ""
 "Icons shows each element's icon — the one the hourly cards use — in place of "
-"its label."
+"its label. The times of sunrise, sunset, moonrise and moonset have icons in "
+"both styles."
 msgstr ""
 "Значки показують біля кожного елемента його значок — той самий, що на "
-"погодинних картках, — замість підпису."
+"погодинних картках, — замість підпису. Час сходу й заходу сонця та місяця "
+"має значки в обох стилях."
 
 #: contents/ui/configAppearance.qml:586 contents/ui/configAppearance.qml:1200
 msgid "Icon color:"
@@ -697,8 +720,8 @@ msgstr ""
 "було таким самим. 0 — перехід одразу."
 
 #: contents/ui/configAppearance.qml:631
-msgid "Daily tab name font:"
-msgstr "Шрифт назви дня на вкладках днів:"
+msgid "Day name font:"
+msgstr "Шрифт назви дня:"
 
 #: contents/ui/configAppearance.qml:636
 msgid "The day name. The date under it follows at a slightly smaller size."
@@ -709,8 +732,8 @@ msgid "Daily tab icon size:"
 msgstr "Розмір значка щоденного прогнозу:"
 
 #: contents/ui/configAppearance.qml:647
-msgid "Daily tab temperature font:"
-msgstr "Шрифт температури на вкладках днів:"
+msgid "Daily temperature font:"
+msgstr "Шрифт щоденної температури:"
 
 #: contents/ui/configAppearance.qml:654 contents/ui/configAppearance.qml:921
 msgid "Hourly icon size:"
@@ -720,9 +743,17 @@ msgstr "Розмір значка погодинного прогнозу:"
 msgid "Hourly temperature font:"
 msgstr "Шрифт погодинної температури:"
 
-#: contents/ui/configAppearance.qml:668
-msgid "Hourly card font:"
-msgstr "Шрифт погодинної картки:"
+#: contents/ui/configAppearance.qml:859
+msgid "Weather elements font:"
+msgstr "Шрифт елементів погоди:"
+
+#: contents/ui/configAppearance.qml:870
+msgid ""
+"The hourly cards' readings and the daily precipitation; their icons grow "
+"with it."
+msgstr ""
+"Показники на погодинних картках і опади за день; їхні значки ростуть разом "
+"зі шрифтом."
 
 #: contents/ui/configAppearance.qml:675
 msgid "Card entrance duration:"
@@ -744,16 +775,29 @@ msgstr "Вкладки днів:"
 msgid "Show the date under each day"
 msgstr "Показувати дату під кожним днем"
 
+#: contents/ui/configAppearance.qml:786
+msgid "Show daily precipitation"
+msgstr "Показувати опади за день"
+
+#: contents/ui/configAppearance.qml:790
+msgid "Each day's precipitation total, under its high and low temperature."
+msgstr ""
+"Сума опадів за кожен день, під його найвищою та найнижчою температурою."
+
+#: contents/ui/configAppearance.qml:894
+msgid "Weather elements style:"
+msgstr "Стиль елементів погоди:"
+
 #: contents/ui/configAppearance.qml:693
 msgid "Use colored H/L"
 msgstr "Використовувати кольорові макс./мін."
 
-#: contents/ui/configAppearance.qml:695
+#: contents/ui/configAppearance.qml:798
 msgid ""
-"The high temperature in orange and the low in blue. Off, they follow your "
-"theme."
+"The daily tabs' high temperature in orange, the low in blue. Off, they "
+"follow your theme."
 msgstr ""
-"Найвища температура помаранчевим, найнижча синім. Вимкнені — слідують за "
+"Найвища температура дня помаранчевим, найнижча синім. Вимкнені — слідують за "
 "вашою темою."
 
 #: contents/ui/configAppearance.qml:699
@@ -765,16 +809,25 @@ msgid "Show above the daily tabs"
 msgstr "Показувати над вкладками днів"
 
 #: contents/ui/configAppearance.qml:706
-msgid "Colors the icons before the hourly cards' readings."
-msgstr "Розфарбовує значки перед показниками на погодинних картках."
+msgid ""
+"Colors the icons before the hourly cards' readings and the daily "
+"precipitation."
+msgstr ""
+"Розфарбовує значки перед показниками на погодинних картках і перед опадами "
+"за день."
 
 #: contents/ui/configAppearance.qml:712
 msgid ""
-"Colors the hourly cards' readings — blue for precipitation, green to red for "
-"the UV index, and so on. Off, they follow your theme."
+"Colors the hourly cards' readings and the daily precipitation — blue for "
+"precipitation, green to red for the UV index, and so on. Off, they follow "
+"your theme."
 msgstr ""
-"Розфарбовує показники на погодинних картках — синім опади, від зеленого до "
-"червоного індекс УФ тощо. Вимкнені — слідують за вашою темою."
+"Розфарбовує показники на погодинних картках і опади за день — синім опади, "
+"від зеленого до червоного індекс УФ тощо. Вимкнені — слідують за вашою темою."
+
+#: contents/ui/configAppearance.qml:932
+msgid "The hourly cards' readings and the daily precipitation."
+msgstr "Показники на погодинних картках і опади за день."
 
 #: contents/ui/configAppearance.qml:716
 msgid "Show precipitation gradient"
@@ -788,41 +841,61 @@ msgstr ""
 "Забарвлює картку синім від лівого нижнього кута, коли ймовірний дощ, і білим "
 "від правого верхнього, коли сніг: що ймовірніше, то сильніше."
 
-#: contents/ui/configAppearance.qml:732 contents/ui/configAppearance.qml:772
-#: contents/ui/configAppearance.qml:1029
-msgid "Element 1:"
-msgstr "Елемент 1:"
+#: contents/ui/configAppearance.qml:704
+msgid "Daily forecast header"
+msgstr "Заголовок щоденного прогнозу"
 
-#: contents/ui/configAppearance.qml:741 contents/ui/configAppearance.qml:798
-#: contents/ui/configAppearance.qml:1037
-msgid "Element 2:"
-msgstr "Елемент 2:"
-
-#: contents/ui/configAppearance.qml:750 contents/ui/configAppearance.qml:1045
-msgid "Element 3:"
-msgstr "Елемент 3:"
-
-#: contents/ui/configAppearance.qml:759 contents/ui/configAppearance.qml:1053
-msgid "Element 4:"
-msgstr "Елемент 4:"
+#: contents/ui/configAppearance.qml:705
+msgid "The readings beside the temperature at the top of the Forecast layout."
+msgstr "Показники біля температури вгорі макета «Прогноз»."
 
 #: contents/ui/configAppearance.qml:767
 msgid "Hourly cards"
 msgstr "Картки погодинного прогнозу"
 
-#: contents/ui/configAppearance.qml:780 contents/ui/configAppearance.qml:789
-#: contents/ui/configAppearance.qml:806 contents/ui/configAppearance.qml:815
-msgid "Fallback:"
-msgstr "Резервний варіант:"
-
-#: contents/ui/configAppearance.qml:785 contents/ui/configAppearance.qml:794
-#: contents/ui/configAppearance.qml:811 contents/ui/configAppearance.qml:820
+#: contents/ui/configAppearance.qml:718
 msgid ""
-"Shows the main metric, or the fallback on hours the main one has nothing to "
-"show."
+"The readings under the temperature on each hourly card of the Forecast "
+"layout."
+msgstr "Показники під температурою на кожній годинній картці макета «Прогноз»."
+
+#: contents/ui/configAppearance.qml:861
+msgid ""
+"Each row is one line on the cards, up to four. Add fallbacks to a row for "
+"the hours its first element has nothing to show, such as snowfall in an hour "
+"without snow."
 msgstr ""
-"Відображає основний показник, або використовує погодинні дані як запасний "
-"варіант, якщо основний відсутній."
+"Кожен ряд — це один рядок на картках, щонайбільше чотири. Додайте до ряду "
+"резервні елементи для годин, коли першому немає що показати, як-от снігопад "
+"у годину без снігу."
+
+#: contents/ui/configAppearance.qml:862
+msgid "The cards show no elements under the temperature."
+msgstr "Картки не показують елементів під температурою."
+
+#: contents/ui/configAppearance.qml:731
+msgid "Weather graph header"
+msgstr "Заголовок графіка погоди"
+
+#: contents/ui/configAppearance.qml:732
+msgid "The readings beside the temperature at the top of the Graph layout."
+msgstr "Показники біля температури вгорі макета «Графік»."
+
+#: contents/ui/ElementLinesEditor.qml:286
+msgid "Click to change, drag to move"
+msgstr "Натисніть, щоб змінити, перетягніть, щоб перемістити"
+
+#: contents/ui/ElementLinesEditor.qml:362
+msgid ""
+"Add a fallback: shown when there is nothing to show for the elements before "
+"it"
+msgstr ""
+"Додати резервний елемент: показується, коли попереднім елементам немає що "
+"показати"
+
+#: contents/ui/ElementLinesEditor.qml:417
+msgid "Add element"
+msgstr "Додати елемент"
 
 #: contents/ui/configAppearance.qml:848
 msgid "Scroll step, 12-hour view (hours):"
@@ -1969,11 +2042,6 @@ msgstr "%1 · той самий текст, що й вище"
 msgid "Same text as above"
 msgstr "Той самий текст, що й вище"
 
-#: contents/ui/main.qml:1369
-msgctxt "@label snowfall too little to give as a figure"
-msgid "light"
-msgstr "легкий"
-
 #: contents/ui/main.qml:1096 contents/ui/main.qml:1104
 msgid "%1 inHg"
 msgstr "%1 inHg"
@@ -2510,6 +2578,10 @@ msgstr "Пилок: %1"
 #: contents/ui/main.qml:1803
 msgid "Moon: %1"
 msgstr "Місяць: %1"
+
+#: contents/ui/main.qml:2297
+msgid "Weather: %1"
+msgstr "Погода: %1"
 
 #: contents/ui/main.qml:1883
 msgid "New moon"

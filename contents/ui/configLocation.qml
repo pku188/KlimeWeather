@@ -410,15 +410,9 @@ ScrollView {
                     onClicked: page.detectNow()
                 }
                 // bare info icon (no button background) — matches the Manual
-                // section's info icon; hover shows how auto-detect works
-                Kirigami.Icon {
-                    source: "documentinfo"
-                    implicitWidth: Kirigami.Units.iconSizes.small
-                    implicitHeight: implicitWidth
-                    opacity: detectInfoHover.hovered ? 1.0 : 0.65
-                    HoverHandler { id: detectInfoHover; cursorShape: Qt.PointingHandCursor }
-                    ToolTip.visible: detectInfoHover.hovered
-                    ToolTip.text: i18n("Auto-detect estimates your location from your public IP address via Mullvad, a privacy focused, no logging service. Your IP is not stored or profiled.")
+                // section's info icon; hover or click shows how auto-detect works
+                ConfigInfoIcon {
+                    text: i18n("Auto-detect estimates your location from your public IP address via Mullvad, a privacy focused, no logging service. Your IP is not stored or profiled.")
                 }
                 BusyIndicator {
                     visible: page.detectBusy
@@ -477,19 +471,13 @@ ScrollView {
                     HoverHandler { id: searchHov; cursorShape: Qt.PointingHandCursor }
                     TapHandler { enabled: searchBtn.enabled; onTapped: page._searchByName(nameField.text, false) }
                 }
-                // info icon at the right edge — hover for how the name lookup works
-                Kirigami.Icon {
+                // info icon at the right edge — hover or click for how the name lookup works
+                ConfigInfoIcon {
                     id: infoBtn
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.rightMargin: Kirigami.Units.smallSpacing
-                    width: Kirigami.Units.iconSizes.small
-                    height: width
-                    source: "documentinfo"
-                    opacity: infoHov.hovered ? 1.0 : 0.65
-                    HoverHandler { id: infoHov; cursorShape: Qt.PointingHandCursor }
-                    ToolTip.visible: infoHov.hovered
-                    ToolTip.text: i18n("Type a place name (city, town, postal) to find the coordinates.  The name is looked up via OpenMeteo's geocoding service, which fills in the latitude and longitude below.")
+                    text: i18n("Type a place name (city, town, postal) to find the coordinates.  The name is looked up via OpenMeteo's geocoding service, which fills in the latitude and longitude below.")
                 }
             }
             Label {

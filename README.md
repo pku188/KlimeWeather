@@ -16,13 +16,14 @@ This is a fork of [Bare Weather](https://github.com/bvlthvzvr/BareWeather), pres
 
 ### Three layouts, one click apart
 
-- **Forecast** — daily tabs showing the date and high/low over a scrollable strip of hourly cards. Click any card to open that hour in the Details view.
+- **Forecast** — daily tabs showing the date, high/low and (optionally) the day's precipitation over a scrollable strip of hourly cards, each with up to four readings of your choice. Click any card to open that hour in the Details view.
 - **Graph** — a temperature curve and precipitation band showing hourly readings in a 12-, 24-, or 48-hour view (with sunrise/sunset markers and day buttons), plus a multi-day High/Low overview zoom showing all forecast days (up to 10) at a glance. Click any day in the overview to jump straight into its hourly curve.
 - **Details** — all Weather Elements for a single hour at a glance, along with that hour's condition and temperature, animated pressure and air-quality gauges, a wind compass, and the sun and moon moving along their arcs across the sky.
 
 ### Readouts you pick
 
-- Up to **10 days** of forecast with a wide range of **Weather Elements**: air pressure, air quality, cloud cover, date, dew point, feels like, high/low temperature, humidity, moon phase, pollen, hourly or daily precipitation, snowfall, sunrise/sunset, sunshine, UV index, visibility, and wind (with a direction arrow).
+- Up to **10 days** of forecast with a wide range of **Weather Elements**: air pressure, air quality, cloud cover, date, dew point, feels like, high/low temperature, humidity, moon phase, moonrise/moonset, pollen, hourly or daily precipitation, snowfall, sunrise/sunset, sunshine, UV index, visibility, and wind (with a direction arrow).
+- Pick what the header and the hourly cards show, line by line, and give any line **fallbacks** for when its element has nothing to show — e.g. snowfall → precipitation amount → UV index.
 - Display any Weather Elements on your **panel**, arranged in any order via drag-and-drop. On a vertical panel, they automatically wrap onto multiple lines.
 - Customizable units and time format, following your system locale by default.
 

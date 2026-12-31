@@ -22,7 +22,6 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
 import "moon.js" as Moon
-import "providers/solar.js" as Solar
 
 Item {
     id: el
@@ -947,9 +946,7 @@ Item {
             readonly property real along: !pass.up ? 0
                 : rises && sets ? Math.max(0, Math.min(1, (el.refUtcMs - pass.riseMs) / (pass.setMs - pass.riseMs)))
                 : 0.5
-            function clock(ms) {
-                return isNaN(ms) || !el.weatherRoot ? "—" : el.weatherRoot._sunClock(Solar.toLocalIso(ms + 30000, el.utcOffset)) || "—";
-            }
+            function clock(ms) { return (el.weatherRoot && el.weatherRoot.utcClock(ms)) || "—"; }
             readonly property bool hasDetail: !!el.weatherRoot && !isNaN(el.refUtcMs)
             function detailHtml() {
                 return el.weatherRoot ? el.weatherRoot.moonDetail(el.refUtcMs, el.utcOffset) : "";
@@ -988,8 +985,7 @@ Item {
                     up: moonBlock.pass.up
                     phase: moonBlock.phase.phase
                     lit: moonBlock.phase.lit
-                    // the colour of Meteocons' flat moon
-                    bodyColor: el.coloredIcons ? "#72b9d5" : Kirigami.Theme.textColor
+                    bodyColor: el.coloredIcons && el.weatherRoot ? el.weatherRoot.moonColor : Kirigami.Theme.textColor
                 }
                 ColumnLayout {
                     spacing: 0

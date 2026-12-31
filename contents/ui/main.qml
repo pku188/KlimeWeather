@@ -29,6 +29,7 @@ import "../icons/klime/readings.js" as OwnReadings
 import "iconweights.js" as IconWeights
 import "panelelements.js" as PanelElements
 import "detailedelements.js" as DetailedElements
+import "elementlines.js" as ElementLines
 import "moon.js" as Moon
 
 PlasmoidItem {
@@ -624,11 +625,16 @@ PlasmoidItem {
     // than text at the same size — the arrow sits inside a circle that eats most of it.
     readonly property int    windArrowSize:     Plasmoid.configuration.windArrowSize || 21
     readonly property bool   showDayDate:       Plasmoid.configuration.showDayDate ?? true
+    // card-layout day tabs: the day's precipitation total under its high and low
+    readonly property bool   showDayPrecip:     Plasmoid.configuration.showDayPrecip === true
     // card layout: the hourly cards above the day tabs (Appearance → Cards)
     readonly property bool   hourlyCardsFirst:  Plasmoid.configuration.hourlyCardsFirst === true
     readonly property int    hourlyIconSize:     Plasmoid.configuration.hourlyIconSize     || 38
     // Detailed hourly-card element font (time + per-hour readouts/glyphs)
-    readonly property int    hourlyCardFontSize:  Plasmoid.configuration.hourlyCardFontSize  || 13
+    // the hourly cards' readouts and the daily tabs' precipitation, and the cards' hour,
+    // which goes by them until it is picked
+    readonly property int    forecastElementsFontSize: Plasmoid.configuration.hourlyCardFontSize || 13
+    readonly property int    hourFontSize: Plasmoid.configuration.hourFontSize || Math.round(forecastElementsFontSize * 1.1)
     readonly property int    hourlyTempFontSize: Plasmoid.configuration.hourlyTempFontSize || 15
     // hour a non-today day opens at in the Detailed timeline (6 = 6 AM, 0 = midnight).
     // Read directly — NOT `|| 6` — since 0 (midnight) is a valid value `||` would clobber.
@@ -817,8 +823,8 @@ PlasmoidItem {
         var air = function (id) { return id === "airQuality" || id === "pollen"; };
         var shown = function (list) { return list.some(function (el) { return el.shown && air(el.id); }); };
         return shown(detailedElements) || shown(panelElements)
-            || headerMetrics.some(air) || simpleHeaderMetrics.some(air)
-            || hourlyMetrics.some(function (slot) { return air(slot.id) || slot.fallbacks.some(air); });
+            || headerMetrics.concat(simpleHeaderMetrics, hourlyMetrics)
+                   .some(function (line) { return line.some(air); });
     }
     onAirWantedChanged: if (airWanted) fetchAir()
     // the hour ("YYYY-MM-DDTHH") → { eu, us, euBy, usBy, global }: the European and
@@ -1274,7 +1280,7 @@ PlasmoidItem {
         return parts.join("\n\n");
     }
 
-    // Weather Elements: up to 4 user-selected metric lines beside the temperature.
+    // Weather Elements: up to 4 user-selected lines beside the temperature.
     // Each layout picks its own list (`headerMetrics` for the cards, the `simple*` one
     // for the graph); the font size and weight are shared (Appearance → Common).
     readonly property int headerInfoFontSize: Plasmoid.configuration.headerInfoFontSize || 14
@@ -1306,42 +1312,72 @@ PlasmoidItem {
     readonly property int simplePrecipFontSize: Plasmoid.configuration.simplePrecipFontSize || 13
     // the day buttons (DayPills) of the Detailed view and the Weather graph
     readonly property int dayPillFontSize: Plasmoid.configuration.dayPillFontSize || 16
-    readonly property var headerMetrics: [
-        Plasmoid.configuration.headerMetric1 || "feelsLike",
-        Plasmoid.configuration.headerMetric2 || "humidity",
-        Plasmoid.configuration.headerMetric3 || "uv",
-        Plasmoid.configuration.headerMetric4 || "none"
-    ]
-    readonly property var simpleHeaderMetrics: [
-        Plasmoid.configuration.simpleHeaderMetric1 || "feelsLike",
-        Plasmoid.configuration.simpleHeaderMetric2 || "humidity",
-        Plasmoid.configuration.simpleHeaderMetric3 || "uv",
-        Plasmoid.configuration.simpleHeaderMetric4 || "none"
-    ]
-    // The two configurable readouts at the bottom of each Detailed hourly card.
-    // Each slot has a primary metric id and a chain of fallbacks, tried in order
-    // when the primary has no value for an hour (e.g. snow → precip chance → wind
-    // on a dry hour). See hourlyReadout().
-    readonly property var hourlyMetrics: [
-        { id: Plasmoid.configuration.hourlyMetric1 || "wind",
-          fallbacks: [ Plasmoid.configuration.hourlyMetric1Fallback  || "none",
-                       Plasmoid.configuration.hourlyMetric1Fallback2 || "none" ] },
-        { id: Plasmoid.configuration.hourlyMetric2 || "precip",
-          fallbacks: [ Plasmoid.configuration.hourlyMetric2Fallback  || "none",
-                       Plasmoid.configuration.hourlyMetric2Fallback2 || "none" ] }
-    ]
-    // Resolve a readout slot for hour `m` to { id, val }: the primary's value, or
-    // the first fallback in the chain that has one. `id` is whichever metric
-    // actually produced the text (so the card picks the right icon/glyph); `val`
-    // is "" when nothing in the chain has anything to show.
-    function hourlyReadout(slot, m) {
-        var ids = [slot.id].concat(slot.fallbacks || []);
-        for (var i = 0; i < ids.length; ++i) {
-            if (!ids[i] || ids[i] === "none") continue;
-            var v = hourlyMetricValue(ids[i], m);
-            if (v.length > 0) return { id: ids[i], val: v };
+    // Each a list of lines: the element a line shows, then its fallbacks (elementlines.js).
+    function _olderSetting(name) { return Plasmoid.configuration[name]; }
+    readonly property var headerMetrics: ElementLines.parse(
+        Plasmoid.configuration.headerElements, ElementLines.olderHeader(_olderSetting), ElementLines.header)
+    readonly property var simpleHeaderMetrics: ElementLines.parse(
+        Plasmoid.configuration.simpleHeaderElements, ElementLines.olderSimpleHeader(_olderSetting), ElementLines.header)
+    // The element a header line shows for the day and hour metricParts reads: the first in
+    // it with something to show, by the hourly cards' terms (see _nothingToShow). Where
+    // none has, the last with a reading at all, so a dry day's "0 mm" still shows.
+    function headerLineElement(line, dayIdx, hourSample) {
+        if (line.length < 2) return line.length ? line[0] : "";
+        var last = line[0];
+        for (var i = 0; i < line.length; ++i) {
+            if (!metricParts(line[i], dayIdx, hourSample, false).length) continue;
+            if (!_nothingToShow(line[i], dayIdx, hourSample)) return line[i];
+            last = line[i];
         }
-        return { id: slot.id, val: "" };
+        return last;
+    }
+    // Whether a header element's reading is as good as none, for its line's fallbacks: no
+    // precipitation or snowfall and no real chance of it, a clear sky, no sunshine or
+    // radiation, no pollen — where an hourly card's readout gives way too.
+    function _nothingToShow(id, dayIdx, hourSample) {
+        var day = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length) ? dailyData[dayIdx] : null;
+        switch (id) {
+        case "precipRate": return !precipPrints(_at(hourSample, "precipAmt", precipRate))
+                                  && !(_hourChance(hourSample) > precipDisplayFloor);
+        case "precipSum":  return !precipPrints(day ? day.precipSum : precipSumToday);
+        case "snowSum":    return !snowLabelled(day ? day.snowSum : snowSumToday);
+        case "cloud":      return !(_at(hourSample, "cloud", cloudCover) >= 10);
+        case "sunshine":   return !((day ? day.sunshineSec : sunshineToday) >= 60);
+        case "solar":      return !(Math.round(_at(hourSample, "solar", solarRad)) > 0);
+        case "pollen":     return !(pollenAt(hourSample) || []).length;
+        }
+        return false;
+    }
+    // The configurable readouts at the bottom of each hourly card, the lines alike: on an
+    // hour a line's first element has no value for, the first fallback with one takes its
+    // place (e.g. snow → precip chance → wind on a dry hour). See hourlyReadout(). The
+    // cards are as tall as their lines need (FullView's hourCardH), and at least as wide
+    // (its readoutWidth).
+    readonly property var hourlyMetrics: ElementLines.parse(
+        Plasmoid.configuration.hourlyElements, ElementLines.olderHourly(_olderSetting), ElementLines.hourly)
+    // Resolve a readout line for hour `m` to { id, val }: the first element in it with a
+    // value. `id` is the one that actually produced the text (so the card picks the right
+    // icon/glyph); `val` is "" when nothing in the line has anything to show.
+    function hourlyReadout(line, m) {
+        for (var i = 0; i < line.length; ++i) {
+            var v = hourlyMetricValue(line[i], m);
+            if (v.length > 0) return { id: line[i], val: v };
+            // An hour whose icon shows snow, but whose snowfall gives no figure (a trace in
+            // a wetter hour, see snowLabelled): its amount stands in, as in the graph's
+            // labels — unless another line of the card is there for the amount.
+            if (line[i] === "snow" && _showsSnow(m)
+                    && !hourlyMetrics.some(function (l) { return l[0] === "precipAmt"; })) {
+                var amt = precipAmtStr(m.precipAmt);
+                if (amt.length > 0) return { id: "precipAmt", val: amt };
+            }
+        }
+        return { id: line[0] || "", val: "" };
+    }
+    // whether an hour's icon shows snow
+    function _showsSnow(m) {
+        if (!m) return false;
+        var c = precipAwareCode(m.code, m.precip, m.precipAmt, m.snow, m.temp);
+        return (c >= 71 && c <= 77) || c === 85 || c === 86;
     }
     // Per-hour card metric (id) → display value for the hour sample `m`. Returns
     // "" to hide the row. Mirrors the header metric ids but reads PER-HOUR fields.
@@ -1349,14 +1385,9 @@ PlasmoidItem {
         if (!m) return "";
         switch (id) {
         case "wind":      return isNaN(m.wind) ? "" : windLabel(m.wind);
-        // "Wind + gust" → compact "5.3 (G10)" (no unit — cards are tight, and the trailing
-        // direction arrow marks it as wind): the speed to a decimal like everywhere else,
-        // the gust — a peak — whole, in brackets as in the header. Falls back to the plain
-        // speed when no gust rounds higher than sustained (a steady-wind hour).
-        case "windGust":  return isNaN(m.wind) ? "" :
-                              ((!isNaN(m.gust) && Math.round(m.gust) > Math.round(m.wind))
-                                  ? (windNum(m.wind) + " (G" + Math.round(m.gust) + ")")
-                                  : ("" + windNum(m.wind)));
+        // "Wind + gust" as the header prints it, "11.2 km/h (G24)"; the plain speed when
+        // no gust rounds higher than it (a steady-wind hour).
+        case "windGust":  return isNaN(m.wind) ? "" : _windGustLabel(m.wind, m.gust);
         // At/under precipDisplayFloor counts as nothing-to-show on dry-coded hours
         // so a fallback can take over. But on actual precip-coded hours (WMO 51+)
         // always show the chance — suppressing it while the card shows a rain icon
@@ -1371,28 +1402,18 @@ PlasmoidItem {
             // precision). A true-zero hour has no number to show, so it blanks and the
             // slot's fallback (if any) takes over.
             return precipAmtStr(m.precipAmt);
-        case "snow": {
-            var s = snowfallStr(m.snow, true, m.precipAmt);
-            if (s.length > 0) return s;
-            // Snow-coded hour whose snow gives no figure (a trace in a mostly rainy
-            // hour, see snowLabelled): the card shows a snow ICON (gated on
-            // precipAwareCode), so the readout must say snow too — else it blanks
-            // and the fallback paints a raindrop over a snowing hour. "light" is
-            // the honest floor, under the one snowfallStr starts at.
-            var c = precipAwareCode(m.code, m.precip, m.precipAmt, m.snow, m.temp);
-            if ((c >= 71 && c <= 77) || c === 85 || c === 86)
-                return i18nc("@label snowfall too little to give as a figure", "light");
-            return "";
-        }
+        // the graph's snow label ("" where it has none, see hourlyReadout)
+        case "snow":      return snowfallStr(m.snow, true, m.precipAmt);
         case "humidity":  return isNaN(m.humidity) ? "" : (Math.round(m.humidity) + "%");
-        case "uv":        return isNaN(m.uv) ? "" : ("UV " + Math.round(m.uv));
+        case "uv":        return isNaN(m.uv) ? "" : uvIndexText(m.uv, false, false);
         case "feelsLike": return isNaN(m.feels) ? "" : tempStr(m.feels);
         case "dewPoint":  return isNaN(m.dew) ? "" : tempStr(m.dew);
         case "cloud":     return (isNaN(m.cloud) || m.cloud < 10) ? "" : (Math.round(m.cloud) + "%");
         case "pressure": { var pa = _displayPressure(m); return isNaN(pa) ? "" : pressureStr(pa); }
-        // the air: the index as the UV index is ("AQI 48"), the distance, and the day's
-        // pollen level — none in the air leaves the slot to its fallback
-        case "airQuality": { var aq = airNumber(_airAt(m), false); return aq ? "AQI " + aq : ""; }
+        // the air: the index alone, its icon naming it as the UV index's does; the
+        // distance; and the day's pollen level — none in the air leaves the slot to its
+        // fallback
+        case "airQuality": return airNumber(_airAt(m), false);
         case "visibility": return visibilityDistance(_visAt(m), false);
         case "pollen":     return pollenLevelText(pollenAt(m), false, false);
         case "solar":      return (isNaN(m.solar) || Math.round(m.solar) <= 0) ? "" : solarStr(m.solar);
@@ -1401,7 +1422,7 @@ PlasmoidItem {
     }
     // An hourly card's readout `val` (hourlyMetricValue's for `id` and the hour `m`) in
     // its weather colour, as the Weather Elements colour theirs, as styled text
-    // (Appearance → Daily forecast → Hourly cards → Use weather-specific color). A
+    // (Appearance → Daily forecast → Weather elements style → Use weather-specific color). A
     // chance of 0% stays in the text colour; readings without a colour stay as they are.
     function hourlyValueTinted(id, m, val) {
         if (!val || !m) return val;
@@ -1410,8 +1431,8 @@ PlasmoidItem {
         case "precipAmt":                                    // only an amount above zero prints
         case "snow":      return _tint(val, precipColor, true);
         case "humidity":  return _tint(val, humidityColor(m.humidity), true);
-        case "uv":        return "UV " + _tint("" + Math.round(m.uv), uvColor(m.uv), true);
-        case "airQuality": return "AQI " + airNumber(_airAt(m), true);
+        case "uv":        return uvIndexText(m.uv, true, false);
+        case "airQuality": return airNumber(_airAt(m), true);
         case "visibility": return visibilityDistance(_visAt(m), true);
         case "pollen":     return pollenLevelText(pollenAt(m), true, false);
         case "feelsLike": return _tint(val, feelsColor(m.feels), true);
@@ -1420,8 +1441,8 @@ PlasmoidItem {
         }
         return val;
     }
-    // The icon before an hourly card's readout (see readingIcon): "" for none — wind
-    // has its own trailing direction arrow, and "none"/unknown get nothing.
+    // The icon before an hourly card's readout (see readingIcon): "" for none — the wind
+    // has its direction arrow after it, or its gust, and "none"/unknown get nothing.
     function hourlyMetricIcon(id, m) {
         switch (id) {
         case "cloud":     return "cloudy";
@@ -2180,7 +2201,8 @@ PlasmoidItem {
     // precipSum) so a scrolling view shows the day in focus. hourSample (optional)
     // is the focused hour's data, letting an instantaneous metric (humidity) sync
     // to the scrolled hour, and only that hour's (see _at); without it, current
-    // conditions. Defaults to today / now.
+    // conditions. Defaults to today / now. The rise and set times have no text of their
+    // own: they are icons in either style (elementIconsOnly).
     function metricText(id, dayIdx, hourSample) {
         var colored = !_steady.on && weatherSpecificColors;
         var day = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length) ? dailyData[dayIdx] : null;
@@ -2229,19 +2251,8 @@ PlasmoidItem {
         if (id === "wind") {
             var ws = _at(hourSample, "wind", windSpeed);
             if (isNaN(ws)) return "";
-            // show the gust whenever it rounds higher than the sustained wind — the SAME
-            // rule as the hourly cards, so header and cards never disagree (no "5G10" on a
-            // card while the header hides it). Skips a redundant "5 G5" on calm hours.
             var gs = _at(hourSample, "gust", windGust);
-            // Sustained wind with its unit, then the gust in brackets: "11.2 km/h (G24)".
-            // The gust is a peak, so it is rounded; keeping it outside the unit also
-            // stops it reading as a second measurement of the same thing. Whether to
-            // show it is still decided on rounded values, so a steady hour doesn't
-            // get a redundant "(G11)" after "11.2 km/h".
-            var windBody = (!isNaN(gs) && Math.round(gs) > Math.round(ws))
-                ? (windLabel(ws) + " (G" + Math.round(gs) + ")")
-                : windLabel(ws);
-            return _dim(i18n("Wind: %1", _value(windBody)));
+            return _dim(i18n("Wind: %1", _value(_windGustLabel(ws, gs))));
         }
         if (id === "cloud") {
             var cc = _at(hourSample, "cloud", cloudCover);
@@ -2281,19 +2292,9 @@ PlasmoidItem {
             return pt ? _dim(i18n("Pollen: %1", _value(pt))) : "";
         }
         if (id === "moon") return _dim(i18n("Moon: %1", _value(moonPhaseName(hourSample))));
-        if (id === "weather") return _weatherText(_weatherOf(hourSample));
-        // Combined sunrise/sunset, offered in both layouts' Weather Elements.
-        // One compact line "↑ 5:23a  ↓ 8:23p"; falls back to today
-        // (dailyData[0]) when no day is focused. The old "sunrise"/"sunset" ids are
-        // kept as aliases so a previously-saved value still renders.
-        if (id === "sun" || id === "sunrise" || id === "sunset") {
-            var d0 = day ? day : (dailyData.length ? dailyData[0] : null);
-            if (!d0 || !d0.sunrise || !d0.sunset) return "";
-            var rise = _sunClock(d0.sunrise), set = _sunClock(d0.sunset);
-            if (!rise || !set) return "";
-            var up = _tint("↑", sunColor, colored);
-            var dn = _tint("↓", sunColor, colored);
-            return up + " " + rise + "&#160;&#160;" + dn + " " + set;
+        if (id === "weather") {   // "Weather: 3° Overcast"
+            var wt = _weatherText(_weatherOf(hourSample));
+            return wt ? _dim(i18n("Weather: %1", _value(wt))) : "";
         }
         return "";
     }
@@ -2369,6 +2370,27 @@ PlasmoidItem {
     function moonPhase(s) { return Moon.phase(sampleUtcMs(s)); }
     function moonPhaseName(s) { return moonPhaseNames[moonPhase(s).index]; }
     function moonPhaseIcon(s) { return Moon.PHASES[moonPhase(s).index]; }
+    // The Moonrise / moonset element: the moon's pass across the sky at an hour, as the
+    // Detailed view's Moon draws it, so the two always agree — while the moon is up, when
+    // it rose and when it sets; while it is down, its next rise and the set after that.
+    // { rise, set } as clock times, "—" for one that doesn't come within a day and a
+    // half; null when neither does (near the poles), or without a location.
+    function moonTimes(s) {
+        if (!hasLocation) return null;
+        var p = Moon.pass(sampleUtcMs(s), Plasmoid.configuration.latitude, Plasmoid.configuration.longitude);
+        var rise = utcClock(p.riseMs), set = utcClock(p.setMs);
+        return rise || set ? { rise: rise || "—", set: set || "—" } : null;
+    }
+    // A true instant on the location's clock, to the nearest minute; "" for NaN.
+    function utcClock(ms) {
+        var off = !isNaN(utcOffsetSeconds) ? utcOffsetSeconds : -new Date().getTimezoneOffset() * 60;
+        return isNaN(ms) ? "" : _sunClock(Solar.toLocalIso(ms + 30000, off));
+    }
+    // a rise and a set as text, "↑ 5:23a  ↓ 8:23p", the arrows in `color` when `colored`
+    function _riseSetText(rise, set, color, colored) {
+        return _tint("↑", color, colored) + " " + rise + "&#160;&#160;"
+             + _tint("↓", color, colored) + " " + set;
+    }
 
     // The Detailed view's elements: each one's name and its value, apart, as the
     // Weather Elements' text style prints them (metricText) — the value in its
@@ -2400,7 +2422,8 @@ PlasmoidItem {
         case "sunshine":   return i18n("Sunshine (%1)", whenWord);
         case "solar":      return i18n("Solar radiation");
         case "date":       return i18n("Date");
-        case "moon":       return i18n("Moon");
+        case "moon":
+        case "moonTimes":  return i18n("Moon");
         }
         return "";
     }
@@ -2444,8 +2467,7 @@ PlasmoidItem {
             var ws = hourly("wind", windSpeed);
             if (isNaN(ws)) return "";
             var gs = hourly("gust", windGust);
-            return (!isNaN(gs) && Math.round(gs) > Math.round(ws))
-                ? windLabel(ws) + " (G" + Math.round(gs) + ")" : windLabel(ws);
+            return _windGustLabel(ws, gs);
         }
         case "cloud": {
             var cc = hourly("cloud", cloudCover);
@@ -2470,6 +2492,10 @@ PlasmoidItem {
         }
         case "date": return dateText(hourSample);
         case "moon": return moonPhaseName(hourSample);
+        case "moonTimes": {
+            var mt = moonTimes(hourSample);
+            return mt ? _riseSetText(mt.rise, mt.set, moonColor, colored) : "";
+        }
         case "airQuality": return airText(_airAt(hourSample), colored);
         case "visibility": return visibilityText(hourly("vis", NaN), colored);
         case "pollen":     return pollenText(pollenAt(hourSample), colored);
@@ -2489,6 +2515,7 @@ PlasmoidItem {
         feelsLike: "thermometer", humidity: "humidity", uv: "uv-index", dewPoint: "thermometer-raindrop",
         hiLo: "thermometer", precipRate: "umbrella", precipSum: "raindrops", wind: "wind",
         cloud: "cloudy", pressure: "barometer", snowSum: "snowflake", sun: "sunrise", moon: "moon-full",
+        moonTimes: "moonrise",
         visibility: "fog", pollen: "wind-dust", sunshine: "sunshine", solar: "solar"
     })
     // The time-of-day icon for an hour (0–23), Meteocons' own split of the day.
@@ -2498,13 +2525,25 @@ PlasmoidItem {
     }
     readonly property string precipColor: "#42a5f5"
     readonly property string sunColor:    "#ffb74d"
+    readonly property string moonColor:   "#72b9d5"   // of Meteocons' flat moon
 
     // ── Readings as icons ─────────────────────────────────────────────────────
     // The Weather Elements in their icon style (Appearance → Common), the panel's
     // readings, the hourly cards' readouts and the graph's sunrise and sunset:
     // each value after an icon — Meteocons' static reading icons, bundled in
     // contents/icons/meteocons/readings (tools/icon-pipeline/meteocons_packs.py).
-    readonly property bool elementsAsIcons: (Plasmoid.configuration.headerElementsStyle ?? 1) === 1
+    // The header's has a style for each layout with Weather Elements in it: the graph's is
+    // the Forecast's until it is picked (-1).
+    readonly property bool headerAsIcons: (Plasmoid.configuration.headerElementsStyle ?? 1) === 1
+    readonly property bool simpleHeaderAsIcons: {
+        var s = Plasmoid.configuration.simpleHeaderElementsStyle ?? -1;
+        return s < 0 ? headerAsIcons : s === 1;
+    }
+    // The elements the header shows as icons in the text style too: a rise and a set say
+    // more with theirs than with an arrow and a name.
+    function elementIconsOnly(id) {
+        return id === "sun" || id === "sunrise" || id === "sunset" || id === "moonTimes";
+    }
     // "Weather Elements icon color" (Appearance → Common): the flat, coloured icons
     // before the header's Weather Elements instead of the monochrome ones in the text
     // colour. The other views, the panel and the graph's markers have their own.
@@ -2513,12 +2552,19 @@ PlasmoidItem {
     // values in their weather colours (blue precipitation, the UV scale's green to red,
     // …), else in the theme's text colour.
     readonly property bool weatherSpecificColors: Plasmoid.configuration.weatherSpecificColors ?? true
-    // The same for the other views, each its own (Appearance → Daily forecast, Detailed
-    // view): the daily tabs' high and low in their colours, the hourly cards' readout
-    // icons and values, and the Detailed view's element icons and values.
+    // The same for the other views, each its own (Appearance → Daily forecast → Weather
+    // elements style, Detailed view): the daily tabs' high and low in their colours; the
+    // icons and values of the hourly cards' readouts and the daily tabs' precipitation;
+    // and the Detailed view's element icons and values.
     readonly property bool dailyHiLoColored:      Plasmoid.configuration.dailyHiLoColored ?? true
     readonly property bool hourlyIconsColored:    Plasmoid.configuration.hourlyIconsColored === true
     readonly property bool hourlyValuesColored:   Plasmoid.configuration.hourlyValuesColored === true
+    // the font weight of those readouts and that precipitation: 400 Regular (the default),
+    // 600 SemiBold or 700 Bold (see headerInfoFontWeight)
+    readonly property int forecastElementsFontWeight: {
+        var w = Plasmoid.configuration.forecastElementsFontWeight;
+        return (w === 400 || w === 600 || w === 700) ? w : 400;
+    }
     // the hourly cards' precipitation wash (FullView's "corner split")
     readonly property bool hourlyPrecipGradient:  Plasmoid.configuration.hourlyPrecipGradient ?? true
     readonly property bool detailedIconsColored:  Plasmoid.configuration.detailedIconsColored === true
@@ -2640,6 +2686,12 @@ PlasmoidItem {
     })
     function readingIconSpan(name)  { var a = _readingArt[name]; return a ? a[0] : 1; }
     function readingIconScale(name) { var a = _readingArt[name]; return a ? a[1] : 1; }
+    // a reading icon's box before text of `fontPx`, and the width its artwork takes in it
+    // (ReadingIcon)
+    function readingIconBox(name, fontPx) { return Math.round(fontPx * 2.2 * readingIconScale(name)); }
+    function readingIconWidth(name, fontPx) {
+        return Math.ceil(readingIconBox(name, fontPx) * readingIconSpan(name));
+    }
     function _part(icon, text) {
         return { icon: icon, text: text };
     }
@@ -2654,8 +2706,16 @@ PlasmoidItem {
     // they print above zero — a "0 mm" or "0%" stays in the text colour. The icons
     // before them keep their own colour setting.
     function _precipAmount(mm, colored) {
-        var shown = precipImperial ? Math.round(mm / 25.4 * 100) : Math.round(mm * 10);
-        return _tint(precipUnitStr(mm, false), precipColor, colored && shown > 0);
+        return _tint(precipUnitStr(mm, false), precipColor, colored && precipPrints(mm));
+    }
+    // whether an amount prints above zero there
+    function precipPrints(mm) {
+        return (precipImperial ? Math.round(mm / 25.4 * 100) : Math.round(mm * 10)) > 0;
+    }
+    // A day tab's precipitation total ("1.7 mm"; "" without one), in its colour as the
+    // hourly cards' readouts are.
+    function dayPrecipText(mm) {
+        return isNaN(mm) ? "" : _precipAmount(mm, hourlyValuesColored);
     }
     // A snowfall total ("2 cm") the same way: blue only once it prints above zero
     // (snowfallStr prints "0" below snowLabelFloor).
@@ -2686,7 +2746,7 @@ PlasmoidItem {
         return "<font color=\"" + color + "\">" + text + "</font>";
     }
     // Weather Element `id` (the ids of metricText) as icon parts: [{ icon, text }] —
-    // usually one, two for sunrise / sunset, none when there is no value. Reads the same
+    // usually one, two for a rise and a set, none when there is no value. Reads the same
     // hour and day metricText does, with the values coloured when `colored`. A day's
     // total is followed by the day it is for: "1.7 mm (Today)", "(Tue)".
     // `base`, optional: the text colour of a surface other than the popup (see _dim)
@@ -2739,8 +2799,7 @@ PlasmoidItem {
             var ws = _at(hourSample, "wind", windSpeed);
             if (isNaN(ws)) return [];
             var gs = _at(hourSample, "gust", windGust);
-            return [_part("wind", (!isNaN(gs) && Math.round(gs) > Math.round(ws))
-                                    ? (windLabel(ws) + " (G" + Math.round(gs) + ")") : windLabel(ws))];
+            return [_part("wind", _windGustLabel(ws, gs))];
         }
         case "cloud": {
             var cc = _at(hourSample, "cloud", cloudCover);
@@ -2780,6 +2839,10 @@ PlasmoidItem {
         }
         case "date": return [_part(dateIcon(hourSample), dateText(hourSample))];
         case "moon": return [_part(moonPhaseIcon(hourSample), moonPhaseName(hourSample))];
+        case "moonTimes": {
+            var mt = moonTimes(hourSample);
+            return mt ? [_part("moonrise", mt.rise), _part("moonset", mt.set)] : [];
+        }
         // the condition's own icon (ElementReading), not a reading icon
         case "weather": {
             var w = _weatherOf(hourSample), wt = _weatherText(w);
@@ -2860,6 +2923,7 @@ PlasmoidItem {
         }
         case "date":  return metricParts("date", 0, null, c);   // now, to the minute
         case "moon":  return metricParts("moon", 0, null, c);
+        case "moonTimes": return metricParts("moonTimes", 0, null, c);
         case "sunshine": {
             var d0s = dailyData.length ? dailyData[0] : null;
             return isNaN(sunshineToday) ? [] : [_part("sunshine", sunshineText(sunshineToday, d0s, c))];
@@ -2907,11 +2971,19 @@ PlasmoidItem {
     // value can't change precision depending on whether a gust is shown next to it —
     // the header used to print "11.2 km/h" on its own but "11 G20 km/h" the moment a
     // gust appeared, which reads as the number losing accuracy for no reason.
-    // (The hourly CARDS keep their own whole-number "5G10" form on purpose: no room.)
     function windNum(v) { return Math.round(v * 10) / 10; }
     function windLabel(speed) {
         if (isNaN(speed)) return "";
         return windNum(speed) + " " + windUnitLabel;
+    }
+    // Sustained wind with its unit, then the gust in brackets: "11.2 km/h (G24)" (the
+    // header, the hourly cards). The gust is a peak, so it is rounded; keeping it outside
+    // the unit also stops it reading as a second measurement of the same thing. Whether to
+    // show it is still decided on rounded values, so a steady hour doesn't get a redundant
+    // "(G11)" after "11.2 km/h".
+    function _windGustLabel(speed, gust) {
+        return (!isNaN(gust) && Math.round(gust) > Math.round(speed))
+            ? windLabel(speed) + " (G" + Math.round(gust) + ")" : windLabel(speed);
     }
 
     // How far to turn contents/icons/wind-direction.svg (which points UP) for a wind
@@ -5056,6 +5128,45 @@ PlasmoidItem {
             property: "opacity"
             value: root.backgroundOpacity
             restoreMode: Binding.RestoreBindingOrValue
+        }
+
+        // The Forecast's rows got taller or shorter: a readout chosen for the hourly cards
+        // or taken off them, the day tabs' precipitation shown, another font size. Its saved
+        // popup height goes along by as much, so the popup fits them as it did before, where
+        // fewer readouts would otherwise leave the cards' old room empty between the rows.
+        // The height those rows had is stored beside it (detailPopupRowsHeight), which also
+        // carries over a popup saved while every card was as tall as two readouts. With
+        // none stored, a popup at its default height is a new one or was just reset, and
+        // that height is for the rows as they are: only a height of the user's own is
+        // from before the rows' was stored.
+        readonly property real _forecastRowsH: detailLoader.item ? detailLoader.item.rowsHeight : 0
+        on_ForecastRowsHChanged: Qt.callLater(followForecastRows)
+        // A reset (configGeneral.qml) clears it, with the rows changing or not: once all
+        // the settings are back, the rows' height is stored anew and an open popup sized.
+        readonly property int _storedRowsH: Plasmoid.configuration.detailPopupRowsHeight
+        on_StoredRowsHChanged: if (_storedRowsH <= 0) Qt.callLater(followForecastRows)
+        function followForecastRows() {
+            var c = Plasmoid.configuration, now = Math.round(_forecastRowsH);
+            if (now <= 0 || root.planar || root.inSystemTray || now === c.detailPopupRowsHeight) return;
+            var stored = c.detailPopupRowsHeight > 0;
+            var was = stored ? c.detailPopupRowsHeight
+                    : c.detailPopupHeight === c.detailPopupHeightDefault ? now
+                    : root.hourlyIconSize + Math.round(Kirigami.Units.gridUnit * 8);
+            c.detailPopupRowsHeight = now;
+            if (c.detailPopupHeight <= 0 || (stored && now === was)) return;
+            var shown = shownLayout === "cards" && root.expanded;
+            // Plasma answers a new preferred height with a pixel's change of its own. Taken
+            // for a drag, it kept _reflow from sizing the popup once the view's minimum had
+            // followed the rows too, a moment later, and the old height was saved again.
+            if (shown) _applying = true;
+            c.detailPopupHeight = Math.max(1, c.detailPopupHeight + now - was);
+            if (!shown) return;
+            // Nor was a size Plasma gave the popup while the settings changed one by one:
+            // held at the old rows' minimum on a reset, it kept _reflow away in the same way.
+            _lastDragMs = 0;
+            applySize();
+            // applySize clears it too, but not when it returns early
+            Qt.callLater(function () { fullRep._applying = false; });
         }
 
         // The view's minimum size. A saved size can be under it — the Detailed view

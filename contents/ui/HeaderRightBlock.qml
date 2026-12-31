@@ -51,10 +51,16 @@ ColumnLayout {
     property real heroGap: 0
     // The x a line spanning top..bottom must stay right of, all in the view's
     // coordinates: clear of the Weather Elements that can come level with it
-    // (HeaderHero.elementsEndAt), not of the widest of them all, so a long first
+    // (HeaderHero.elementsWidthAt), not of the widest of them all, so a long first
     // element (the date) doesn't narrow the day pills' line beside a short third.
     function leftBoundAt(top, bottom) {
-        return hero ? heroX + hero.elementsEndAt(top - heroY, bottom - heroY) + heroGap : 0;
+        return hero ? heroX + hero.elementsX + _elementsRoomAt(top - heroY, bottom - heroY) : 0;
+    }
+    // The room they take there, with the air kept from them; none under the last of
+    // them, where the line can start as far left as they do. In the hero's coordinates.
+    function _elementsRoomAt(top, bottom) {
+        var w = hero.elementsWidthAt(top, bottom);
+        return w > 0 ? w + heroGap : 0;
     }
     // Where the layout buttons' line and the day pills' line start, in the view's
     // coordinates: from the gaps and the layout buttons' rows, not from where the
@@ -77,6 +83,29 @@ ColumnLayout {
     // line height, not their rows: how many rows they take follows from this.
     readonly property real pillsLeftBound: leftBoundAt(pillsTop, pillsTop + pills.lineHeight
                                                        + (pills.byCount ? pills.secondLineHeight : 0))
+    // The widest gap between the temperature and the Weather Elements (HeaderHero) that
+    // leaves the layout buttons on one row, and the day pills, beside the graph's one range
+    // button, room for three days — or beside all four range buttons, where a narrower gap
+    // still makes room for them. Worked out without that gap, nor anything placed by it,
+    // so the gap can follow it — and only once the block is built: until then, asking the
+    // pills for their widths also builds their place, which follows from the gap.
+    property bool _built: false
+    Component.onCompleted: _built = true
+    readonly property real gapRoom: {
+        if (!_built || !hero || !toolbar) return Infinity;
+        var room = toolbar.buttonsRight - heroX - hero.elementsXNoGap;
+        var top = layoutTop - heroY, line = layoutButtons.lineHeight;   // in the hero's coordinates
+        var least = room - _layoutOneRowWidth - _elementsRoomAt(top, top + line);
+        if (pillsShown) {
+            top += line + pillsGap;
+            room -= _elementsRoomAt(top, top + pills.lineHeight + (pills.byCount ? pills.secondLineHeight : 0));
+            least = Math.min(least, room - pills.leastWidth
+                                    - (rangeShown ? range.compactWidth + Kirigami.Units.largeSpacing * 2 : 0));
+            var full = room - rangeFullRowWidth;
+            if (rangeShown && full >= toolbar.headerGapMin) least = Math.min(least, full);
+        }
+        return least;
+    }
     property int locationFontSize: 26
     property int providerFontSize: 16
     property bool pillsShown: true
@@ -97,10 +126,12 @@ ColumnLayout {
     // the room for that row: from the Weather Elements to the plates' end
     readonly property real pillsRoom: plateEnd - (pillsLeftBound - viewX)
     // All four range buttons where they fit on one row beside the day pills (at the
-    // width the day pills want, not the width they get, and at the full gap, so the
-    // answer never changes the room it is worked out for); else one, showing the range
-    // (compact). The room the range takes then, without the gap.
-    readonly property bool rangeFull: pills.oneRowWidth + Kirigami.Units.largeSpacing * 2 + range.fullWidth <= pillsRoom
+    // width the day pills want, not the width they get, so the answer never changes the
+    // room it is worked out for, and at the gap that goes with it: see rangeGap); else
+    // one, showing the range (compact). The room the range takes then, without the gap.
+    readonly property real rangeFullRowWidth: range.fullWidth + pills.oneRowWidth
+                                              + Kirigami.Units.largeSpacing * (pills.byCount ? 1 : 2)
+    readonly property bool rangeFull: rangeFullRowWidth <= pillsRoom
     readonly property real rangeSlot: rangeShown ? (rangeFull ? range.fullWidth : range.compactWidth) : 0
     // Where the view lets them (pillsSlideWhenTight: the Weather graph and the
     // Detailed view), up to five

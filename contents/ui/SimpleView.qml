@@ -2149,7 +2149,9 @@ Item {
                 Layout.topMargin: toolbar.heroRowY - simple.headerY
                 weatherRoot: simple.weatherRoot
                 toolbar: toolbar
+                gapRoom: rightBlock.gapRoom
                 metrics: simple.weatherRoot ? simple.weatherRoot.simpleHeaderMetrics : []
+                asIcons: simple.weatherRoot ? simple.weatherRoot.simpleHeaderAsIcons : true
                 // the hovered hour's (or overview day's) day while the pointer is over
                 // the graph, else the selected one
                 selectedDay: simple.dailyOverview

@@ -10,13 +10,14 @@
 // Every element, in the order the view starts with: the sun, the date and the moon
 // on the first row, then the hour's weather and temperature ("weather"), then the
 // rest of the Weather Elements, and last the air: its quality, visibility and pollen
-// (the Detailed view's own).
-var all = ["sun", "date", "moon", "weather", "feelsLike", "hiLo", "wind", "precipRate", "precipSum",
+// (the Detailed view's own). The moon's rise and set stand by the moon, whose arc has
+// them already.
+var all = ["sun", "date", "moon", "moonTimes", "weather", "feelsLike", "hiLo", "wind", "precipRate", "precipSum",
         "pressure", "dewPoint", "humidity", "uv", "sunshine", "cloud", "airQuality", "visibility", "snowSum",
         "solar", "pollen"];
 // Elements omitted from the default Detailed view list so they appear in the
 // top "Add to view" list (Appearance → Detailed view) until added.
-var defaultHidden = ["solar", "pollen"];
+var defaultHidden = ["moonTimes", "solar", "pollen"];
 
 // The stored list, without unknown or repeated ids; never edited (empty): all of them
 // except defaultHidden, in the order above.

@@ -22,9 +22,11 @@ Item {
         icon: "partly-cloudy-day", temp: "thermometer", hiLo: "thermometer", precipRate: "umbrella", wind: "wind",
         feelsLike: "thermometer", humidity: "humidity", precipSum: "raindrops",
         uv: "uv-index", pressure: "barometer", sun: "sunrise", dewPoint: "thermometer-raindrop",
-        snowSum: "snowflake", cloud: "cloudy", moon: "moon-waxing-crescent", date: "time-afternoon",
+        snowSum: "snowflake", cloud: "cloudy", moon: "moon-waxing-crescent", moonTimes: "moonrise", date: "time-afternoon",
         weather: "partly-cloudy-day", airQuality: "air-quality", visibility: "fog", pollen: "wind-dust",
-        sunshine: "sunshine", solar: "solar"
+        sunshine: "sunshine", solar: "solar",
+        // the hourly cards' own (main.qml hourlyMetricIcon; the wind shows its arrow there)
+        windGust: "wind", precip: "umbrella", precipAmt: "raindrop", snow: "snowflake"
     })
     readonly property string reading: readings[elementId] || ""
     // the monochrome icon in the text colour, as small icons are drawn, as a data URL

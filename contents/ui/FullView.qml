@@ -85,9 +85,13 @@ Item {
     // row, so the cards don't get narrower than a tab's text needs then: at "↑ -48° ↓ -50°"
     // that is wider than a card can be, and there is one card fewer. With fewer days the
     // tabs are wider than the cards anyway, and their text sets no limit.
+    // The cards' own readouts set one too: with a wide reading, a large or a bold font
+    // there are fewer cards, each wide enough for it.
     function _cardCountIn(avail) {
         if (avail <= 0) return 1;
-        var n = Math.round(avail / (hourCardBaseW + hourGapBase));
+        var n = Math.min(Math.round(avail / (hourCardBaseW + hourGapBase)),
+                         Math.floor((avail + hourGapBase)
+                                    / (readoutWidth + Kirigami.Units.largeSpacing + hourGapBase)));
         var tabs = Math.floor((avail + hourGapBase) / (dayTabsBox.tabMinWidth + hourGapBase));
         if (dayTabsRep.count >= tabs) n = Math.min(n, tabs);
         return Math.max(1, n);
@@ -130,8 +134,97 @@ Item {
         return Math.max(w, Math.ceil(Layout.minimumWidth)) - (width - hourlyFlick.width);
     }
 
-    readonly property int hourCardH: (weatherRoot ? weatherRoot.hourlyIconSize : 32)
-                                     + Math.round(Kirigami.Units.gridUnit * 8)
+    // As tall as what a card shows — the hour, the weather icon, the temperature and a
+    // row for each readout chosen — with some air above and below. Worked out from the
+    // fonts and the settings, not from a card, so all of them are as tall, whatever
+    // their hour has to show.
+    readonly property int hourCardH: {
+        var n = hourLines.length;
+        return Math.ceil(hourTimeProbe.implicitHeight + hourTempProbe.implicitHeight)
+             + (weatherRoot ? weatherRoot.hourlyIconSize : 32) + 2 * hourCardSpacing
+             + n * (hourCardSpacing + hourMetricRowH) + Math.max(0, n - 1) * hourMetricGap
+             + 2 * Kirigami.Units.largeSpacing;
+    }
+    // the readouts chosen (main.qml hourlyMetrics)
+    readonly property var hourLines: weatherRoot ? weatherRoot.hourlyMetrics : []
+    // the font of the cards' readouts and the day tabs' precipitation (Appearance → Daily
+    // forecast → Weather elements font)
+    readonly property int elementsFontPx: weatherRoot ? weatherRoot.forecastElementsFontSize : 13
+    // between a readout's icon, its reading and the wind's arrow
+    readonly property int readoutSpacing: Math.round(elementsFontPx * 0.4)
+    // The widest a readout gets over the forecast's hours, with its icon or the wind's
+    // arrow. It reads the font too, so a new font measures again (see tabNameBold), and
+    // runs on the steady clock, as some readings ask which hour is now (see measureSteady).
+    // While main.qml writes a forecast it keeps the width it has, to measure once.
+    // Hidden, it measures all the same, unlike DetailedView.textWidths: it doesn't read
+    // `visible`, so showing this layout measures nothing, and holding a new forecast's few
+    // ms back until then would only add them to the switch.
+    FontMetrics {
+        id: readoutFont
+        font.family: Kirigami.Theme.defaultFont.family
+        font.pixelSize: full.elementsFontPx
+        font.weight: weatherRoot ? weatherRoot.forecastElementsFontWeight : Font.Normal
+    }
+    readonly property var _readoutHeld: ({ width: 0 })
+    readonly property real readoutWidth: {
+        var _font = readoutFont.font;
+        if (!weatherRoot) return 0;
+        if (weatherRoot.applyingWeather) return _readoutHeld.width;
+        return _readoutHeld.width = weatherRoot.measureSteady(_measureReadouts);
+    }
+    function _measureReadouts() {
+        var w = 0, seen = {};
+        for (var i = 0; i < timeline.length; ++i) {
+            if (timeline[i].dayBreak) continue;
+            for (var j = 0; j < hourLines.length; ++j) {
+                var ro = weatherRoot.hourlyReadout(hourLines[j], timeline[i]);
+                var key = ro.id + "|" + ro.val;
+                if (!ro.val.length || seen[key]) continue;
+                seen[key] = true;
+                var icon = weatherRoot.hourlyMetricIcon(ro.id, timeline[i]);
+                w = Math.max(w, Math.ceil(readoutFont.advanceWidth(ro.val))
+                    + (icon ? weatherRoot.readingIconWidth(icon, elementsFontPx) + readoutSpacing : 0)
+                    + (ro.id === "wind" ? weatherRoot.windArrowSize + readoutSpacing : 0));
+            }
+        }
+        return w;
+    }
+    // between a card's lines, and more of it between two readouts
+    readonly property int hourCardSpacing: Kirigami.Units.smallSpacing * 2
+    readonly property int hourMetricGap: Kirigami.Units.smallSpacing
+    // a card's hour and temperature, for their heights (hourCardH), and the day tabs'
+    // precipitation (rowsHeight)
+    Label {
+        id: hourTimeProbe
+        visible: false
+        text: "0"
+        font.bold: true
+        font.pixelSize: weatherRoot ? weatherRoot.hourFontSize : 14
+    }
+    Label {
+        id: hourTempProbe
+        visible: false
+        text: "0"
+        font.bold: true
+        font.pixelSize: weatherRoot ? weatherRoot.hourlyTempFontSize : 13
+    }
+    Label {
+        id: dayPrecipProbe
+        visible: false
+        text: "0"
+        font.pixelSize: full.elementsFontPx
+        font.weight: weatherRoot ? weatherRoot.forecastElementsFontWeight : Font.Normal
+    }
+    // Air in the day tabs on top of the spacing between their lines, so their readings
+    // stand as far apart as the hourly cards' do: over the temperatures and under the
+    // last line, and more of it over the precipitation.
+    readonly property int dayLineGap: Kirigami.Units.smallSpacing
+    readonly property int dayPrecipGap: Math.round(Kirigami.Units.gridUnit * 0.55)
+    // The height that comes and goes with the settings: the cards', and the day tabs'
+    // precipitation line. The popup follows it (main.qml followForecastRows) — the tabs'
+    // own air is in it for a popup saved before they had any.
+    readonly property int rowsHeight: hourCardH + 2 * dayLineGap + (weatherRoot && weatherRoot.showDayPrecip
+        ? Math.ceil(dayPrecipProbe.implicitHeight) + Kirigami.Units.smallSpacing + dayPrecipGap : 0)
     // A day-break marker takes a WHOLE card slot, not a narrow one. hourCardW is
     // sized so a whole number of cards exactly fills the strip, which keeps the
     // right edge flush — but only while every element in the row is one card wide.
@@ -166,10 +259,11 @@ Item {
     // same Y on every card instead of drifting between 1- and 2-readout hours.
     // Must clear the TALLEST content — the wind glyph at 1.6× the readout font.
     // Its line box runs taller than its em, so + smallSpacing of headroom keeps
-    // it fully inside the row (else it overflows downward and crowds line 2).
+    // it fully inside the row (else it overflows downward and crowds line 2); and the
+    // wind arrow, which has a size of its own.
     readonly property int hourMetricRowH: Math.max(
-        Kirigami.Units.iconSizes.small,
-        Math.round((weatherRoot ? weatherRoot.hourlyCardFontSize : 11) * 1.6)
+        Kirigami.Units.iconSizes.small, weatherRoot ? weatherRoot.windArrowSize : 0,
+        Math.round(elementsFontPx * 1.6)
             + Kirigami.Units.smallSpacing)
 
     // ── "Corner split" precip gradient for hourly cards (precip-corner-split.js) ──
@@ -616,7 +710,9 @@ Item {
                 Layout.topMargin: toolbar.heroRowY - full.headerY
                 weatherRoot: full.weatherRoot
                 toolbar: toolbar
+                gapRoom: rightBlock.gapRoom
                 metrics: full.weatherRoot ? full.weatherRoot.headerMetrics : []
+                asIcons: full.weatherRoot ? full.weatherRoot.headerAsIcons : true
                 // the hovered card's day while the pointer is over the strip, else the
                 // selected one
                 selectedDay: full.hoveredHourSample && full.weatherRoot
@@ -831,7 +927,8 @@ Item {
                                     Math.ceil(tabNameBold.advanceWidth(tabName.text)),
                                     !weatherRoot || weatherRoot.showDayDate ? tabDate.implicitWidth : 0,
                                     weatherRoot ? weatherRoot.dailyIconSize : 24,
-                                    tabHiLo.implicitWidth);
+                                    tabHiLo.implicitWidth,
+                                    tabPrecip.visible ? tabPrecip.implicitWidth : 0);
                             }
                             onContentWidthChanged: Qt.callLater(dayTabsBox.measureTabs)
                             Component.onCompleted: Qt.callLater(dayTabsBox.measureTabs)
@@ -840,7 +937,7 @@ Item {
                                                            && index < dayTabsBox.shownFirst + dayTabsBox.tabsFit
 
                             width: dayTabsBox.tabWidth
-                            height: dayCol.implicitHeight + Kirigami.Units.largeSpacing * 2
+                            height: dayCol.implicitHeight + Kirigami.Units.largeSpacing * 2 + full.dayLineGap
                             radius: 8
                             readonly property bool selected: index === full.selectedDay
                             // selection is drawn by the sliding highlight; tabs only
@@ -859,7 +956,7 @@ Item {
 
                             ColumnLayout {
                                 id: dayCol
-                                anchors.centerIn: parent
+                                y: Kirigami.Units.largeSpacing
                                 width: parent.width
                                 spacing: Kirigami.Units.smallSpacing
                                 Label {
@@ -896,14 +993,43 @@ Item {
                                 Label {
                                     id: tabHiLo
                                     Layout.alignment: Qt.AlignHCenter
+                                    Layout.topMargin: full.dayLineGap
                                     textFormat: Text.StyledText
                                     font.pixelSize: weatherRoot ? weatherRoot.dailyTempFontSize : 15
                                     // "↑ high  ↓ low", high in orange and low in blue — or both in
-                                    // the theme's text colour (Appearance → Daily forecast → Daily
-                                    // tabs → Use colored H/L)
+                                    // the theme's text colour (Appearance → Daily forecast →
+                                    // Weather elements style → Use colored H/L)
                                     text: weatherRoot
                                         ? "<b>" + weatherRoot._hiLoText(dayTab.modelData.hi, dayTab.modelData.lo, weatherRoot.dailyHiLoColored)
                                           + "</b>" : ""
+                                }
+                                // the day's precipitation total (Appearance → Daily forecast →
+                                // Daily tabs → Show daily precipitation), a dry day's dimmed, so
+                                // the wet ones stand out; its icon, colour and font are the hourly
+                                // cards' readouts' (Weather elements style and font)
+                                RowLayout {
+                                    id: tabPrecip
+                                    readonly property real mm: dayTab.modelData ? dayTab.modelData.precipSum : NaN
+                                    Layout.alignment: Qt.AlignHCenter
+                                    Layout.topMargin: full.dayPrecipGap
+                                    visible: weatherRoot ? weatherRoot.showDayPrecip : false
+                                    spacing: full.readoutSpacing
+                                    opacity: weatherRoot && weatherRoot.precipPrints(mm) ? 1 : 0.5
+                                    ReadingIcon {
+                                        visible: tabPrecipLabel.text.length > 0
+                                        weatherRoot: full.weatherRoot
+                                        name: "raindrops"
+                                        fontPx: full.elementsFontPx
+                                        colored: weatherRoot ? weatherRoot.hourlyIconsColored : false
+                                        opacity: colored ? 1 : 0.75
+                                    }
+                                    Label {
+                                        id: tabPrecipLabel
+                                        textFormat: Text.StyledText
+                                        font.pixelSize: full.elementsFontPx
+                                        font.weight: weatherRoot ? weatherRoot.forecastElementsFontWeight : Font.Normal
+                                        text: weatherRoot ? weatherRoot.dayPrecipText(tabPrecip.mm) : ""
+                                    }
                                 }
                             }
                         }
@@ -1344,10 +1470,10 @@ Item {
 
                                 ColumnLayout {
                                     anchors.centerIn: parent
-                                    spacing: Kirigami.Units.smallSpacing * 2
+                                    spacing: full.hourCardSpacing   // its height: see hourCardH
                                     Label {
                                         Layout.alignment: Qt.AlignHCenter
-                                        font.pixelSize: Math.round((weatherRoot ? weatherRoot.hourlyCardFontSize : 11) * 1.1)
+                                        font.pixelSize: weatherRoot ? weatherRoot.hourFontSize : 14
                                         font.bold: true
                                         text: weatherRoot ? weatherRoot.formatSlot(modelData) : ""
                                     }
@@ -1374,65 +1500,62 @@ Item {
                                         font.pixelSize: weatherRoot ? weatherRoot.hourlyTempFontSize : 13
                                         text: weatherRoot ? weatherRoot.tempStr(modelData.temp) : ""
                                     }
-                                    // two configurable readouts (Appearance → Detailed →
-                                    // Hourly cards). Each slot resolves its primary metric
-                                    // against this card's hour (card.hourData), falling back
-                                    // to the slot's fallback metric when the primary is empty
+                                    // up to four configurable readouts (Appearance → Daily
+                                    // forecast → Hourly cards). Each line resolves its first
+                                    // element against this card's hour (card.hourData), falling back
+                                    // to the line's next ones when that is empty
                                     // (e.g. dry hour for snow → precip chance). `effId` is the
                                     // metric that actually produced the value, so the icon and
                                     // wind glyph follow the fallback when it kicks in.
                                     Repeater {
-                                        model: weatherRoot ? weatherRoot.hourlyMetrics : []
+                                        model: full.hourLines
                                         delegate: RowLayout {
                                             id: hMetricRow
                                             required property int index
-                                            required property var modelData   // a readout slot { id, fallback }
+                                            required property var modelData   // a readout line: element ids
                                             readonly property var m: card.hourData
                                             readonly property var ro: weatherRoot ? weatherRoot.hourlyReadout(modelData, m) : ({ id: "", val: "" })
                                             readonly property string effId: ro.id
                                             readonly property string val: ro.val
                                             Layout.alignment: Qt.AlignHCenter
-                                            // Put the extra gap BELOW line 1 (above line 2) rather
-                                            // than above line 1: nudges the first readout up toward
-                                            // the temp and widens the gap to the second readout. Total
-                                            // column height is unchanged, so the centered cluster holds.
-                                            Layout.topMargin: index === 0 ? 0 : Kirigami.Units.smallSpacing
+                                            // The extra gap goes between two readouts rather than
+                                            // above the first, which stays near the temperature.
+                                            Layout.topMargin: index === 0 ? 0 : full.hourMetricGap
                                             // Always reserve the row's height (even when this hour has
                                             // no value for the metric) so the centered cluster above
                                             // doesn't shift; the contents simply hide when val is empty.
                                             Layout.preferredHeight: full.hourMetricRowH
-                                            spacing: 2
+                                            spacing: full.readoutSpacing
                                             ReadingIcon {   // the readout's icon (main.qml hourlyMetricIcon);
-                                                            // wind has none here — its direction
-                                                            // arrow trails the label instead
+                                                            // the wind has none — its direction
+                                                            // arrow or its gust follows it instead
                                                 visible: hMetricRow.val.length > 0 && name.length > 0
                                                 weatherRoot: full.weatherRoot
                                                 name: weatherRoot ? weatherRoot.hourlyMetricIcon(hMetricRow.effId, hMetricRow.m) : ""
-                                                // Appearance → Daily forecast → Hourly cards → Use colored icons;
-                                                // the monochrome ones a little dimmed
+                                                // Appearance → Daily forecast → Weather elements style → Use
+                                                // colored icons; the monochrome ones a little dimmed
                                                 colored: weatherRoot ? weatherRoot.hourlyIconsColored : false
                                                 opacity: colored ? 1 : 0.75
-                                                fontPx: weatherRoot ? weatherRoot.hourlyCardFontSize : 11
+                                                fontPx: full.elementsFontPx
                                             }
                                             Label {
                                                 readonly property bool tinted: !!weatherRoot && weatherRoot.hourlyValuesColored
-                                                font.pixelSize: weatherRoot ? weatherRoot.hourlyCardFontSize : 11
+                                                font.pixelSize: full.elementsFontPx
+                                                font.weight: weatherRoot ? weatherRoot.forecastElementsFontWeight : Font.Normal
                                                 opacity: 0.9
-                                                // in its weather colour with Appearance → Daily forecast →
-                                                // Hourly cards → Use weather-specific color, else the text colour
+                                                // in its weather colour with Appearance → Daily forecast → Weather
+                                                // elements style → Use weather-specific color, else the text colour
                                                 textFormat: tinted ? Text.StyledText : Text.PlainText
                                                 text: tinted ? weatherRoot.hourlyValueTinted(hMetricRow.effId, hMetricRow.m, hMetricRow.val)
                                                              : hMetricRow.val
                                             }
-                                            Kirigami.Icon {   // wind direction (wind / wind+gust metrics)
-                                                visible: hMetricRow.val.length > 0 && (hMetricRow.effId === "wind" || hMetricRow.effId === "windGust") && hMetricRow.m && !isNaN(hMetricRow.m.windDir)
+                                            Kirigami.Icon {   // the plain wind's direction
+                                                visible: hMetricRow.val.length > 0 && hMetricRow.effId === "wind" && hMetricRow.m && !isNaN(hMetricRow.m.windDir)
                                                 source: Qt.resolvedUrl("../icons/wind-direction.svg")
                                                 isMask: true
                                                 color: Kirigami.Theme.textColor
                                                 roundToIconSize: false
                                                 rotation: (weatherRoot && hMetricRow.m) ? weatherRoot.windArrowRotation(hMetricRow.m.windDir) : 0
-                                                // a little air after the reading it belongs to
-                                                Layout.leftMargin: Kirigami.Units.smallSpacing
                                                 Layout.preferredWidth: weatherRoot ? weatherRoot.windArrowSize : 21
                                                 Layout.preferredHeight: Layout.preferredWidth
                                             }

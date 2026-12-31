@@ -167,6 +167,8 @@ PillRow {
     // room, so a view can decide what else fits beside them (the graph's range buttons)
     // without that decision changing the room it is made for.
     readonly property real oneRowWidth: byCount ? _widestFor(Math.min(maxWindow, dayCount)) : namesWidth
+    // the room a view keeps for them: three days (between arrows if there are more)
+    readonly property real leastWidth: dayCount > 3 ? _widestFor(3) : namesWidth
     // Whether the pills fit beside the Weather Elements (wrapWidth): windowed on one
     // row at its widest, otherwise on at most two rows.
     readonly property bool fitsBeside: windowed ? (wrapWidth <= 0 || widestWidth <= wrapWidth) : rows <= 2

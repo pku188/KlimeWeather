@@ -364,6 +364,7 @@ Item {
                 Layout.topMargin: toolbar.heroRowY - dv.headerY
                 weatherRoot: dv.weatherRoot
                 toolbar: toolbar
+                gapRoom: rightBlock.gapRoom
                 metrics: []
                 animate: dv.weatherRoot ? dv.weatherRoot.fullHeaderAnim : false
                 animCanBuild: dv.iconsLive

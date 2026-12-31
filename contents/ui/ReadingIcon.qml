@@ -20,9 +20,9 @@ Item {
     property int fontPx: 14           // the reading's font
     property real slotWidth: 0        // 0 = the artwork's own width
 
-    readonly property int boxSize: Math.round(fontPx * 2.2 * (weatherRoot ? weatherRoot.readingIconScale(name) : 1))
+    readonly property int boxSize: weatherRoot ? weatherRoot.readingIconBox(name, fontPx) : Math.round(fontPx * 2.2)
     implicitWidth: slotWidth > 0 ? slotWidth
-                                 : Math.ceil(boxSize * (weatherRoot ? weatherRoot.readingIconSpan(name) : 1))
+                                 : weatherRoot ? weatherRoot.readingIconWidth(name, fontPx) : boxSize
     implicitHeight: fontPx
 
     ReadingImage {

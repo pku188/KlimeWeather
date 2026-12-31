@@ -1,7 +1,8 @@
 /*
- * Appearance settings — a Common tab for what the layouts share (and beside it the
- * header's Weather Elements), then one tab each for the Daily forecast (the card
- * layout), the Weather graph, the Detailed view and the panel.
+ * Appearance settings — a Common tab for what the layouts share (and beside it how the
+ * header's Weather Elements look), a tab for which Weather Elements the headers and the
+ * hourly cards show, then one each for the Daily forecast (the card layout), the Weather
+ * graph, the Detailed view and the panel.
  * Copyright 2026  pku188, bvlthvzvr — SPDX-License-Identifier: GPL-2.0-or-later
  */
 import QtQuick
@@ -11,13 +12,21 @@ import QtQuick.Dialogs
 import org.kde.kirigami as Kirigami
 import "panelelements.js" as PanelElements
 import "detailedelements.js" as DetailedElements
+import "elementlines.js" as ElementLines
 
 Item {
     id: page
     // shared by the three scroll-animation spins below
     readonly property string slideTip: i18n("How long the graph takes to glide to its new position after one scroll notch. A bigger scroll step covers more ground, so it wants a longer glide to feel the same. 0 jumps straight there.")
-    // on the card layout's Weather Elements lists
-    readonly property string elementsHoverTip: i18n("The element header readouts follow whichever hour you hover.")
+    // for both headers' lists on the Elements tab
+    readonly property string headerElementsHelp: i18n("Each row is one line beside the temperature, up to four. Add fallbacks to a row for when its first element has nothing to show, such as snowfall on a day without snow. The readings follow whichever hour you hover.")
+    readonly property string headerElementsEmpty: i18n("The header shows no elements beside the temperature.")
+    // the two layouts' Weather Elements styles, and what they are
+    readonly property var elementsStyles: [
+        { text: i18n("Icons"), value: 1 },
+        { text: i18n("Text"),  value: 0 }
+    ]
+    readonly property string elementsStyleHelp: i18n("Icons shows each element's icon — the one the hourly cards use — in place of its label. The times of sunrise, sunset, moonrise and moonset have icons in both styles.")
     // shared by the panel's size spins
     readonly property string panelSizeTip: i18n("A percentage of the panel's thickness: its height, or a vertical panel's width.")
 
@@ -41,10 +50,14 @@ Item {
     property int   cfg_dailyTempFontSize
     property alias cfg_windArrowSize:      windArrowSpin.value
     property bool  cfg_showDayDate
+    property bool  cfg_showDayPrecip
     property bool  cfg_hourlyCardsFirst
     property int   cfg_hourlyIconSize
     property int   cfg_hourlyTempFontSize
     property int   cfg_hourlyCardFontSize
+    property int   cfg_hourFontSize
+    // the hour's font as the cards draw it (main.qml's hourFontSize)
+    readonly property int hourFontSize: cfg_hourFontSize || Math.round(cfg_hourlyCardFontSize * 1.1)
     property alias cfg_conditionFontSize:  condFontSpin.value
     property alias cfg_locationFontSize:   locFontSpin.value
     property int   cfg_locationFontWeight
@@ -58,6 +71,11 @@ Item {
     property int   cfg_detailedEntrancePercent
     property string cfg_detailedViewElements
     property int   cfg_cardAnimation
+    // the Weather Elements and the hourly cards' (elementlines.js); under each what it was
+    // before it was a list, read until the list is edited
+    property string cfg_headerElements
+    property string cfg_simpleHeaderElements
+    property string cfg_hourlyElements
     property string cfg_headerMetric1
     property string cfg_headerMetric2
     property string cfg_headerMetric3
@@ -114,29 +132,28 @@ Item {
     property bool  cfg_dailyHiLoColored
     property bool  cfg_hourlyIconsColored
     property bool  cfg_hourlyValuesColored
+    property int   cfg_forecastElementsFontWeight
     property bool  cfg_hourlyPrecipGradient
     property bool  cfg_detailedIconsColored
     property bool  cfg_detailedValuesColored
     property int   cfg_headerElementsStyle
+    property int   cfg_simpleHeaderElementsStyle
     property int   cfg_panelSecondLinePercent
 
-    // The option lists below are sorted by their translated names, "None" first.
+    // The option lists below are sorted by their translated names.
     function sortedOptions(list) {
-        var none = list.filter(function (o) { return o.id === "none"; });
-        var rest = list.filter(function (o) { return o.id !== "none"; });
-        rest.sort(function (a, b) { return a.text.localeCompare(b.text); });
-        return none.concat(rest);
+        return list.sort(function (a, b) { return a.text.localeCompare(b.text); });
     }
-    function findMetricIndex(arr, id) {
-        for (var i = 0; i < arr.length; ++i)
-            if (arr[i].id === id) return i;
-        return 0;
-    }
-    function detailMetricIndexOf(id)  { return findMetricIndex(detailMetricOptions,  id) }
-    function hourlyMetricIndexOf(id)  { return findMetricIndex(hourlyMetricOptions,  id) }
+    // The chosen lines of elements, from the list or the settings before it.
+    function _olderSetting(name) { return page["cfg_" + name]; }
+    readonly property var headerLines: ElementLines.parse(
+        cfg_headerElements, ElementLines.olderHeader(_olderSetting), ElementLines.header)
+    readonly property var simpleHeaderLines: ElementLines.parse(
+        cfg_simpleHeaderElements, ElementLines.olderSimpleHeader(_olderSetting), ElementLines.header)
+    readonly property var hourlyLines: ElementLines.parse(
+        cfg_hourlyElements, ElementLines.olderHourly(_olderSetting), ElementLines.hourly)
     // Weather Elements options (id ↔ label), shared by the card and graph headers.
     readonly property var detailMetricOptions: sortedOptions([
-        { text: i18n("None"),                   id: "none"       },
         { text: i18n("Feels like"),             id: "feelsLike"  },
         { text: i18n("Dew point"),              id: "dewPoint"   },
         { text: i18n("Humidity"),               id: "humidity"   },
@@ -151,6 +168,7 @@ Item {
         { text: i18n("Sunrise / sunset"),       id: "sun"        },
         { text: i18n("Date"),                   id: "date"       },
         { text: i18n("Moon phase"),             id: "moon"       },
+        { text: i18n("Moonrise / moonset"),     id: "moonTimes"  },
         { text: i18n("Weather and temperature"), id: "weather"   },
         { text: i18n("Air quality"),            id: "airQuality" },
         { text: i18n("Visibility"),             id: "visibility" },
@@ -161,7 +179,6 @@ Item {
     // Per-hour options for the Detailed hourly-card readouts (chance/amount are
     // per-hour, unlike the header's daily-total precip/snow sums), and their fallbacks.
     readonly property var hourlyMetricOptions: sortedOptions([
-        { text: i18n("None"),          id: "none"      },
         { text: i18n("Wind"),          id: "wind"      },
         { text: i18n("Wind + gust"),   id: "windGust"  },
         { text: i18n("Precip chance"), id: "precip"    },
@@ -200,6 +217,7 @@ Item {
         case "cloud":      return i18n("Cloud cover");
         case "date":       return i18n("Date");
         case "moon":       return i18n("Moon phase");
+        case "moonTimes":  return i18n("Moonrise / moonset");
         case "airQuality": return i18n("Air quality");
         case "visibility": return i18n("Visibility");
         case "pollen":     return i18n("Pollen");
@@ -281,20 +299,21 @@ Item {
         return clusters.length > 0 ? clusters[clusters.length - 1].text : "";
     }
 
-    // Warm hidden tabs 1–4 one by one asynchronously after the Common tab paints,
+    // Warm hidden tabs 1–5 one by one asynchronously after the Common tab paints,
     // mirroring main.qml's staggered layout warm-up: opening Appearance only pays
     // for Tab 0 (~100 ms), while clicking any tab before warm-up reaches it finishes
     // synchronously on the spot (`asynchronous: !shown`).
     property int _warmTab: 0
     readonly property bool _warmingBusy:
-        (_warmTab >= 1 && dailyForecastLoader.status === Loader.Loading)
-        || (_warmTab >= 2 && weatherGraphLoader.status === Loader.Loading)
-        || (_warmTab >= 3 && detailedViewLoader.status === Loader.Loading)
+        (_warmTab >= 1 && elementsLoader.status === Loader.Loading)
+        || (_warmTab >= 2 && dailyForecastLoader.status === Loader.Loading)
+        || (_warmTab >= 3 && weatherGraphLoader.status === Loader.Loading)
+        || (_warmTab >= 4 && detailedViewLoader.status === Loader.Loading)
     Timer {
         id: tabWarmTimer
         repeat: true
         interval: page._warmTab === 0 ? 120 : 60
-        running: page.visible && page._warmTab < 4 && !page._warmingBusy
+        running: page.visible && page._warmTab < 5 && !page._warmingBusy
         onTriggered: page._warmTab += 1
     }
 
@@ -316,11 +335,26 @@ Item {
         TabBar {
             id: tabBar
             Layout.fillWidth: true
-            TabButton { text: i18n("Common") }
-            TabButton { text: i18n("Daily forecast") }
-            TabButton { text: i18n("Weather graph") }
-            TabButton { text: i18n("Detailed view") }
-            TabButton { text: i18n("Panel") }
+            // The settings window opens narrower than all the tabs at their full width:
+            // there each gives up some of the air beside its name, so none is out of view.
+            // (Once they are all built: reading a tab's width builds it, squeeze included.)
+            property bool built: false
+            Component.onCompleted: built = true
+            readonly property real squeeze: {
+                if (!built) return 0;
+                var wide = 0;
+                for (var i = 0; i < count; ++i) wide += itemAt(i).implicitWidth;
+                return Math.max(0, Math.min(Kirigami.Units.gridUnit, (wide - width) / count));
+            }
+            Repeater {
+                model: [i18n("Common"), i18n("Elements"), i18n("Daily forecast"),
+                        i18n("Weather graph"), i18n("Detailed view"), i18n("Panel")]
+                TabButton {
+                    required property string modelData
+                    text: modelData
+                    width: Math.floor(implicitWidth - tabBar.squeeze)
+                }
+            }
         }
 
         StackLayout {
@@ -332,12 +366,19 @@ Item {
             // The header is built the same way in every layout — same icon,
             // temperature, condition, location, source and buttons, in the same spots —
             // so these size them in all of them rather than three times over. Beside
-            // them, the header's Weather Elements.
+            // them, the look of the header's Weather Elements.
             ScrollView {
+                id: commonTab
                 contentWidth: availableWidth
-                RowLayout {
-                    spacing: Kirigami.Units.gridUnit * 2
+                GridLayout {
+                    // side by side, or the Weather Elements under the rest in a window too
+                    // narrow for both, which cut them off
+                    columns: commonForm.implicitWidth + elementsForm.implicitWidth
+                             + elementsForm.Layout.leftMargin + columnSpacing <= commonTab.availableWidth ? 2 : 1
+                    columnSpacing: Kirigami.Units.gridUnit * 2
+                    rowSpacing: Kirigami.Units.gridUnit
                     Kirigami.FormLayout {
+                        id: commonForm
                         Layout.alignment: Qt.AlignTop
                         // The condition-icon pack applies to both layouts and the panel,
                         // which is what makes it a Common setting.
@@ -557,8 +598,9 @@ Item {
                         }
                     }
                     Kirigami.FormLayout {
+                        id: elementsForm
                         Layout.alignment: Qt.AlignTop
-                        Layout.leftMargin: Kirigami.Units.gridUnit * 4
+                        Layout.leftMargin: Kirigami.Units.gridUnit
                         // section titles as on the Location page
                         Kirigami.Separator {
                             Kirigami.FormData.label: i18n("Weather Elements")
@@ -588,23 +630,34 @@ Item {
                             onActivated: page.cfg_headerInfoFontWeight = model[currentIndex].value
                             ToolTip.text: i18n("SemiBold needs a font that has it. Where yours doesn't, the nearest weight it has is used — normally Bold.")
                         }
+                        // a style for each layout with Weather Elements in its header
                         ConfigComboBox {
                             id: elementsStyleCombo
-                            Kirigami.FormData.label: i18n("Style:")
+                            Kirigami.FormData.label: i18n("Forecast style:")
                             textRole: "text"
-                            model: [
-                                { text: i18n("Icons"), value: 1 },
-                                { text: i18n("Text"),  value: 0 }
-                            ]
+                            model: page.elementsStyles
                             Component.onCompleted: currentIndex = page.cfg_headerElementsStyle === 0 ? 1 : 0
-                            onActivated: page.cfg_headerElementsStyle = model[currentIndex].value
-                            ToolTip.text: i18n("Icons shows each element's icon — the one the hourly cards use — in place of its label.")
+                            onActivated: {
+                                // the graph's, never picked, goes by this one: it keeps what it has
+                                if (page.cfg_simpleHeaderElementsStyle < 0)
+                                    page.cfg_simpleHeaderElementsStyle = page.cfg_headerElementsStyle;
+                                page.cfg_headerElementsStyle = model[currentIndex].value;
+                            }
+                            ToolTip.text: page.elementsStyleHelp
+                        }
+                        ConfigComboBox {
+                            id: simpleElementsStyleCombo
+                            Kirigami.FormData.label: i18n("Graph style:")
+                            textRole: "text"
+                            model: page.elementsStyles
+                            Component.onCompleted: currentIndex = (page.cfg_simpleHeaderElementsStyle < 0
+                                ? page.cfg_headerElementsStyle : page.cfg_simpleHeaderElementsStyle) === 0 ? 1 : 0
+                            onActivated: page.cfg_simpleHeaderElementsStyle = model[currentIndex].value
+                            ToolTip.text: page.elementsStyleHelp
                         }
                         CheckBox {
                             id: readingColorCheck
                             Kirigami.FormData.label: i18n("Icon color:")
-                            // the header's Weather Elements have icons only in the Icons style
-                            enabled: page.cfg_headerElementsStyle !== 0
                             text: i18n("Use colored icons")
                             ToolTip.visible: hovered
                             ToolTip.text: i18n("Colors the icons of the Weather Elements in the header.")
@@ -620,12 +673,23 @@ Item {
                 }
             }
 
+            // ── Elements (the headers' and the hourly cards') ──
+            Loader {
+                id: elementsLoader
+                property bool built: false
+                readonly property bool shown: tabBar.currentIndex === 1
+                active: shown || page._warmTab >= 1 || built
+                asynchronous: !shown
+                onLoaded: built = true
+                sourceComponent: elementsTabComp
+            }
+
             // ── Daily forecast (the card layout) ──
             Loader {
                 id: dailyForecastLoader
                 property bool built: false
-                readonly property bool shown: tabBar.currentIndex === 1
-                active: shown || page._warmTab >= 1 || built
+                readonly property bool shown: tabBar.currentIndex === 2
+                active: shown || page._warmTab >= 2 || built
                 asynchronous: !shown
                 onLoaded: built = true
                 sourceComponent: dailyForecastTabComp
@@ -635,8 +699,8 @@ Item {
             Loader {
                 id: weatherGraphLoader
                 property bool built: false
-                readonly property bool shown: tabBar.currentIndex === 2
-                active: shown || page._warmTab >= 2 || built
+                readonly property bool shown: tabBar.currentIndex === 3
+                active: shown || page._warmTab >= 3 || built
                 asynchronous: !shown
                 onLoaded: built = true
                 sourceComponent: weatherGraphTabComp
@@ -646,8 +710,8 @@ Item {
             Loader {
                 id: detailedViewLoader
                 property bool built: false
-                readonly property bool shown: tabBar.currentIndex === 3
-                active: shown || page._warmTab >= 3 || built
+                readonly property bool shown: tabBar.currentIndex === 4
+                active: shown || page._warmTab >= 4 || built
                 asynchronous: !shown
                 onLoaded: built = true
                 sourceComponent: detailedViewTabComp
@@ -657,11 +721,67 @@ Item {
             Loader {
                 id: panelLoader
                 property bool built: false
-                readonly property bool shown: tabBar.currentIndex === 4
-                active: shown || page._warmTab >= 4 || built
+                readonly property bool shown: tabBar.currentIndex === 5
+                active: shown || page._warmTab >= 5 || built
                 asynchronous: !shown
                 onLoaded: built = true
                 sourceComponent: panelTabComp
+            }
+        }
+    }
+
+    // ── Elements ──
+    // What the two headers and the hourly cards show, line by line. The Detailed view's
+    // and the panel's are on their own tabs, with the rest of what sets those out.
+    Component {
+        id: elementsTabComp
+        ScrollView {
+            id: elementsTab
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: elementsTab.availableWidth
+                spacing: Kirigami.Units.gridUnit * 1.5
+                ElementLinesEditor {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    Layout.leftMargin: Kirigami.Units.largeSpacing
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    title: i18n("Daily forecast header")
+                    description: i18n("The readings beside the temperature at the top of the Forecast layout.")
+                    help: page.headerElementsHelp
+                    emptyText: page.headerElementsEmpty
+                    lines: page.headerLines
+                    options: page.detailMetricOptions
+                    maxLines: ElementLines.MAX_LINES
+                    onEdited: (lines) => page.cfg_headerElements = JSON.stringify(lines)
+                }
+                ElementLinesEditor {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.largeSpacing
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    title: i18n("Hourly cards")
+                    description: i18n("The readings under the temperature on each hourly card of the Forecast layout.")
+                    help: i18n("Each row is one line on the cards, up to four. Add fallbacks to a row for the hours its first element has nothing to show, such as snowfall in an hour without snow.")
+                    emptyText: i18n("The cards show no elements under the temperature.")
+                    lines: page.hourlyLines
+                    options: page.hourlyMetricOptions
+                    maxLines: ElementLines.MAX_LINES
+                    onEdited: (lines) => page.cfg_hourlyElements = JSON.stringify(lines)
+                }
+                ElementLinesEditor {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.largeSpacing
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    Layout.bottomMargin: Kirigami.Units.largeSpacing
+                    title: i18n("Weather graph header")
+                    description: i18n("The readings beside the temperature at the top of the Graph layout.")
+                    help: page.headerElementsHelp
+                    emptyText: page.headerElementsEmpty
+                    lines: page.simpleHeaderLines
+                    options: page.detailMetricOptions
+                    maxLines: ElementLines.MAX_LINES
+                    onEdited: (lines) => page.cfg_simpleHeaderElements = JSON.stringify(lines)
+                }
             }
         }
     }
@@ -672,7 +792,6 @@ Item {
         ScrollView {
             contentWidth: availableWidth
             RowLayout {
-                spacing: Kirigami.Units.gridUnit * 2
                 Kirigami.FormLayout {
                     Layout.alignment: Qt.AlignTop
                     ConfigSpinBox {
@@ -698,62 +817,6 @@ Item {
                         ToolTip.text: i18n("How long the cards take to glide to their new place after one scroll notch, and the day tabs to bring in a day left out. More cards per scroll covers more ground, so it wants a longer glide to feel the same. 0 jumps straight there.")
                     }
                     ConfigSpinBox {
-                        id: dailyNameSpin
-                        Kirigami.FormData.label: i18n("Daily tab name font:")
-                        from: 8
-                        to: 32
-                        stepSize: 1
-                        Binding on value { value: page.cfg_dailyNameFontSize }
-                        onValueModified: page.cfg_dailyNameFontSize = value
-                        ToolTip.visible: hovered
-                        ToolTip.text: i18n("The day name. The date under it follows at a slightly smaller size.")
-                    }
-                    ConfigSpinBox {
-                        id: dailySpin
-                        Kirigami.FormData.label: i18n("Daily tab icon size:")
-                        from: 12
-                        to: 64
-                        stepSize: 2
-                        Binding on value { value: page.cfg_dailyIconSize }
-                        onValueModified: page.cfg_dailyIconSize = value
-                    }
-                    ConfigSpinBox {
-                        id: dailyTempSpin
-                        Kirigami.FormData.label: i18n("Daily tab temperature font:")
-                        from: 8
-                        to: 32
-                        stepSize: 1
-                        Binding on value { value: page.cfg_dailyTempFontSize }
-                        onValueModified: page.cfg_dailyTempFontSize = value
-                    }
-                    ConfigSpinBox {
-                        id: hourlySpin
-                        Kirigami.FormData.label: i18n("Hourly icon size:")
-                        from: 16
-                        to: 80
-                        stepSize: 2
-                        Binding on value { value: page.cfg_hourlyIconSize }
-                        onValueModified: page.cfg_hourlyIconSize = value
-                    }
-                    ConfigSpinBox {
-                        id: hourlyTempSpin
-                        Kirigami.FormData.label: i18n("Hourly temperature font:")
-                        from: 8
-                        to: 40
-                        stepSize: 1
-                        Binding on value { value: page.cfg_hourlyTempFontSize }
-                        onValueModified: page.cfg_hourlyTempFontSize = value
-                    }
-                    ConfigSpinBox {
-                        id: hourlyCardSpin
-                        Kirigami.FormData.label: i18n("Hourly card font:")
-                        from: 7
-                        to: 32
-                        stepSize: 1
-                        Binding on value { value: page.cfg_hourlyCardFontSize }
-                        onValueModified: page.cfg_hourlyCardFontSize = value
-                    }
-                    ConfigSpinBox {
                         id: cardDealSpin
                         Kirigami.FormData.label: i18n("Card entrance duration:")
                         // Percentage of the original pace, so lower is faster and 0
@@ -768,6 +831,77 @@ Item {
                         ToolTip.visible: hovered
                         ToolTip.text: i18n("How long the hourly cards take to fly in when a day opens, as a percentage of the original pace: lower is faster, 0 turns the animation off.")
                     }
+                    ConfigSpinBox {
+                        id: dailySpin
+                        Kirigami.FormData.label: i18n("Daily tab icon size:")
+                        from: 12
+                        to: 64
+                        stepSize: 2
+                        Binding on value { value: page.cfg_dailyIconSize }
+                        onValueModified: page.cfg_dailyIconSize = value
+                    }
+                    ConfigSpinBox {
+                        id: hourlySpin
+                        Kirigami.FormData.label: i18n("Hourly icon size:")
+                        from: 16
+                        to: 80
+                        stepSize: 2
+                        Binding on value { value: page.cfg_hourlyIconSize }
+                        onValueModified: page.cfg_hourlyIconSize = value
+                    }
+                    ConfigSpinBox {
+                        id: dailyNameSpin
+                        Kirigami.FormData.label: i18n("Day name font:")
+                        from: 8
+                        to: 32
+                        stepSize: 1
+                        Binding on value { value: page.cfg_dailyNameFontSize }
+                        onValueModified: page.cfg_dailyNameFontSize = value
+                        ToolTip.visible: hovered
+                        ToolTip.text: i18n("The day name. The date under it follows at a slightly smaller size.")
+                    }
+                    ConfigSpinBox {
+                        id: dailyTempSpin
+                        Kirigami.FormData.label: i18n("Daily temperature font:")
+                        from: 8
+                        to: 32
+                        stepSize: 1
+                        Binding on value { value: page.cfg_dailyTempFontSize }
+                        onValueModified: page.cfg_dailyTempFontSize = value
+                    }
+                    ConfigSpinBox {
+                        id: hourSpin
+                        Kirigami.FormData.label: i18n("Hour font:")
+                        from: 7
+                        to: 40
+                        stepSize: 1
+                        Binding on value { value: page.hourFontSize }
+                        onValueModified: page.cfg_hourFontSize = value
+                    }
+                    ConfigSpinBox {
+                        id: hourlyTempSpin
+                        Kirigami.FormData.label: i18n("Hourly temperature font:")
+                        from: 8
+                        to: 40
+                        stepSize: 1
+                        Binding on value { value: page.cfg_hourlyTempFontSize }
+                        onValueModified: page.cfg_hourlyTempFontSize = value
+                    }
+                    ConfigSpinBox {
+                        id: forecastElementsSpin
+                        Kirigami.FormData.label: i18n("Weather elements font:")
+                        from: 7
+                        to: 32
+                        stepSize: 1
+                        Binding on value { value: page.cfg_hourlyCardFontSize }
+                        onValueModified: {
+                            // the hour's, never picked, goes by this one: it keeps what it has
+                            if (page.cfg_hourFontSize <= 0) page.cfg_hourFontSize = page.hourFontSize;
+                            page.cfg_hourlyCardFontSize = value;
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: i18n("The hourly cards' readings and the daily precipitation; their icons grow with it.")
+                    }
                     CheckBox {
                         id: dayDateCheck
                         Kirigami.FormData.label: i18n("Daily tabs:")
@@ -776,12 +910,12 @@ Item {
                         onToggled: page.cfg_showDayDate = checked
                     }
                     CheckBox {
-                        id: dailyHiLoColorCheck
-                        text: i18n("Use colored H/L")
-                        Binding on checked { value: page.cfg_dailyHiLoColored }
-                        onToggled: page.cfg_dailyHiLoColored = checked
+                        id: dayPrecipCheck
+                        text: i18n("Show daily precipitation")
+                        Binding on checked { value: page.cfg_showDayPrecip }
+                        onToggled: page.cfg_showDayPrecip = checked
                         ToolTip.visible: hovered
-                        ToolTip.text: i18n("The high temperature in orange and the low in blue. Off, they follow your theme.")
+                        ToolTip.text: i18n("Each day's precipitation total, under its high and low temperature.")
                     }
                     CheckBox {
                         id: hourlyFirstCheck
@@ -791,22 +925,6 @@ Item {
                         onToggled: page.cfg_hourlyCardsFirst = checked
                     }
                     CheckBox {
-                        id: hourlyIconColorCheck
-                        text: i18n("Use colored icons")
-                        Binding on checked { value: page.cfg_hourlyIconsColored }
-                        onToggled: page.cfg_hourlyIconsColored = checked
-                        ToolTip.visible: hovered
-                        ToolTip.text: i18n("Colors the icons before the hourly cards' readings.")
-                    }
-                    CheckBox {
-                        id: hourlyValueColorCheck
-                        text: i18n("Use weather-specific color")
-                        Binding on checked { value: page.cfg_hourlyValuesColored }
-                        onToggled: page.cfg_hourlyValuesColored = checked
-                        ToolTip.visible: hovered
-                        ToolTip.text: i18n("Colors the hourly cards' readings — blue for precipitation, green to red for the UV index, and so on. Off, they follow your theme.")
-                    }
-                    CheckBox {
                         id: hourlyPrecipGradientCheck
                         text: i18n("Show precipitation gradient")
                         Binding on checked { value: page.cfg_hourlyPrecipGradient }
@@ -814,106 +932,49 @@ Item {
                         ToolTip.visible: hovered
                         ToolTip.text: i18n("Tints a card blue from its lower left corner where rain is likely, and white from its upper right where snow is: the likelier, the stronger.")
                     }
-                }
-                Kirigami.FormLayout {
-                    Layout.alignment: Qt.AlignTop
-                    Layout.leftMargin: Kirigami.Units.gridUnit * 4
-                    // section titles as on the Location page
-                    Kirigami.Separator {
-                        Kirigami.FormData.label: i18n("Weather Elements")
-                        Kirigami.FormData.isSection: true
+                    // how the daily tabs and the hourly cards both draw their readings
+                    CheckBox {
+                        id: dailyHiLoColorCheck
+                        Kirigami.FormData.label: i18n("Weather elements style:")
+                        text: i18n("Use colored H/L")
+                        Binding on checked { value: page.cfg_dailyHiLoColored }
+                        onToggled: page.cfg_dailyHiLoColored = checked
+                        ToolTip.visible: hovered
+                        ToolTip.text: i18n("The daily tabs' high temperature in orange, the low in blue. Off, they follow your theme.")
+                    }
+                    CheckBox {
+                        id: hourlyIconColorCheck
+                        text: i18n("Use colored icons")
+                        Binding on checked { value: page.cfg_hourlyIconsColored }
+                        onToggled: page.cfg_hourlyIconsColored = checked
+                        ToolTip.visible: hovered
+                        ToolTip.text: i18n("Colors the icons before the hourly cards' readings and the daily precipitation.")
+                    }
+                    CheckBox {
+                        id: hourlyValueColorCheck
+                        text: i18n("Use weather-specific color")
+                        Binding on checked { value: page.cfg_hourlyValuesColored }
+                        onToggled: page.cfg_hourlyValuesColored = checked
+                        ToolTip.visible: hovered
+                        ToolTip.text: i18n("Colors the hourly cards' readings and the daily precipitation — blue for precipitation, green to red for the UV index, and so on. Off, they follow your theme.")
                     }
                     ConfigComboBox {
-                        id: detMetric1
-                        Kirigami.FormData.label: i18n("Element 1:")
+                        id: forecastWeightCombo
+                        Kirigami.FormData.label: i18n("Font style:")
                         textRole: "text"
-                        model: page.detailMetricOptions
-                        Component.onCompleted: currentIndex = page.detailMetricIndexOf(page.cfg_headerMetric1)
-                        onActivated: page.cfg_headerMetric1 = page.detailMetricOptions[currentIndex].id
-                        ToolTip.text: page.elementsHoverTip
-                    }
-                    ConfigComboBox {
-                        id: detMetric2
-                        Kirigami.FormData.label: i18n("Element 2:")
-                        textRole: "text"
-                        model: page.detailMetricOptions
-                        Component.onCompleted: currentIndex = page.detailMetricIndexOf(page.cfg_headerMetric2)
-                        onActivated: page.cfg_headerMetric2 = page.detailMetricOptions[currentIndex].id
-                        ToolTip.text: page.elementsHoverTip
-                    }
-                    ConfigComboBox {
-                        id: detMetric3
-                        Kirigami.FormData.label: i18n("Element 3:")
-                        textRole: "text"
-                        model: page.detailMetricOptions
-                        Component.onCompleted: currentIndex = page.detailMetricIndexOf(page.cfg_headerMetric3)
-                        onActivated: page.cfg_headerMetric3 = page.detailMetricOptions[currentIndex].id
-                        ToolTip.text: page.elementsHoverTip
-                    }
-                    ConfigComboBox {
-                        id: detMetric4
-                        Kirigami.FormData.label: i18n("Element 4:")
-                        textRole: "text"
-                        model: page.detailMetricOptions
-                        Component.onCompleted: currentIndex = page.detailMetricIndexOf(page.cfg_headerMetric4)
-                        onActivated: page.cfg_headerMetric4 = page.detailMetricOptions[currentIndex].id
-                        ToolTip.text: page.elementsHoverTip
-                    }
-                    Kirigami.Separator {
-                        Kirigami.FormData.label: i18n("Hourly cards")
-                        Kirigami.FormData.isSection: true
-                    }
-                    ConfigComboBox {
-                        id: hourMetric1
-                        Kirigami.FormData.label: i18n("Element 1:")
-                        textRole: "text"
-                        model: page.hourlyMetricOptions
-                        Component.onCompleted: currentIndex = page.hourlyMetricIndexOf(page.cfg_hourlyMetric1)
-                        onActivated: page.cfg_hourlyMetric1 = page.hourlyMetricOptions[currentIndex].id
-                    }
-                    ConfigComboBox {
-                        id: hourMetric1Fallback
-                        Kirigami.FormData.label: i18n("Fallback:")
-                        textRole: "text"
-                        model: page.hourlyMetricOptions
-                        Component.onCompleted: currentIndex = page.hourlyMetricIndexOf(page.cfg_hourlyMetric1Fallback)
-                        onActivated: page.cfg_hourlyMetric1Fallback = page.hourlyMetricOptions[currentIndex].id
-                        ToolTip.text: i18n("Shows the main metric, or the fallback on hours the main one has nothing to show.")
-                    }
-                    ConfigComboBox {
-                        id: hourMetric1Fallback2
-                        Kirigami.FormData.label: i18n("Fallback:")
-                        textRole: "text"
-                        model: page.hourlyMetricOptions
-                        Component.onCompleted: currentIndex = page.hourlyMetricIndexOf(page.cfg_hourlyMetric1Fallback2)
-                        onActivated: page.cfg_hourlyMetric1Fallback2 = page.hourlyMetricOptions[currentIndex].id
-                        ToolTip.text: i18n("Shows the main metric, or the fallback on hours the main one has nothing to show.")
-                    }
-                    ConfigComboBox {
-                        id: hourMetric2
-                        Kirigami.FormData.label: i18n("Element 2:")
-                        textRole: "text"
-                        model: page.hourlyMetricOptions
-                        Component.onCompleted: currentIndex = page.hourlyMetricIndexOf(page.cfg_hourlyMetric2)
-                        onActivated: page.cfg_hourlyMetric2 = page.hourlyMetricOptions[currentIndex].id
-                    }
-                    ConfigComboBox {
-                        id: hourMetric2Fallback
-                        Kirigami.FormData.label: i18n("Fallback:")
-                        textRole: "text"
-                        model: page.hourlyMetricOptions
-                        Component.onCompleted: currentIndex = page.hourlyMetricIndexOf(page.cfg_hourlyMetric2Fallback)
-                        onActivated: page.cfg_hourlyMetric2Fallback = page.hourlyMetricOptions[currentIndex].id
-                        ToolTip.text: i18n("Shows the main metric, or the fallback on hours the main one has nothing to show.")
-                    }
-                    ConfigComboBox {
-                        id: hourMetric2Fallback2
-                        Kirigami.FormData.label: i18n("Fallback:")
-                        textRole: "text"
-                        model: page.hourlyMetricOptions
-                        Component.onCompleted: currentIndex = page.hourlyMetricIndexOf(page.cfg_hourlyMetric2Fallback2)
-                        onActivated: page.cfg_hourlyMetric2Fallback2 = page.hourlyMetricOptions[currentIndex].id
-                        ToolTip.text: i18n("Shows the main metric, or the fallback on hours the main one has nothing to show.")
+                        // the value is the font weight itself
+                        model: [
+                            { text: i18n("Regular"),  value: 400 },
+                            { text: i18n("SemiBold"), value: 600 },
+                            { text: i18n("Bold"),     value: 700 }
+                        ]
+                        Component.onCompleted: {
+                            for (var i = 0; i < model.length; ++i)
+                                if (model[i].value === page.cfg_forecastElementsFontWeight) { currentIndex = i; break; }
+                        }
+                        onActivated: page.cfg_forecastElementsFontWeight = model[currentIndex].value
+                        ToolTip.text: i18n("The hourly cards' readings and the daily precipitation.") + "\n"
+                            + i18n("SemiBold needs a font that has it. Where yours doesn't, the nearest weight it has is used — normally Bold.")
                     }
                 }
             }
@@ -926,7 +987,6 @@ Item {
         ScrollView {
             contentWidth: availableWidth
             RowLayout {
-                spacing: Kirigami.Units.gridUnit * 2
                 Kirigami.FormLayout {
                     Layout.alignment: Qt.AlignTop
                     // No "forecast days" here any more: the graph is fixed at today
@@ -1142,47 +1202,6 @@ Item {
                         onToggled: page.cfg_dayMarkerIconColored = checked
                         ToolTip.visible: hovered
                         ToolTip.text: i18n("Colors the graph's day markers and its sunrise and sunset icons, times and glow.")
-                    }
-                }
-                Kirigami.FormLayout {
-                    Layout.alignment: Qt.AlignTop
-                    Layout.leftMargin: Kirigami.Units.gridUnit * 1
-                    // a section title as on the Location page
-                    Kirigami.Separator {
-                        Kirigami.FormData.label: i18n("Weather Elements")
-                        Kirigami.FormData.isSection: true
-                    }
-                    ConfigComboBox {
-                        id: simpMetric1
-                        Kirigami.FormData.label: i18n("Element 1:")
-                        textRole: "text"
-                        model: page.detailMetricOptions
-                        Component.onCompleted: currentIndex = page.detailMetricIndexOf(page.cfg_simpleHeaderMetric1)
-                        onActivated: page.cfg_simpleHeaderMetric1 = page.detailMetricOptions[currentIndex].id
-                    }
-                    ConfigComboBox {
-                        id: simpMetric2
-                        Kirigami.FormData.label: i18n("Element 2:")
-                        textRole: "text"
-                        model: page.detailMetricOptions
-                        Component.onCompleted: currentIndex = page.detailMetricIndexOf(page.cfg_simpleHeaderMetric2)
-                        onActivated: page.cfg_simpleHeaderMetric2 = page.detailMetricOptions[currentIndex].id
-                    }
-                    ConfigComboBox {
-                        id: simpMetric3
-                        Kirigami.FormData.label: i18n("Element 3:")
-                        textRole: "text"
-                        model: page.detailMetricOptions
-                        Component.onCompleted: currentIndex = page.detailMetricIndexOf(page.cfg_simpleHeaderMetric3)
-                        onActivated: page.cfg_simpleHeaderMetric3 = page.detailMetricOptions[currentIndex].id
-                    }
-                    ConfigComboBox {
-                        id: simpMetric4
-                        Kirigami.FormData.label: i18n("Element 4:")
-                        textRole: "text"
-                        model: page.detailMetricOptions
-                        Component.onCompleted: currentIndex = page.detailMetricIndexOf(page.cfg_simpleHeaderMetric4)
-                        onActivated: page.cfg_simpleHeaderMetric4 = page.detailMetricOptions[currentIndex].id
                     }
                 }
             }

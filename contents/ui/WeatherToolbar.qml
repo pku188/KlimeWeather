@@ -66,9 +66,14 @@ Item {
     // Air the views add between the header and what follows it (the daily tabs, the
     // graph, the Detailed view's elements).
     readonly property int contentGap: 6
-    // Extra space after the temperature, before the Weather Elements. The condition
-    // under the temperature may run into it (see HeaderHero).
-    readonly property int headerGap: Math.round(Kirigami.Units.gridUnit * 1)
+    // Extra space after the temperature, before the Weather Elements, so the two read
+    // apart. The condition under the temperature may run into it (see HeaderHero). In a
+    // narrow popup it gives way, down to headerGapMin, where the lines beside the Weather
+    // Elements need the room (HeaderRightBlock's gapRoom).
+    readonly property int headerGap: Math.round(Kirigami.Units.gridUnit * 1.6)
+    readonly property int headerGapMin: Math.round(Kirigami.Units.gridUnit * 1)
+    // Air between two of the Weather Elements' rows: at 4 px they still read as one block.
+    readonly property int elementsGap: Math.round(Kirigami.Units.gridUnit * 0.45)
     // Pull of the condition text up under the icon and temperature: the big
     // temperature line carries a deep descent below its digits. Not all the way up —
     // the icon's artwork reaches low on some conditions (a sun's rays), and the
@@ -88,10 +93,11 @@ Item {
     readonly property real buttonsBottom: row.y + buttonSize
     readonly property real buttonsRight: row.x + row.width
     // Space between the first line — the location and the corner buttons, whichever
-    // reaches lower — and the source button and day pills below it. 3 px more than
-    // the 9 px the two lines first had between them, which read as cramped once the
-    // pills could wrap under each other.
-    readonly property int secondRowGap: Math.round(Kirigami.Units.gridUnit * 0.15) + 9
+    // reaches lower — and the layout buttons below it, and between those and the day
+    // pills: the same twice, so the three lines keep their rhythm. Wide enough that each
+    // reads as a line of its own; at 12 px the header looked crowded, a narrow popup's
+    // above all.
+    readonly property int secondRowGap: Math.round(Kirigami.Units.gridUnit * 0.5) + 9
     // Gap between the right-hand block (source button) and the view's right edge.
     // Lines the text up with the outer edge of the rightmost button's glyph.
     readonly property int rightInset: Math.round(pad * 0.35) + 4

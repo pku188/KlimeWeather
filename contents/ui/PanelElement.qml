@@ -269,8 +269,7 @@ Item {
                 var w = 0, root = element.weatherRoot;
                 if (!root) return 0;
                 element.parts.forEach(function (part) {
-                    w = Math.max(w, Math.ceil(Math.round(element.secondaryPx * 2.2 * root.readingIconScale(part.icon))
-                                              * root.readingIconSpan(part.icon)));
+                    w = Math.max(w, root.readingIconWidth(part.icon, element.secondaryPx));
                 });
                 return w;
             }

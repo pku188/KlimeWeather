@@ -199,10 +199,20 @@ msgstr ""
 "Position zu gleiten. Ein größerer Schritt legt mehr Weg zurück und braucht "
 "daher ein längeres Gleiten, damit es gleich schnell wirkt. 0 springt direkt."
 
-#: contents/ui/configAppearance.qml:20
-msgid "The element header readouts follow whichever hour you hover."
+#: contents/ui/configAppearance.qml:21
+msgid ""
+"Each row is one line beside the temperature, up to four. Add fallbacks to a "
+"row for when its first element has nothing to show, such as snowfall on a "
+"day without snow. The readings follow whichever hour you hover."
 msgstr ""
-"Die Anzeigen im Kopfbereich folgen der Stunde, auf der der Mauszeiger steht."
+"Jede Reihe ist eine Zeile neben der Temperatur, höchstens vier. "
+"Ausweichelemente in einer Reihe erscheinen, wenn ihr erstes Element nichts "
+"zu zeigen hat, etwa der Schneefall an einem Tag ohne Schnee. Die Werte "
+"folgen der Stunde unter dem Mauszeiger."
+
+#: contents/ui/configAppearance.qml:22
+msgid "The header shows no elements beside the temperature."
+msgstr "Der Kopfbereich zeigt keine Elemente neben der Temperatur."
 
 #: contents/ui/configAppearance.qml:22
 msgid ""
@@ -283,6 +293,10 @@ msgstr "Datum"
 msgid "Moon phase"
 msgstr "Mondphase"
 
+#: contents/ui/configAppearance.qml:158 contents/ui/configAppearance.qml:208
+msgid "Moonrise / moonset"
+msgstr "Mondaufgang / Monduntergang"
+
 #: contents/ui/configAppearance.qml:152
 msgid "Weather and temperature"
 msgstr "Wetter und Temperatur"
@@ -352,6 +366,10 @@ msgstr "Symbolordner auswählen"
 #: contents/ui/configAppearance.qml:300
 msgid "Common"
 msgstr "Gemeinsam"
+
+#: contents/ui/configAppearance.qml:335
+msgid "Elements"
+msgstr "Elemente"
 
 #: contents/ui/configAppearance.qml:301
 msgid "Daily forecast"
@@ -613,9 +631,13 @@ msgstr "Schriftart:"
 msgid "Font style:"
 msgstr "Schriftstil:"
 
-#: contents/ui/configAppearance.qml:574
-msgid "Style:"
-msgstr "Stil:"
+#: contents/ui/configAppearance.qml:625
+msgid "Forecast style:"
+msgstr "Stil der Vorhersage:"
+
+#: contents/ui/configAppearance.qml:639
+msgid "Graph style:"
+msgstr "Stil des Diagramms:"
 
 #: contents/ui/configAppearance.qml:577
 msgid "Icons"
@@ -625,13 +647,15 @@ msgstr "Symbole"
 msgid "Text"
 msgstr "Text"
 
-#: contents/ui/configAppearance.qml:582
+#: contents/ui/configAppearance.qml:29
 msgid ""
 "Icons shows each element's icon — the one the hourly cards use — in place of "
-"its label."
+"its label. The times of sunrise, sunset, moonrise and moonset have icons in "
+"both styles."
 msgstr ""
 "Symbole zeigt bei jedem Element dessen Symbol — dasselbe wie auf den "
-"Stundenkarten — anstelle der Beschriftung."
+"Stundenkarten — anstelle der Beschriftung. Die Zeiten von Sonnenauf- und "
+"-untergang sowie Mondauf- und -untergang haben in beiden Stilen Symbole."
 
 #: contents/ui/configAppearance.qml:586 contents/ui/configAppearance.qml:1200
 msgid "Icon color:"
@@ -690,8 +714,8 @@ msgstr ""
 "brauchen daher ein längeres Gleiten, damit es gleich wirkt. 0 springt direkt."
 
 #: contents/ui/configAppearance.qml:631
-msgid "Daily tab name font:"
-msgstr "Schriftart des Tagesnamens in der Tagesansicht:"
+msgid "Day name font:"
+msgstr "Schriftart des Tagesnamens:"
 
 #: contents/ui/configAppearance.qml:636
 msgid "The day name. The date under it follows at a slightly smaller size."
@@ -702,8 +726,8 @@ msgid "Daily tab icon size:"
 msgstr "Tagesansicht Icon-Größe:"
 
 #: contents/ui/configAppearance.qml:647
-msgid "Daily tab temperature font:"
-msgstr "Schriftart der Tagesansicht-Temperatur:"
+msgid "Daily temperature font:"
+msgstr "Schriftart der Tagestemperatur:"
 
 #: contents/ui/configAppearance.qml:654 contents/ui/configAppearance.qml:921
 msgid "Hourly icon size:"
@@ -713,9 +737,17 @@ msgstr "Stundenansicht Icon-Größe:"
 msgid "Hourly temperature font:"
 msgstr "Stundenansicht Temperatur-Schriftart:"
 
-#: contents/ui/configAppearance.qml:668
-msgid "Hourly card font:"
-msgstr "Stundenansicht Schriftart:"
+#: contents/ui/configAppearance.qml:859
+msgid "Weather elements font:"
+msgstr "Schriftart der Wetterelemente:"
+
+#: contents/ui/configAppearance.qml:870
+msgid ""
+"The hourly cards' readings and the daily precipitation; their icons grow "
+"with it."
+msgstr ""
+"Die Werte der Stundenkarten und der tägliche Niederschlag; ihre Symbole "
+"wachsen mit."
 
 #: contents/ui/configAppearance.qml:675
 msgid "Card entrance duration:"
@@ -738,17 +770,31 @@ msgstr "Tagesreiter:"
 msgid "Show the date under each day"
 msgstr "Datum unter jedem Tag anzeigen"
 
+#: contents/ui/configAppearance.qml:786
+msgid "Show daily precipitation"
+msgstr "Täglichen Niederschlag anzeigen"
+
+#: contents/ui/configAppearance.qml:790
+msgid "Each day's precipitation total, under its high and low temperature."
+msgstr ""
+"Die Niederschlagssumme jedes Tages, unter seiner Höchst- und "
+"Tiefsttemperatur."
+
+#: contents/ui/configAppearance.qml:894
+msgid "Weather elements style:"
+msgstr "Stil der Wetterelemente:"
+
 #: contents/ui/configAppearance.qml:693
 msgid "Use colored H/L"
 msgstr "Farbige H/T verwenden"
 
-#: contents/ui/configAppearance.qml:695
+#: contents/ui/configAppearance.qml:798
 msgid ""
-"The high temperature in orange and the low in blue. Off, they follow your "
-"theme."
+"The daily tabs' high temperature in orange, the low in blue. Off, they "
+"follow your theme."
 msgstr ""
-"Die Höchsttemperatur in Orange, die Tiefsttemperatur in Blau. Ausgeschaltet "
-"folgen sie Ihrem Farbschema."
+"Die Höchsttemperatur der Tagesreiter in Orange, die Tiefsttemperatur in "
+"Blau. Ausgeschaltet folgen sie Ihrem Farbschema."
 
 #: contents/ui/configAppearance.qml:699
 msgid "Hourly cards:"
@@ -759,16 +805,26 @@ msgid "Show above the daily tabs"
 msgstr "Über den Tagesreitern anzeigen"
 
 #: contents/ui/configAppearance.qml:706
-msgid "Colors the icons before the hourly cards' readings."
-msgstr "Färbt die Symbole vor den Werten der Stundenkarten."
+msgid ""
+"Colors the icons before the hourly cards' readings and the daily "
+"precipitation."
+msgstr ""
+"Färbt die Symbole vor den Werten der Stundenkarten und vor dem täglichen "
+"Niederschlag."
 
 #: contents/ui/configAppearance.qml:712
 msgid ""
-"Colors the hourly cards' readings — blue for precipitation, green to red for "
-"the UV index, and so on. Off, they follow your theme."
+"Colors the hourly cards' readings and the daily precipitation — blue for "
+"precipitation, green to red for the UV index, and so on. Off, they follow "
+"your theme."
 msgstr ""
-"Färbt die Werte der Stundenkarten — Blau für Niederschlag, Grün bis Rot für "
-"den UV-Index usw. Ausgeschaltet folgen sie Ihrem Farbschema."
+"Färbt die Werte der Stundenkarten und den täglichen Niederschlag — Blau für "
+"Niederschlag, Grün bis Rot für den UV-Index usw. Ausgeschaltet folgen sie "
+"Ihrem Farbschema."
+
+#: contents/ui/configAppearance.qml:932
+msgid "The hourly cards' readings and the daily precipitation."
+msgstr "Die Werte der Stundenkarten und der tägliche Niederschlag."
 
 #: contents/ui/configAppearance.qml:716
 msgid "Show precipitation gradient"
@@ -783,41 +839,62 @@ msgstr ""
 "ist, und von der rechten oberen weiß, wenn Schnee: je wahrscheinlicher, "
 "desto kräftiger."
 
-#: contents/ui/configAppearance.qml:732 contents/ui/configAppearance.qml:772
-#: contents/ui/configAppearance.qml:1029
-msgid "Element 1:"
-msgstr "Element 1:"
+#: contents/ui/configAppearance.qml:704
+msgid "Daily forecast header"
+msgstr "Kopfbereich der Tagesvorhersage"
 
-#: contents/ui/configAppearance.qml:741 contents/ui/configAppearance.qml:798
-#: contents/ui/configAppearance.qml:1037
-msgid "Element 2:"
-msgstr "Element 2:"
-
-#: contents/ui/configAppearance.qml:750 contents/ui/configAppearance.qml:1045
-msgid "Element 3:"
-msgstr "Element 3:"
-
-#: contents/ui/configAppearance.qml:759 contents/ui/configAppearance.qml:1053
-msgid "Element 4:"
-msgstr "Element 4:"
+#: contents/ui/configAppearance.qml:705
+msgid "The readings beside the temperature at the top of the Forecast layout."
+msgstr "Die Werte neben der Temperatur oben im Layout Vorhersage."
 
 #: contents/ui/configAppearance.qml:767
 msgid "Hourly cards"
 msgstr "Stundenansichten"
 
-#: contents/ui/configAppearance.qml:780 contents/ui/configAppearance.qml:789
-#: contents/ui/configAppearance.qml:806 contents/ui/configAppearance.qml:815
-msgid "Fallback:"
-msgstr "Ausweichoption:"
-
-#: contents/ui/configAppearance.qml:785 contents/ui/configAppearance.qml:794
-#: contents/ui/configAppearance.qml:811 contents/ui/configAppearance.qml:820
+#: contents/ui/configAppearance.qml:718
 msgid ""
-"Shows the main metric, or the fallback on hours the main one has nothing to "
-"show."
+"The readings under the temperature on each hourly card of the Forecast "
+"layout."
 msgstr ""
-"Zeigt den Hauptwert – oder die Ausweichoption in Stunden, in denen der "
-"Hauptwert nichts anzuzeigen hat."
+"Die Werte unter der Temperatur auf jeder Stundenkarte im Layout Vorhersage."
+
+#: contents/ui/configAppearance.qml:861
+msgid ""
+"Each row is one line on the cards, up to four. Add fallbacks to a row for "
+"the hours its first element has nothing to show, such as snowfall in an hour "
+"without snow."
+msgstr ""
+"Jede Reihe ist eine Zeile auf den Karten, höchstens vier. Ausweichelemente "
+"in einer Reihe erscheinen in Stunden, in denen ihr erstes Element nichts zu "
+"zeigen hat, etwa der Schneefall in einer Stunde ohne Schnee."
+
+#: contents/ui/configAppearance.qml:862
+msgid "The cards show no elements under the temperature."
+msgstr "Die Karten zeigen keine Elemente unter der Temperatur."
+
+#: contents/ui/configAppearance.qml:731
+msgid "Weather graph header"
+msgstr "Kopfbereich des Wetterdiagramms"
+
+#: contents/ui/configAppearance.qml:732
+msgid "The readings beside the temperature at the top of the Graph layout."
+msgstr "Die Werte neben der Temperatur oben im Layout Diagramm."
+
+#: contents/ui/ElementLinesEditor.qml:286
+msgid "Click to change, drag to move"
+msgstr "Klicken zum Ändern, ziehen zum Verschieben"
+
+#: contents/ui/ElementLinesEditor.qml:362
+msgid ""
+"Add a fallback: shown when there is nothing to show for the elements before "
+"it"
+msgstr ""
+"Ausweichelement hinzufügen: erscheint, wenn die Elemente davor nichts zu "
+"zeigen haben"
+
+#: contents/ui/ElementLinesEditor.qml:417
+msgid "Add element"
+msgstr "Element hinzufügen"
 
 #: contents/ui/configAppearance.qml:848
 msgid "Scroll step, 12-hour view (hours):"
@@ -1974,11 +2051,6 @@ msgstr "%1 · gleicher Text wie oben"
 msgid "Same text as above"
 msgstr "Gleicher Text wie oben"
 
-#: contents/ui/main.qml:1369
-msgctxt "@label snowfall too little to give as a figure"
-msgid "light"
-msgstr "leicht"
-
 #: contents/ui/main.qml:1096 contents/ui/main.qml:1104
 msgid "%1 inHg"
 msgstr "%1 inHg"
@@ -2515,6 +2587,10 @@ msgstr "Pollen: %1"
 #: contents/ui/main.qml:1803
 msgid "Moon: %1"
 msgstr "Mond: %1"
+
+#: contents/ui/main.qml:2297
+msgid "Weather: %1"
+msgstr "Wetter: %1"
 
 #: contents/ui/main.qml:1883
 msgid "New moon"

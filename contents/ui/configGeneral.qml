@@ -199,14 +199,8 @@ Item {
                             id: alertsCheck
                             text: i18n("Show weather alerts")
                         }
-                        Kirigami.Icon {
-                            source: "dialog-information"
-                            implicitWidth: Kirigami.Units.iconSizes.small
-                            implicitHeight: Kirigami.Units.iconSizes.small
-                            opacity: alertInfoHov.hovered ? 1.0 : 0.7
-                            HoverHandler { id: alertInfoHov }
-                            ToolTip.visible: alertInfoHov.hovered
-                            ToolTip.text: i18n("Weather alerts come from KDE Public Alert Server. It collects official weather warnings from agencies around the world so you get worldwide alerts without contacting, or exposing yourself to each individual agency.")
+                        ConfigInfoIcon {
+                            text: i18n("Weather alerts come from KDE Public Alert Server. It collects official weather warnings from agencies around the world so you get worldwide alerts without contacting, or exposing yourself to each individual agency.")
                         }
                     }
                     ConfigComboBox {

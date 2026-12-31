@@ -1,6 +1,7 @@
 /*
- * The moon for the Detailed view — its phase, when it rises and sets, and the pass
- * across the sky an hour falls in — computed here, as neither provider sends it.
+ * The moon for the Detailed view and the Weather Elements — its phase, when it rises and
+ * sets, and the pass across the sky an hour falls in — computed here, as neither
+ * provider sends it.
  * Uses the truncated ELP-2000/82 series from Jean Meeus's "Astronomical Algorithms"
  * (Chapter 47), IAU Greenwich sidereal time, leading lunar-node nutation, and
  * distance-dependent horizontal parallax and semidiameter: accurate to well under
@@ -207,35 +208,63 @@ function phaseDetails(ms) {
     };
 }
 
-// The first time from `fromMs` on (dir +1) or back (dir -1) that the moon crosses the
-// horizon, within a day and a half; NaN if it doesn't. Steps by 10 minutes to bracket
-// the crossing, then narrows by bisection + linear interpolation to sub-second precision.
-function _crossing(fromMs, dir, lat, lon) {
-    var step = 600000 * dir, t0 = fromMs, a0 = _aboveHorizon(t0, lat, lon);
-    for (var k = 0; k < 216; ++k) {
-        var t1 = t0 + step, a1 = _aboveHorizon(t1, lat, lon);
+// The moon's crossings of the horizon on the UTC day `day` (days since 1970), in order:
+// [{ ms, rise }]. Steps by 10 minutes to bracket each, then narrows by bisection and
+// linear interpolation to sub-second precision. Kept per day, for one place at a time:
+// the Weather Elements ask for the pass of every hour of the forecast, which would
+// otherwise search the same days' sky over and over.
+var _kept = { place: "", days: {}, count: 0 };
+function _dayCrossings(day, lat, lon) {
+    var place = lat + "|" + lon;
+    if (_kept.place !== place || _kept.count >= 60) _kept = { place: place, days: {}, count: 0 };
+    var out = _kept.days[day];
+    if (out) return out;
+    out = [];
+    var from = day * DAY_MS, t0 = from, a0 = _aboveHorizon(t0, lat, lon);
+    for (var k = 1; k <= 144; ++k) {
+        var next = from + k * 600000, t1 = next, a1 = _aboveHorizon(t1, lat, lon), aNext = a1;
         if ((a0 < 0) !== (a1 < 0)) {
+            var rise = a0 < 0;
             for (var j = 0; j < 6; ++j) {
                 var tm = 0.5 * (t0 + t1), am = _aboveHorizon(tm, lat, lon);
                 if ((a0 < 0) !== (am < 0)) { t1 = tm; a1 = am; }
                 else { t0 = tm; a0 = am; }
             }
-            return t0 + (t1 - t0) * a0 / (a0 - a1);
+            out.push({ ms: t0 + (t1 - t0) * a0 / (a0 - a1), rise: rise });
         }
-        t0 = t1;
-        a0 = a1;
+        t0 = next;
+        a0 = aNext;
     }
-    return NaN;
+    _kept.days[day] = out;
+    _kept.count++;
+    return out;
+}
+// The first crossing after `ms` (dir +1), or the last at or before it (dir -1), within
+// a day and a half; null if there is none.
+function _crossing(ms, dir, lat, lon) {
+    var reach = 1.5 * DAY_MS, last = Math.floor((ms + dir * reach) / DAY_MS);
+    for (var day = Math.floor(ms / DAY_MS); dir > 0 ? day <= last : day >= last; day += dir) {
+        var list = _dayCrossings(day, lat, lon);
+        for (var i = 0; i < list.length; ++i) {
+            var c = list[dir > 0 ? i : list.length - 1 - i];
+            if (dir > 0 ? c.ms > ms : c.ms <= ms) return Math.abs(c.ms - ms) <= reach ? c : null;
+        }
+    }
+    return null;
 }
 /*
  * The moon's pass across the sky that `ms` (UTC) falls in, for the Detailed view's
- * arc: while it is up, the rise before and the set after; while it is down, the next
- * rise and the set after that. { up, riseMs, setMs }, a time NaN where none comes
- * within a day and a half (near the poles the moon can stay up, or down, for days).
+ * arc and the Moonrise / moonset element: while it is up, the rise before and the set
+ * after; while it is down, the next rise and the set after that. { up, riseMs, setMs },
+ * a time NaN where none comes within a day and a half (near the poles the moon can stay
+ * up, or down, for days).
  */
 function pass(ms, lat, lon) {
-    if (_aboveHorizon(ms, lat, lon) >= 0)
-        return { up: true, riseMs: _crossing(ms, -1, lat, lon), setMs: _crossing(ms, 1, lat, lon) };
-    var rise = _crossing(ms, 1, lat, lon);
-    return { up: false, riseMs: rise, setMs: isNaN(rise) ? NaN : _crossing(rise + 60000, 1, lat, lon) };
+    var next = _crossing(ms, 1, lat, lon);
+    if (next ? !next.rise : _aboveHorizon(ms, lat, lon) >= 0) {
+        var prev = _crossing(ms, -1, lat, lon);
+        return { up: true, riseMs: prev ? prev.ms : NaN, setMs: next ? next.ms : NaN };
+    }
+    var set = next ? _crossing(next.ms, 1, lat, lon) : null;
+    return { up: false, riseMs: next ? next.ms : NaN, setMs: set ? set.ms : NaN };
 }
