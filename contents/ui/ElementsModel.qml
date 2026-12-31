@@ -11,12 +11,13 @@ Item {
     id: elements
     visible: false
 
-    // every element there is, the stored JSON → [{ id, shown }] and back, and a name
-    // for each id
+    // every element there is, the stored JSON → [{ id, shown }] and back, a name for
+    // each id, and the id whose icon it has (ElementIcon), its own but for a few
     property var allIds: []
     property var parse: function (json) { return []; }
     property var stringify: function (list) { return JSON.stringify(list); }
     property var nameOf: function (id) { return id; }
+    property var iconOf: function (id) { return id; }
     property string json: ""
     signal edited(string json)
     // the list was taken from json again: the add list drops its selection

@@ -10,17 +10,18 @@
 // Every element, in the order the view starts with: the sun, the date and the moon
 // on the first row, then the hour's weather and temperature ("weather"), then the
 // rest of the Weather Elements, and last the air: its quality, visibility and pollen
-// (the Detailed view's own). The moon's rise and set stand by the moon, whose arc has
-// them already.
-var all = ["sun", "date", "moon", "moonTimes", "weather", "feelsLike", "hiLo", "wind", "precipRate", "precipSum",
+// (the Detailed view's own). The moon is one element here, its phase over the arc from
+// its rise to its set, where the other lists have "moon" and "moonTimes" apart.
+var all = ["sun", "date", "moon", "weather", "feelsLike", "hiLo", "wind", "precipRate", "precipSum",
         "pressure", "dewPoint", "humidity", "uv", "sunshine", "cloud", "airQuality", "visibility", "snowSum",
         "solar", "pollen"];
 // Elements omitted from the default Detailed view list so they appear in the
 // top "Add to view" list (Appearance → Detailed view) until added.
-var defaultHidden = ["moonTimes", "solar", "pollen"];
+var defaultHidden = ["solar", "pollen"];
 
 // The stored list, without unknown or repeated ids; never edited (empty): all of them
-// except defaultHidden, in the order above.
+// except defaultHidden, in the order above. "moonTimes", an element of its own in v2.50,
+// is the moon now: in its place, or shown with it if the list has both.
 function parse(json) {
     if (json) {
         var list;
@@ -29,9 +30,15 @@ function parse(json) {
             var seen = {}, out = [];
             for (var i = 0; i < list.length; ++i) {
                 var el = list[i];
-                if (!el || all.indexOf(el.id) < 0 || seen[el.id]) continue;
-                seen[el.id] = true;
-                out.push({ id: el.id, shown: el.shown !== false });
+                if (!el) continue;
+                var id = el.id === "moonTimes" ? "moon" : el.id, shown = el.shown !== false;
+                if (all.indexOf(id) < 0) continue;
+                if (seen[id]) {
+                    if (id === "moon" && shown) seen[id].shown = true;
+                    continue;
+                }
+                seen[id] = { id: id, shown: shown };
+                out.push(seen[id]);
             }
             return out;
         }

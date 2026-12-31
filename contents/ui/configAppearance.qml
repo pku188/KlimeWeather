@@ -250,8 +250,11 @@ Item {
     readonly property bool panelShowsSeveral: panelShownIds.length > 1
 
     // ── Detailed view Elements (cfg_detailedViewElements) ──
-    // Each element's name, as in the Weather Elements' list.
+    // Each element's name and icon, as in the Weather Elements' list. The moon has its
+    // rise and set as well as its phase there, and goes by them, as the sun does.
+    function detailedElementIcon(id) { return id === "moon" ? "moonTimes" : id; }
     function detailedElementName(id) {
+        id = detailedElementIcon(id);
         for (var i = 0; i < detailMetricOptions.length; ++i)
             if (detailMetricOptions[i].id === id) return detailMetricOptions[i].text;
         return id;
@@ -262,6 +265,7 @@ Item {
         parse: DetailedElements.parse
         stringify: DetailedElements.stringify
         nameOf: page.detailedElementName
+        iconOf: page.detailedElementIcon
         json: page.cfg_detailedViewElements
         onEdited: (json) => page.cfg_detailedViewElements = json
     }

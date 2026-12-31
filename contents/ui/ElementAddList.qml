@@ -64,7 +64,7 @@ Item {
                     onDoubleClicked: addList.elements.add(modelData.id)
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.largeSpacing
-                        ElementIcon { elementId: entry.modelData.id }
+                        ElementIcon { elementId: addList.elements.iconOf(entry.modelData.id) }
                         Label {
                             Layout.fillWidth: true
                             text: entry.modelData.text

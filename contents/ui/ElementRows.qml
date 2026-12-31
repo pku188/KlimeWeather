@@ -75,7 +75,7 @@ ColumnLayout {
                 }
                 // a hidden element's icon and name dimmed
                 ElementIcon {
-                    elementId: elementRow.elementId
+                    elementId: elementRow.elements ? elementRow.elements.iconOf(elementRow.elementId) : ""
                     opacity: elementRow.shown ? 1 : 0.4
                 }
                 Label {
