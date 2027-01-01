@@ -44,14 +44,18 @@ Item {
     // As a Weather Element's icon: that element's "Use colored icons"; undefined for the
     // weather icon pack's, as everywhere else.
     property var elementColored: undefined
+    // … in the Detailed view, which can have an Element icon pack of its own
+    property bool elementDetailed: false
     readonly property bool _asElement: elementColored !== undefined && !!weatherRoot
     // Light-surface check on this item's own visual tree (so PanelTooltip keeps its
     // light-theme cloud outline even when fadedLightText switches the popup dark).
     readonly property bool _localLight: !!weatherRoot && weatherRoot._isDark(Kirigami.Theme.textColor)
     // the Element icon pack's Meteocons style, null for its custom folder
-    readonly property var _elementPack: _asElement ? weatherRoot.elementWeatherPack(elementColored) : null
+    readonly property var _elementPack: _asElement ? weatherRoot.elementWeatherPack(elementColored, elementDetailed) : null
+    readonly property string _elementDir: !_asElement ? ""
+        : elementDetailed ? weatherRoot.detailedIconDir : weatherRoot.readingIconDir
     // the custom Element folder's icon, while it has one (else the weather icon pack's)
-    readonly property string _elementWanted: _asElement ? weatherRoot.elementWeatherIcon(code, day, cloud, elementColored, undefined, _localLight) : ""
+    readonly property string _elementWanted: _asElement ? weatherRoot.elementWeatherIcon(code, day, cloud, elementColored, undefined, _localLight, elementDetailed) : ""
     property bool _elementMissing: false
     on_ElementWantedChanged: _elementMissing = false
     // a missing local file fails while the source is still being bound: set a turn
@@ -59,12 +63,12 @@ Item {
     function _markMissing() { _elementMissing = true; }
     // drawn from the Element icon pack (see above)
     readonly property bool _element: _asElement
-        && (_elementPack !== null || (weatherRoot.readingIconDir !== "" && !_elementMissing))
+        && (_elementPack !== null || (_elementDir !== "" && !_elementMissing))
 
     readonly property real zoom: !weatherRoot ? 1
         : _element ? weatherRoot.iconZoom(code, day, _elementPack !== null) : weatherRoot.iconZoom(code, day)
     readonly property string animSource: !(animate && weatherRoot) ? ""
-        : _element ? weatherRoot.elementWeatherIconAnimated(code, day, cloud, elementColored, _localLight)
+        : _element ? weatherRoot.elementWeatherIconAnimated(code, day, cloud, elementColored, _localLight, elementDetailed)
         : weatherRoot.conditionIconAnimated(code, day, cloud, _localLight)
 
     // ── the static icon ──

@@ -431,14 +431,15 @@ msgstr ""
 msgid "Element icon pack:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:392
+#: contents/ui/configAppearance.qml:468
 msgid ""
 "The icons of the Weather Elements wherever they are colored: in the header, "
-"on the hourly cards, in the Detailed view, on the panel and at the Weather "
-"graph's sunrise and sunset. The \"Weather and temperature\" element takes "
-"its weather icons too, and so does the panel's weather icon when the Weather "
-"icon pack is monochrome. Each of those has its own \"Use colored icons\"; "
-"without it, the icons are monochrome."
+"on the daily tabs and the hourly cards, on the panel, at the Weather graph's "
+"sunrise and sunset, and in the Detailed view when its own is \"Same as in "
+"Common\". The \"Weather and temperature\" element takes its weather icons "
+"too, and so does the panel's weather icon when the Weather icon pack is "
+"monochrome. Each of those has its own \"Use colored icons\"; without it, the "
+"icons are monochrome."
 msgstr ""
 
 #: contents/ui/configAppearance.qml:420
@@ -578,9 +579,14 @@ msgid ""
 "Weather Elements and in the Detailed view."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:545 contents/ui/configAppearance.qml:727
-#: contents/ui/configAppearance.qml:1024
-msgid "Weather Elements"
+#: contents/ui/configAppearance.qml:626
+msgid "Weather Elements in the header"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:627
+msgid ""
+"The readings beside the temperature, at the top of the Forecast and Graph "
+"layouts. Elements in other places are styled on their own tabs."
 msgstr ""
 
 #: contents/ui/configAppearance.qml:550
@@ -623,7 +629,7 @@ msgstr ""
 msgid "Use colored icons"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:591
+#: contents/ui/configAppearance.qml:698
 msgid "Colors the icons of the Weather Elements in the header."
 msgstr ""
 
@@ -636,7 +642,7 @@ msgstr ""
 msgid "Use weather-specific color"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:598
+#: contents/ui/configAppearance.qml:705
 msgid ""
 "Colors the values of the Weather Elements in the header — blue for "
 "precipitation, green to red for the UV index, and so on. Off, they follow "
@@ -692,10 +698,10 @@ msgstr ""
 msgid "Weather elements font:"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:870
+#: contents/ui/configAppearance.qml:927
 msgid ""
-"The hourly cards' readings and the daily precipitation; their icons grow "
-"with it."
+"The hourly cards' readings and the daily tabs' precipitation and sunshine; "
+"their icons grow with it."
 msgstr ""
 
 #: contents/ui/configAppearance.qml:675
@@ -724,6 +730,14 @@ msgstr ""
 msgid "Each day's precipitation total, under its high and low temperature."
 msgstr ""
 
+#: contents/ui/configAppearance.qml:946
+msgid "Show sunshine duration"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:950
+msgid "How long the sun shines each day, under its high and low temperature."
+msgstr ""
+
 #: contents/ui/configAppearance.qml:894
 msgid "Weather elements style:"
 msgstr ""
@@ -746,21 +760,22 @@ msgstr ""
 msgid "Show above the daily tabs"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:706
+#: contents/ui/configAppearance.qml:983
 msgid ""
-"Colors the icons before the hourly cards' readings and the daily "
-"precipitation."
+"Colors the icons before the hourly cards' readings and the daily tabs' "
+"precipitation and sunshine."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:712
+#: contents/ui/configAppearance.qml:991
 msgid ""
-"Colors the hourly cards' readings and the daily precipitation — blue for "
-"precipitation, green to red for the UV index, and so on. Off, they follow "
-"your theme."
+"Colors the hourly cards' readings and the daily tabs' precipitation and "
+"sunshine — blue for precipitation, green to red for the UV index, and so on. "
+"Off, they follow your theme."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:932
-msgid "The hourly cards' readings and the daily precipitation."
+#: contents/ui/configAppearance.qml:1008
+msgid ""
+"The hourly cards' readings and the daily tabs' precipitation and sunshine."
 msgstr ""
 
 #: contents/ui/configAppearance.qml:716
@@ -974,6 +989,22 @@ msgstr ""
 msgid "Colors the elements' icons, and the sun on its arc."
 msgstr ""
 
+#: contents/ui/configAppearance.qml:1273
+msgid "Same as in Common"
+msgstr ""
+
+#: contents/ui/configAppearance.qml:1283
+msgid ""
+"The elements' colored icons in this view: the Element icon pack picked in "
+"Common, or another one."
+msgstr ""
+
+#: contents/ui/configAppearance.qml:1294
+msgid ""
+"Folder with SVGs named like the bundled set (thermometer.svg, humidity.svg, "
+"wind.svg, …); an icon missing from it shows Meteocons' flat one."
+msgstr ""
+
 #: contents/ui/configAppearance.qml:1117
 msgid "Element font color:"
 msgstr ""
@@ -1018,18 +1049,20 @@ msgstr ""
 msgid "Show in the view"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1204
+#: contents/ui/configAppearance.qml:1441
 msgid ""
-"Colors the weather icon and the icons before the readings. The weather icon "
-"is the Weather icon pack's, or the Element icon pack's when the Weather icon "
-"pack is monochrome."
+"Colors the weather icon and the icons before the readings, and the readings' "
+"icons in the Extended hover tooltip. The panel's weather icon is the Weather "
+"icon pack's, or the Element icon pack's when the Weather icon pack is "
+"monochrome."
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1212
+#: contents/ui/configAppearance.qml:1451
 msgid ""
-"Colors the temperature and reading values on the panel — cold to hot for "
-"temperature, blue for precipitation, green to red for the UV index, and so "
-"on. Off, they follow your theme."
+"Colors the temperature and reading values on the panel, and the readings in "
+"the Extended hover tooltip — cold to hot for temperature, blue for "
+"precipitation, green to red for the UV index, and so on. Off, they follow "
+"your theme."
 msgstr ""
 
 #: contents/ui/configAppearance.qml:1216
@@ -1078,8 +1111,8 @@ msgstr ""
 msgid "Bullet"
 msgstr ""
 
-#: contents/ui/configAppearance.qml:1308
-msgid "Custom"
+#: contents/ui/configAppearance.qml:1555
+msgid "Custom…"
 msgstr ""
 
 #: contents/ui/configAppearance.qml:1331

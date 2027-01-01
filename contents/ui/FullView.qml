@@ -192,8 +192,8 @@ Item {
     // between a card's lines, and more of it between two readouts
     readonly property int hourCardSpacing: Kirigami.Units.smallSpacing * 2
     readonly property int hourMetricGap: Kirigami.Units.smallSpacing
-    // a card's hour and temperature, for their heights (hourCardH), and the day tabs'
-    // precipitation (rowsHeight)
+    // a card's hour and temperature, for their heights (hourCardH), and a day tab's
+    // reading (rowsHeight)
     Label {
         id: hourTimeProbe
         visible: false
@@ -209,7 +209,7 @@ Item {
         font.pixelSize: weatherRoot ? weatherRoot.hourlyTempFontSize : 13
     }
     Label {
-        id: dayPrecipProbe
+        id: dayReadingProbe
         visible: false
         text: "0"
         font.pixelSize: full.elementsFontPx
@@ -217,14 +217,50 @@ Item {
     }
     // Air in the day tabs on top of the spacing between their lines, so their readings
     // stand as far apart as the hourly cards' do: over the temperatures and under the
-    // last line, and more of it over the precipitation.
+    // last line, and more of it over each of the day's readings.
     readonly property int dayLineGap: Kirigami.Units.smallSpacing
-    readonly property int dayPrecipGap: Math.round(Kirigami.Units.gridUnit * 0.55)
+    readonly property int dayReadingGap: Math.round(Kirigami.Units.gridUnit * 0.55)
+    // how many readings the day tabs have: the precipitation and the sunshine
+    readonly property int dayReadings: !weatherRoot ? 0
+        : (weatherRoot.showDayPrecip ? 1 : 0) + (weatherRoot.showDaySunshine ? 1 : 0)
     // The height that comes and goes with the settings: the cards', and the day tabs'
-    // precipitation line. The popup follows it (main.qml followForecastRows) — the tabs'
-    // own air is in it for a popup saved before they had any.
-    readonly property int rowsHeight: hourCardH + 2 * dayLineGap + (weatherRoot && weatherRoot.showDayPrecip
-        ? Math.ceil(dayPrecipProbe.implicitHeight) + Kirigami.Units.smallSpacing + dayPrecipGap : 0)
+    // readings. The popup follows it (main.qml followForecastRows) — the tabs' own air
+    // is in it for a popup saved before they had any.
+    readonly property int rowsHeight: hourCardH + 2 * dayLineGap
+        + dayReadings * (Math.ceil(dayReadingProbe.implicitHeight) + Kirigami.Units.smallSpacing + dayReadingGap)
+    // A reading under a day tab's temperatures, its icon before it. The icon, colour and
+    // font are the hourly cards' readouts' (Weather elements style and font). `dim`: a day
+    // with none of it, so the others stand out.
+    component DayReading: RowLayout {
+        id: dayReading
+        property bool shown: false
+        property string icon: ""
+        property string reading: ""   // styled text
+        property bool dim: false
+        // from its text, not the row's own width, which goes with the view when hidden
+        readonly property real contentWidth: shown && reading.length > 0 && full.weatherRoot
+            ? full.weatherRoot.readingIconWidth(icon, full.elementsFontPx) + spacing + dayReadingLabel.implicitWidth : 0
+        Layout.alignment: Qt.AlignHCenter
+        Layout.topMargin: full.dayReadingGap
+        visible: shown
+        spacing: full.readoutSpacing
+        opacity: dim ? 0.5 : 1
+        ReadingIcon {
+            visible: dayReading.reading.length > 0
+            weatherRoot: full.weatherRoot
+            name: dayReading.icon
+            fontPx: full.elementsFontPx
+            colored: full.weatherRoot ? full.weatherRoot.hourlyIconsColored : false
+            opacity: colored ? 1 : 0.75
+        }
+        Label {
+            id: dayReadingLabel
+            textFormat: Text.StyledText
+            font.pixelSize: full.elementsFontPx
+            font.weight: full.weatherRoot ? full.weatherRoot.forecastElementsFontWeight : Font.Normal
+            text: dayReading.reading
+        }
+    }
     // A day-break marker takes a WHOLE card slot, not a narrow one. hourCardW is
     // sized so a whole number of cards exactly fills the strip, which keeps the
     // right edge flush — but only while every element in the row is one card wide.
@@ -928,7 +964,7 @@ Item {
                                     !weatherRoot || weatherRoot.showDayDate ? tabDate.implicitWidth : 0,
                                     weatherRoot ? weatherRoot.dailyIconSize : 24,
                                     tabHiLo.implicitWidth,
-                                    tabPrecip.visible ? tabPrecip.implicitWidth : 0);
+                                    tabPrecip.contentWidth, tabSunshine.contentWidth);
                             }
                             onContentWidthChanged: Qt.callLater(dayTabsBox.measureTabs)
                             Component.onCompleted: Qt.callLater(dayTabsBox.measureTabs)
@@ -1003,33 +1039,22 @@ Item {
                                         ? "<b>" + weatherRoot._hiLoText(dayTab.modelData.hi, dayTab.modelData.lo, weatherRoot.dailyHiLoColored)
                                           + "</b>" : ""
                                 }
-                                // the day's precipitation total (Appearance → Daily forecast →
-                                // Daily tabs → Show daily precipitation), a dry day's dimmed, so
-                                // the wet ones stand out; its icon, colour and font are the hourly
-                                // cards' readouts' (Weather elements style and font)
-                                RowLayout {
+                                // the day's precipitation total and its hours of sunshine
+                                // (Appearance → Daily forecast → Daily tabs)
+                                DayReading {
                                     id: tabPrecip
                                     readonly property real mm: dayTab.modelData ? dayTab.modelData.precipSum : NaN
-                                    Layout.alignment: Qt.AlignHCenter
-                                    Layout.topMargin: full.dayPrecipGap
-                                    visible: weatherRoot ? weatherRoot.showDayPrecip : false
-                                    spacing: full.readoutSpacing
-                                    opacity: weatherRoot && weatherRoot.precipPrints(mm) ? 1 : 0.5
-                                    ReadingIcon {
-                                        visible: tabPrecipLabel.text.length > 0
-                                        weatherRoot: full.weatherRoot
-                                        name: "raindrops"
-                                        fontPx: full.elementsFontPx
-                                        colored: weatherRoot ? weatherRoot.hourlyIconsColored : false
-                                        opacity: colored ? 1 : 0.75
-                                    }
-                                    Label {
-                                        id: tabPrecipLabel
-                                        textFormat: Text.StyledText
-                                        font.pixelSize: full.elementsFontPx
-                                        font.weight: weatherRoot ? weatherRoot.forecastElementsFontWeight : Font.Normal
-                                        text: weatherRoot ? weatherRoot.dayPrecipText(tabPrecip.mm) : ""
-                                    }
+                                    shown: weatherRoot ? weatherRoot.showDayPrecip : false
+                                    icon: "raindrops"
+                                    reading: weatherRoot ? weatherRoot.dayPrecipText(mm) : ""
+                                    dim: !weatherRoot || !weatherRoot.precipPrints(mm)
+                                }
+                                DayReading {
+                                    id: tabSunshine
+                                    shown: weatherRoot ? weatherRoot.showDaySunshine : false
+                                    icon: "sunshine"
+                                    reading: weatherRoot ? weatherRoot.daySunshineText(dayTab.modelData) : ""
+                                    dim: !dayTab.modelData || !(dayTab.modelData.sunshineSec >= 60)
                                 }
                             }
                         }

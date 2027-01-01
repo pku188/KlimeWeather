@@ -197,6 +197,10 @@
     <entry name="showDayPrecip" type="Bool">
       <default>true</default>
     </entry>
+    <!-- card-layout day tabs: the day's hours of sunshine, under those -->
+    <entry name="showDaySunshine" type="Bool">
+      <default>false</default>
+    </entry>
     <!-- card-layout day tabs: pixel size of the day name; the date under it follows
          at 5/6 of it (16 → 13, the theme's 12 pt / 10 pt pair these replaced) -->
     <entry name="dailyNameFontSize" type="Int">
@@ -565,9 +569,17 @@
          is on (Appearance → Common → Element icon pack): "meteocons-flat",
          "meteocons-line" or "custom", the folder readingIconDir (a file:// URL). -->
     <entry name="readingIconPack" type="String">
-      <default>meteocons-line</default>
+      <default>meteocons-flat</default>
     </entry>
     <entry name="readingIconDir" type="String">
+      <default></default>
+    </entry>
+    <!-- The Detailed view's own (Appearance → Detailed view → Element icon pack), as the
+         two above, or "common": the same as theirs. -->
+    <entry name="detailedIconPack" type="String">
+      <default>meteocons-line</default>
+    </entry>
+    <entry name="detailedIconDir" type="String">
       <default></default>
     </entry>
     <!-- folder of the user's own icons when iconPack = "custom" (a file:// URL) -->

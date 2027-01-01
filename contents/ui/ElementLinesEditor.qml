@@ -163,36 +163,10 @@ Item {
         anchors.right: parent.right
         spacing: Kirigami.Units.largeSpacing
 
-        // The section title, drawn as a form's (Kirigami.FormLayout has no room beside its
-        // own for the icon): the line under it is about a form's width, and the title
-        // stays centered over it, the icon beside it.
-        ColumnLayout {
+        ConfigSectionTitle {
             Layout.alignment: Qt.AlignHCenter
-            spacing: Kirigami.Units.smallSpacing
-            // with room for the icon on both sides: outside of it the icon got no hover
-            Item {
-                Layout.alignment: Qt.AlignHCenter
-                implicitWidth: titleLabel.implicitWidth + (helpIcon.width + helpIcon.anchors.leftMargin) * 2
-                implicitHeight: titleLabel.implicitHeight
-                Kirigami.Heading {
-                    id: titleLabel
-                    anchors.centerIn: parent
-                    level: 3
-                    type: Kirigami.Heading.Type.Primary
-                    text: editor.title
-                }
-                ConfigInfoIcon {
-                    id: helpIcon
-                    anchors.left: titleLabel.right
-                    anchors.leftMargin: Kirigami.Units.smallSpacing * 1.5
-                    anchors.verticalCenter: titleLabel.verticalCenter
-                    text: editor.help
-                }
-            }
-            Kirigami.Separator {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: Math.max(Kirigami.Units.gridUnit * 11, titleLabel.implicitWidth)
-            }
+            title: editor.title
+            help: editor.help
         }
         Label {
             Layout.fillWidth: true

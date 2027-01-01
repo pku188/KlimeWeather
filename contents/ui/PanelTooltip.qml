@@ -2,7 +2,9 @@
  * Extended hover tooltip for the panel and System Tray (Appearance → Panel →
  * Hover tooltip → Extended). Reuses the widget's own ConditionIcon, ReadingIcon,
  * metricLabel/metricValue, and alert helpers so icons, units, and weather colors
- * stay consistent with the popup without duplicating formatting logic.
+ * stay consistent with the popup without duplicating formatting logic. The readings'
+ * icons and values are coloured as the panel's (Appearance → Panel → Icon color, Font
+ * color).
  * Copyright 2026  pku188 — SPDX-License-Identifier: GPL-2.0-or-later
  */
 import QtQuick
@@ -36,7 +38,7 @@ Item {
         var list = [];
         function add(id) {
             // in the tooltip's own text colour, not the popup's (see main.qml _dim)
-            var val = r.metricValue(id, 0, null, r.weatherSpecificColors, Kirigami.Theme.textColor);
+            var val = r.metricValue(id, 0, null, r.panelColorText, Kirigami.Theme.textColor);
             if (!val) return;
             list.push({
                 id: id,
@@ -153,7 +155,7 @@ Item {
                     ReadingIcon {
                         weatherRoot: tip.weatherRoot
                         name: modelData.icon
-                        colored: !!tip.weatherRoot && tip.weatherRoot.readingIconsColored
+                        colored: !!tip.weatherRoot && tip.weatherRoot.panelColorIcon
                         tint: Kirigami.Theme.textColor
                         fontPx: Kirigami.Theme.defaultFont.pixelSize
                         slotWidth: Math.round(Kirigami.Theme.defaultFont.pixelSize * 1.35)

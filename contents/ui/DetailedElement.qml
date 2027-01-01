@@ -248,7 +248,7 @@ Item {
 
     // A Meteocons reading icon `size` tall: the box is larger, its artwork's empty
     // edges spilling past the slot. Monochrome, its lines are drawn less bold than the
-    // smaller icons elsewhere (readingIcon's `lighter`).
+    // smaller icons elsewhere (readingIcon's `detailed`).
     component ElementIcon: Item {
         id: icon
         property string name: ""
@@ -262,7 +262,7 @@ Item {
             weatherRoot: el.weatherRoot
             name: icon.name
             colored: el.coloredIcons
-            lighter: true
+            detailed: true
         }
     }
 
@@ -398,8 +398,10 @@ Item {
                     code: weatherBlock.code
                     day: weatherBlock.dayFlag
                     cloud: weatherBlock.now ? el.weatherRoot.heroCloud : weatherBlock.hour ? weatherBlock.hour.cloud : NaN
-                    // the Element icon pack's in colour, else monochrome (see ConditionIcon)
+                    // this view's Element icon pack's in colour, else monochrome (see
+                    // ConditionIcon)
                     elementColored: el.coloredIcons
+                    elementDetailed: true
                     // it moves with the hourly cards (Appearance → Common → Weather icon animation)
                     animate: el.weatherRoot ? el.weatherRoot.animatedHourlyIcons : false
                     canBuild: el.iconCanBuild

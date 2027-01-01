@@ -627,6 +627,7 @@ PlasmoidItem {
     readonly property bool   showDayDate:       Plasmoid.configuration.showDayDate ?? true
     // card-layout day tabs: the day's precipitation total under its high and low
     readonly property bool   showDayPrecip:     Plasmoid.configuration.showDayPrecip === true
+    readonly property bool   showDaySunshine:   Plasmoid.configuration.showDaySunshine === true
     // card layout: the hourly cards above the day tabs (Appearance → Cards)
     readonly property bool   hourlyCardsFirst:  Plasmoid.configuration.hourlyCardsFirst === true
     readonly property int    hourlyIconSize:     Plasmoid.configuration.hourlyIconSize     || 38
@@ -2554,12 +2555,12 @@ PlasmoidItem {
     readonly property bool weatherSpecificColors: Plasmoid.configuration.weatherSpecificColors ?? true
     // The same for the other views, each its own (Appearance → Daily forecast → Weather
     // elements style, Detailed view): the daily tabs' high and low in their colours; the
-    // icons and values of the hourly cards' readouts and the daily tabs' precipitation;
-    // and the Detailed view's element icons and values.
+    // icons and values of the hourly cards' readouts and the daily tabs' precipitation
+    // and sunshine; and the Detailed view's element icons and values.
     readonly property bool dailyHiLoColored:      Plasmoid.configuration.dailyHiLoColored ?? true
     readonly property bool hourlyIconsColored:    Plasmoid.configuration.hourlyIconsColored === true
     readonly property bool hourlyValuesColored:   Plasmoid.configuration.hourlyValuesColored === true
-    // the font weight of those readouts and that precipitation: 400 Regular (the default),
+    // the font weight of those readouts and the tabs' two: 400 Regular (the default),
     // 600 SemiBold or 700 Bold (see headerInfoFontWeight)
     readonly property int forecastElementsFontWeight: {
         var w = Plasmoid.configuration.forecastElementsFontWeight;
@@ -2575,11 +2576,18 @@ PlasmoidItem {
     // "Element icon pack" (Appearance → Common): the icons a reading has in colour —
     // Meteocons' flat or line style, or the user's own folder (readingIconDir), its SVGs
     // named as the bundled ones. Monochrome they are always Meteocons'.
+    readonly property var _readingIconPacks: ["meteocons-flat", "meteocons-line", "custom"]
     readonly property string readingIconPack: {
         var p = Plasmoid.configuration.readingIconPack || "";
-        return ["meteocons-flat", "meteocons-line", "custom"].indexOf(p) >= 0 ? p : "meteocons-flat";
+        return _readingIconPacks.indexOf(p) >= 0 ? p : "meteocons-flat";
     }
     readonly property string readingIconDir: (Plasmoid.configuration.readingIconDir || "").replace(/\/+$/, "")
+    // The Detailed view's own (Appearance → Detailed view → Element icon pack), or that one
+    // ("common").
+    readonly property bool _detailedHasPack: _readingIconPacks.indexOf(Plasmoid.configuration.detailedIconPack || "") >= 0
+    readonly property string detailedIconPack: _detailedHasPack ? Plasmoid.configuration.detailedIconPack : readingIconPack
+    readonly property string detailedIconDir: _detailedHasPack
+        ? (Plasmoid.configuration.detailedIconDir || "").replace(/\/+$/, "") : readingIconDir
     // Meteocons' flat icon `name`, its neutral lines (the horizons, "UV", the wind, …)
     // in `tint` — drawn as they are, nearly black or nearly white, one theme or the
     // other lost them — and its near-white cloud outlined where `tint` is dark (see
@@ -2596,9 +2604,9 @@ PlasmoidItem {
     // pack's — a file, or Meteocons' flat or line style with its greys in `tint` — else
     // the monochrome one drawn in `tint`. The tinted ones are their SVG with the colour
     // swapped in, as a data URL, so every copy at a size shares one rendering (Qt's
-    // pixmap cache keys on the URL), built once per icon, size and colour. `lighter`:
-    // the Detailed view's, larger than the rest, so its line and monochrome icons are
-    // drawn less bold (iconweights.js `detailed`, else `small`).
+    // pixmap cache keys on the URL), built once per icon, size and colour. `detailed`:
+    // the Detailed view's, from its own pack, and larger than the rest, so its line and
+    // monochrome icons are drawn less bold (iconweights.js `detailed`, else `small`).
     property var _monoUrls: ({})
     // `svg` as a data URL: drawn in `tint`, at `weight` when given (iconweights.js),
     // cached under `key` (which names the icon and its weight) and the tint
@@ -2640,15 +2648,17 @@ PlasmoidItem {
         }
         return url;
     }
-    function readingIcon(name, colored, tint, lighter) {
+    function readingIcon(name, colored, tint, detailed) {
         if (!name) return "";
-        var size = lighter ? "detailed" : "small";
+        var size = detailed ? "detailed" : "small";
         if (colored) {
-            if (readingIconPack === "custom")
-                return readingIconDir ? readingIconDir + "/" + name + ".svg" : readingIconFlat(name, tint);
+            var pack = detailed ? detailedIconPack : readingIconPack;
+            var dir = detailed ? detailedIconDir : readingIconDir;
+            if (pack === "custom")
+                return dir ? dir + "/" + name + ".svg" : readingIconFlat(name, tint);
             // (Meteocons' icons, or the widget's own for the air quality)
             var line = LineReadings.svg[name] || OwnReadings.line[name];
-            if (readingIconPack === "meteocons-line" && line)
+            if (pack === "meteocons-line" && line)
                 return _tintedIcon("line-" + size + "|" + name + "|", line, tint, IconWeights.weight.line[size]);
             return readingIconFlat(name, tint);
         }
@@ -2716,6 +2726,10 @@ PlasmoidItem {
     // hourly cards' readouts are.
     function dayPrecipText(mm) {
         return isNaN(mm) ? "" : _precipAmount(mm, hourlyValuesColored);
+    }
+    // a day tab's hours of sunshine ("5h 12m"), the same way
+    function daySunshineText(day) {
+        return day ? sunshineText(day.sunshineSec, day, hourlyValuesColored) : "";
     }
     // A snowfall total ("2 cm") the same way: blue only once it prints above zero
     // (snowfallStr prints "0" below snowLabelFloor).
@@ -2868,7 +2882,8 @@ PlasmoidItem {
     // The panel reading `id` (an element of panelElements, see panelelements.js) as
     // icon parts, for now and today; none when it has no data. Value text is coloured
     // like the popup when the panel's weather-specific font color is on (independent of
-    // panelColorIcon, which colours the icons only).
+    // panelColorIcon, which colours the icons only). The Extended tooltip (PanelTooltip)
+    // goes by both too.
     // `base`: the panel's text colour (see _dim).
     function panelMetricParts(id, base) {
         var c = panelColorText;
@@ -4163,26 +4178,27 @@ PlasmoidItem {
     // draw from, or null for the custom Element folder, whose missing icons — and a
     // custom pack with no folder — show the Weather icon pack's instead (conditionIcon).
     // The panel's weather icon takes it only where the Weather icon pack is monochrome
-    // (PanelElement).
-    function elementWeatherPack(colored) {
+    // (PanelElement). `detailed`: as the Detailed view shows it, from its own pack.
+    function elementWeatherPack(colored, detailed) {
         if (!colored) return iconPacks["meteocons-monochrome"];
-        if (readingIconPack === "meteocons-line") return iconPacks["meteocons-line"];
-        if (readingIconPack === "custom") return null;
+        var pack = detailed ? detailedIconPack : readingIconPack;
+        if (pack === "meteocons-line") return iconPacks["meteocons-line"];
+        if (pack === "custom") return null;
         return iconPacks["meteocons-flat"];
     }
-    function elementWeatherIcon(code, day, cloudCover, colored, stemOverride, isLight) {
+    function elementWeatherIcon(code, day, cloudCover, colored, stemOverride, isLight, detailed) {
         if (code < 0) return "weather-none-available";
         var stem = stemOverride || conditionStem(code, day, cloudCover);
-        var pack = elementWeatherPack(colored);
+        var pack = elementWeatherPack(colored, detailed), dir = detailed ? detailedIconDir : readingIconDir;
         if (pack) return _packDir(pack, isLight) + "static/" + stem + ".svg";
-        if (!readingIconDir) return conditionIcon(code, day, cloudCover, stemOverride, isLight);
+        if (!dir) return conditionIcon(code, day, cloudCover, stemOverride, isLight);
         // a file URL (the settings store one; a hand-written path becomes one), which
         // ConditionIcon tells from an icon-theme name
-        return (readingIconDir.charAt(0) === "/" ? "file://" : "") + readingIconDir + "/" + stem + ".svg";
+        return (dir.charAt(0) === "/" ? "file://" : "") + dir + "/" + stem + ".svg";
     }
     // its animated twin, "" for the custom Element folder (no animations)
-    function elementWeatherIconAnimated(code, day, cloudCover, colored, isLight) {
-        var pack = elementWeatherPack(colored);
+    function elementWeatherIconAnimated(code, day, cloudCover, colored, isLight, detailed) {
+        var pack = elementWeatherPack(colored, detailed);
         if (code < 0 || !pack) return "";
         return _packDir(pack, isLight) + "animated/" + conditionStem(code, day, cloudCover) + ".svg";
     }

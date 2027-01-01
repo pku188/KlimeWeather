@@ -41,6 +41,8 @@ Item {
     property string cfg_customIconDir
     property string cfg_readingIconPack
     property string cfg_readingIconDir
+    property string cfg_detailedIconPack
+    property string cfg_detailedIconDir
     property alias cfg_backgroundTransparency: backgroundTransparencySpin.value
     // Detailed layout (its forecast days are one setting for every layout, General)
     property alias cfg_heroIconSize:       heroSpin.value
@@ -51,6 +53,7 @@ Item {
     property alias cfg_windArrowSize:      windArrowSpin.value
     property bool  cfg_showDayDate
     property bool  cfg_showDayPrecip
+    property bool  cfg_showDaySunshine
     property bool  cfg_hourlyCardsFirst
     property int   cfg_hourlyIconSize
     property int   cfg_hourlyTempFontSize
@@ -246,6 +249,9 @@ Item {
     readonly property bool panelShowsSecondary: panelShownIds.some(function (id) {
         return id !== "icon" && id !== "temp";
     })
+    // the Extended hover tooltip has readings whatever the panel shows, in the panel's
+    // two colour settings
+    readonly property bool tooltipShowsReadings: cfg_panelTooltipMode === 2
     // spacing and separators need two elements to go between
     readonly property bool panelShowsSeveral: panelShownIds.length > 1
 
@@ -331,6 +337,11 @@ Item {
         title: i18n("Choose icon folder")
         onAccepted: page.cfg_readingIconDir = selectedFolder
     }
+    FolderDialog {
+        id: detailedFolderDialog
+        title: i18n("Choose icon folder")
+        onAccepted: page.cfg_detailedIconDir = selectedFolder
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -377,8 +388,8 @@ Item {
                 GridLayout {
                     // side by side, or the Weather Elements under the rest in a window too
                     // narrow for both, which cut them off
-                    columns: commonForm.implicitWidth + elementsForm.implicitWidth
-                             + elementsForm.Layout.leftMargin + columnSpacing <= commonTab.availableWidth ? 2 : 1
+                    columns: commonForm.implicitWidth + elementsColumn.implicitWidth
+                             + elementsColumn.Layout.leftMargin + columnSpacing <= commonTab.availableWidth ? 2 : 1
                     columnSpacing: Kirigami.Units.gridUnit * 2
                     rowSpacing: Kirigami.Units.gridUnit
                     Kirigami.FormLayout {
@@ -414,6 +425,8 @@ Item {
                                 text: i18n("Choose…")
                                 icon.name: "folder-open"
                                 onClicked: iconFolderDialog.open()
+                                ToolTip.visible: hovered
+                                ToolTip.text: i18n("Folder with SVGs named like the bundled set (wi-day-sunny.svg, wi-night-clear.svg, …). Tip: copy contents/icons/meteocons/fill/static/ as a starting point so every condition is covered, then edit.")
                             }
                             Label {
                                 Layout.fillWidth: true
@@ -427,17 +440,9 @@ Item {
                                       : i18n("(none selected)")
                             }
                         }
-                        Label {
-                            visible: page.cfg_iconPack === "custom"
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 16
-                            wrapMode: Text.WordWrap
-                            font: Kirigami.Theme.smallFont
-                            opacity: 0.7
-                            text: i18n("Folder with SVGs named like the bundled set (wi-day-sunny.svg, wi-night-clear.svg, …). Tip: copy contents/icons/meteocons/fill/static/ as a starting point so every condition is covered, then edit.")
-                        }
                         // The colour icons before the readings, in every view that shows them
                         // in colour; each view's "Use colored icons" still picks monochrome.
+                        // The Detailed view can have its own instead (Detailed view tab).
                         ConfigComboBox {
                             id: readingPackCombo
                             Kirigami.FormData.label: i18n("Element icon pack:")
@@ -453,15 +458,31 @@ Item {
                                     if (model[i].id === page.cfg_readingIconPack) { currentIndex = i; break; }
                             }
                             onActivated: page.cfg_readingIconPack = model[currentIndex].id
-                            ToolTip.text: i18n("The icons of the Weather Elements wherever they are colored: in the header, on the hourly cards, in the Detailed view, on the panel and at the Weather graph's sunrise and sunset. The \"Weather and temperature\" element takes its weather icons too, and so does the panel's weather icon when the Weather icon pack is monochrome. Each of those has its own \"Use colored icons\"; without it, the icons are monochrome.")
+                            ToolTip.text: i18n("The icons of the Weather Elements wherever they are colored: in the header, on the daily tabs and the hourly cards, on the panel, at the Weather graph's sunrise and sunset, and in the Detailed view when its own is \"Same as in Common\". The \"Weather and temperature\" element takes its weather icons too, and so does the panel's weather icon when the Weather icon pack is monochrome. Each of those has its own \"Use colored icons\"; without it, the icons are monochrome.")
                         }
                         RowLayout {
                             Kirigami.FormData.label: i18n("Custom folder:")
                             visible: page.cfg_readingIconPack === "custom"
                             Button {
+                                id: readingFolderButton
                                 text: i18n("Choose…")
                                 icon.name: "folder-open"
                                 onClicked: readingFolderDialog.open()
+                                // Wider than the style's, which breaks every line at 14
+                                // gridUnits: this text got so high that a small window moved
+                                // it over the button.
+                                ToolTip {
+                                    id: readingFolderTip
+                                    visible: readingFolderButton.hovered
+                                    contentWidth: Kirigami.Units.gridUnit * 24
+                                    text: i18n("Folder with SVGs named like the bundled set (thermometer.svg, humidity.svg, wind.svg, …); an icon missing from it shows Meteocons' flat one. Weather icons named as the Weather icon pack's (wi-day-sunny.svg, …) are optional: without them, the \"Weather and temperature\" element shows the Weather icon pack's, and the panel's weather icon Meteocons' line one. Tip: copy contents/icons/meteocons/readings/flat/ as a starting point, then edit.")
+                                    contentItem: Label {
+                                        text: readingFolderTip.text
+                                        wrapMode: Text.Wrap
+                                        Kirigami.Theme.colorSet: readingFolderTip.Kirigami.Theme.colorSet
+                                        Kirigami.Theme.inherit: false
+                                    }
+                                }
                             }
                             Label {
                                 Layout.fillWidth: true
@@ -473,15 +494,6 @@ Item {
                                       ? page.cfg_readingIconDir.replace(/^file:\/\//, "")
                                       : i18n("(none selected)")
                             }
-                        }
-                        Label {
-                            visible: page.cfg_readingIconPack === "custom"
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 16
-                            wrapMode: Text.WordWrap
-                            font: Kirigami.Theme.smallFont
-                            opacity: 0.7
-                            text: i18n("Folder with SVGs named like the bundled set (thermometer.svg, humidity.svg, wind.svg, …); an icon missing from it shows Meteocons' flat one. Weather icons named as the Weather icon pack's (wi-day-sunny.svg, …) are optional: without them, the \"Weather and temperature\" element shows the Weather icon pack's, and the panel's weather icon Meteocons' line one. Tip: copy contents/icons/meteocons/readings/flat/ as a starting point, then edit.")
                         }
                         ConfigComboBox {
                             id: animationCombo
@@ -601,77 +613,85 @@ Item {
                             ToolTip.text: i18n("Size of the arrow that follows a wind reading: on the hourly cards, in the Weather Elements and in the Detailed view.")
                         }
                     }
-                    Kirigami.FormLayout {
-                        id: elementsForm
+                    // The header's Weather Elements, as the title says: the other places that
+                    // show elements have their own settings, on their tabs.
+                    ColumnLayout {
+                        id: elementsColumn
                         Layout.alignment: Qt.AlignTop
+                        Layout.fillWidth: false
                         Layout.leftMargin: Kirigami.Units.gridUnit
-                        // section titles as on the Location page
-                        Kirigami.Separator {
-                            Kirigami.FormData.label: i18n("Weather Elements")
-                            Kirigami.FormData.isSection: true
+                        spacing: Kirigami.Units.largeSpacing
+                        ConfigSectionTitle {
+                            Layout.alignment: Qt.AlignHCenter
+                            title: i18n("Weather Elements in the header")
+                            help: i18n("The readings beside the temperature, at the top of the Forecast and Graph layouts. Elements in other places are styled on their own tabs.")
                         }
-                        ConfigSpinBox {
-                            id: elementsFontSpin
-                            Kirigami.FormData.label: i18n("Font:")
-                            from: 7
-                            to: 32
-                            stepSize: 1
-                        }
-                        ConfigComboBox {
-                            id: elementsWeightCombo
-                            Kirigami.FormData.label: i18n("Font style:")
-                            textRole: "text"
-                            // the value is the font weight itself
-                            model: [
-                                { text: i18n("Regular"),  value: 400 },
-                                { text: i18n("SemiBold"), value: 600 },
-                                { text: i18n("Bold"),     value: 700 }
-                            ]
-                            Component.onCompleted: {
-                                for (var i = 0; i < model.length; ++i)
-                                    if (model[i].value === page.cfg_headerInfoFontWeight) { currentIndex = i; break; }
+                        Kirigami.FormLayout {
+                            id: elementsForm
+                            Layout.fillWidth: true
+                            ConfigSpinBox {
+                                id: elementsFontSpin
+                                Kirigami.FormData.label: i18n("Font:")
+                                from: 7
+                                to: 32
+                                stepSize: 1
                             }
-                            onActivated: page.cfg_headerInfoFontWeight = model[currentIndex].value
-                            ToolTip.text: i18n("SemiBold needs a font that has it. Where yours doesn't, the nearest weight it has is used — normally Bold.")
-                        }
-                        // a style for each layout with Weather Elements in its header
-                        ConfigComboBox {
-                            id: elementsStyleCombo
-                            Kirigami.FormData.label: i18n("Forecast style:")
-                            textRole: "text"
-                            model: page.elementsStyles
-                            Component.onCompleted: currentIndex = page.cfg_headerElementsStyle === 0 ? 1 : 0
-                            onActivated: {
-                                // the graph's, never picked, goes by this one: it keeps what it has
-                                if (page.cfg_simpleHeaderElementsStyle < 0)
-                                    page.cfg_simpleHeaderElementsStyle = page.cfg_headerElementsStyle;
-                                page.cfg_headerElementsStyle = model[currentIndex].value;
+                            ConfigComboBox {
+                                id: elementsWeightCombo
+                                Kirigami.FormData.label: i18n("Font style:")
+                                textRole: "text"
+                                // the value is the font weight itself
+                                model: [
+                                    { text: i18n("Regular"),  value: 400 },
+                                    { text: i18n("SemiBold"), value: 600 },
+                                    { text: i18n("Bold"),     value: 700 }
+                                ]
+                                Component.onCompleted: {
+                                    for (var i = 0; i < model.length; ++i)
+                                        if (model[i].value === page.cfg_headerInfoFontWeight) { currentIndex = i; break; }
+                                }
+                                onActivated: page.cfg_headerInfoFontWeight = model[currentIndex].value
+                                ToolTip.text: i18n("SemiBold needs a font that has it. Where yours doesn't, the nearest weight it has is used — normally Bold.")
                             }
-                            ToolTip.text: page.elementsStyleHelp
-                        }
-                        ConfigComboBox {
-                            id: simpleElementsStyleCombo
-                            Kirigami.FormData.label: i18n("Graph style:")
-                            textRole: "text"
-                            model: page.elementsStyles
-                            Component.onCompleted: currentIndex = (page.cfg_simpleHeaderElementsStyle < 0
-                                ? page.cfg_headerElementsStyle : page.cfg_simpleHeaderElementsStyle) === 0 ? 1 : 0
-                            onActivated: page.cfg_simpleHeaderElementsStyle = model[currentIndex].value
-                            ToolTip.text: page.elementsStyleHelp
-                        }
-                        CheckBox {
-                            id: readingColorCheck
-                            Kirigami.FormData.label: i18n("Icon color:")
-                            text: i18n("Use colored icons")
-                            ToolTip.visible: hovered
-                            ToolTip.text: i18n("Colors the icons of the Weather Elements in the header.")
-                        }
-                        CheckBox {
-                            id: weatherColorsCheck
-                            Kirigami.FormData.label: i18n("Font color:")
-                            text: i18n("Use weather-specific color")
-                            ToolTip.visible: hovered
-                            ToolTip.text: i18n("Colors the values of the Weather Elements in the header — blue for precipitation, green to red for the UV index, and so on. Off, they follow your theme.")
+                            // a style for each layout with Weather Elements in its header
+                            ConfigComboBox {
+                                id: elementsStyleCombo
+                                Kirigami.FormData.label: i18n("Forecast style:")
+                                textRole: "text"
+                                model: page.elementsStyles
+                                Component.onCompleted: currentIndex = page.cfg_headerElementsStyle === 0 ? 1 : 0
+                                onActivated: {
+                                    // the graph's, never picked, goes by this one: it keeps what it has
+                                    if (page.cfg_simpleHeaderElementsStyle < 0)
+                                        page.cfg_simpleHeaderElementsStyle = page.cfg_headerElementsStyle;
+                                    page.cfg_headerElementsStyle = model[currentIndex].value;
+                                }
+                                ToolTip.text: page.elementsStyleHelp
+                            }
+                            ConfigComboBox {
+                                id: simpleElementsStyleCombo
+                                Kirigami.FormData.label: i18n("Graph style:")
+                                textRole: "text"
+                                model: page.elementsStyles
+                                Component.onCompleted: currentIndex = (page.cfg_simpleHeaderElementsStyle < 0
+                                    ? page.cfg_headerElementsStyle : page.cfg_simpleHeaderElementsStyle) === 0 ? 1 : 0
+                                onActivated: page.cfg_simpleHeaderElementsStyle = model[currentIndex].value
+                                ToolTip.text: page.elementsStyleHelp
+                            }
+                            CheckBox {
+                                id: readingColorCheck
+                                Kirigami.FormData.label: i18n("Icon color:")
+                                text: i18n("Use colored icons")
+                                ToolTip.visible: hovered
+                                ToolTip.text: i18n("Colors the icons of the Weather Elements in the header.")
+                            }
+                            CheckBox {
+                                id: weatherColorsCheck
+                                Kirigami.FormData.label: i18n("Font color:")
+                                text: i18n("Use weather-specific color")
+                                ToolTip.visible: hovered
+                                ToolTip.text: i18n("Colors the values of the Weather Elements in the header — blue for precipitation, green to red for the UV index, and so on. Off, they follow your theme.")
+                            }
                         }
                     }
                 }
@@ -904,7 +924,7 @@ Item {
                             page.cfg_hourlyCardFontSize = value;
                         }
                         ToolTip.visible: hovered
-                        ToolTip.text: i18n("The hourly cards' readings and the daily precipitation; their icons grow with it.")
+                        ToolTip.text: i18n("The hourly cards' readings and the daily tabs' precipitation and sunshine; their icons grow with it.")
                     }
                     CheckBox {
                         id: dayDateCheck
@@ -920,6 +940,14 @@ Item {
                         onToggled: page.cfg_showDayPrecip = checked
                         ToolTip.visible: hovered
                         ToolTip.text: i18n("Each day's precipitation total, under its high and low temperature.")
+                    }
+                    CheckBox {
+                        id: daySunshineCheck
+                        text: i18n("Show sunshine duration")
+                        Binding on checked { value: page.cfg_showDaySunshine }
+                        onToggled: page.cfg_showDaySunshine = checked
+                        ToolTip.visible: hovered
+                        ToolTip.text: i18n("How long the sun shines each day, under its high and low temperature.")
                     }
                     CheckBox {
                         id: hourlyFirstCheck
@@ -952,7 +980,7 @@ Item {
                         Binding on checked { value: page.cfg_hourlyIconsColored }
                         onToggled: page.cfg_hourlyIconsColored = checked
                         ToolTip.visible: hovered
-                        ToolTip.text: i18n("Colors the icons before the hourly cards' readings and the daily precipitation.")
+                        ToolTip.text: i18n("Colors the icons before the hourly cards' readings and the daily tabs' precipitation and sunshine.")
                     }
                     CheckBox {
                         id: hourlyValueColorCheck
@@ -960,7 +988,7 @@ Item {
                         Binding on checked { value: page.cfg_hourlyValuesColored }
                         onToggled: page.cfg_hourlyValuesColored = checked
                         ToolTip.visible: hovered
-                        ToolTip.text: i18n("Colors the hourly cards' readings and the daily precipitation — blue for precipitation, green to red for the UV index, and so on. Off, they follow your theme.")
+                        ToolTip.text: i18n("Colors the hourly cards' readings and the daily tabs' precipitation and sunshine — blue for precipitation, green to red for the UV index, and so on. Off, they follow your theme.")
                     }
                     ConfigComboBox {
                         id: forecastWeightCombo
@@ -977,7 +1005,7 @@ Item {
                                 if (model[i].value === page.cfg_forecastElementsFontWeight) { currentIndex = i; break; }
                         }
                         onActivated: page.cfg_forecastElementsFontWeight = model[currentIndex].value
-                        ToolTip.text: i18n("The hourly cards' readings and the daily precipitation.") + "\n"
+                        ToolTip.text: i18n("The hourly cards' readings and the daily tabs' precipitation and sunshine.") + "\n"
                             + i18n("SemiBold needs a font that has it. Where yours doesn't, the nearest weight it has is used — normally Bold.")
                     }
                 }
@@ -1234,6 +1262,48 @@ Item {
                     Kirigami.FormLayout {
                         Layout.alignment: Qt.AlignTop
                         Layout.fillWidth: false
+                        // this view's own, or Common's; only the colored icons have packs
+                        ConfigComboBox {
+                            id: detailedPackCombo
+                            Kirigami.FormData.label: i18n("Element icon pack:")
+                            enabled: page.cfg_detailedIconsColored
+                            textRole: "text"
+                            // each option stores its pack id (main.qml detailedIconPack)
+                            model: [
+                                { text: i18n("Same as in Common"), id: "common"         },
+                                { text: i18n("Meteocons (flat)"),  id: "meteocons-flat" },
+                                { text: i18n("Meteocons (line)"),  id: "meteocons-line" },
+                                { text: i18n("Custom folder…"),    id: "custom"         }
+                            ]
+                            Component.onCompleted: {
+                                for (var i = 0; i < model.length; ++i)
+                                    if (model[i].id === page.cfg_detailedIconPack) { currentIndex = i; break; }
+                            }
+                            onActivated: page.cfg_detailedIconPack = model[currentIndex].id
+                            ToolTip.text: i18n("The elements' colored icons in this view: the Element icon pack picked in Common, or another one.")
+                        }
+                        RowLayout {
+                            Kirigami.FormData.label: i18n("Custom folder:")
+                            visible: page.cfg_detailedIconPack === "custom"
+                            enabled: page.cfg_detailedIconsColored
+                            Button {
+                                text: i18n("Choose…")
+                                icon.name: "folder-open"
+                                onClicked: detailedFolderDialog.open()
+                                ToolTip.visible: hovered
+                                ToolTip.text: i18n("Folder with SVGs named like the bundled set (thermometer.svg, humidity.svg, wind.svg, …); an icon missing from it shows Meteocons' flat one.")
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                // as the icon packs' in Common: a long path can't widen the form
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 8
+                                elide: Text.ElideMiddle
+                                opacity: 0.7
+                                text: page.cfg_detailedIconDir
+                                      ? page.cfg_detailedIconDir.replace(/^file:\/\//, "")
+                                      : i18n("(none selected)")
+                            }
+                        }
                         ConfigSpinBox {
                             id: detailedFontSpin
                             Kirigami.FormData.label: i18n("Element font:")
@@ -1364,21 +1434,21 @@ Item {
                             id: panelColorCheck
                             Kirigami.FormData.label: i18n("Icon color:")
                             text: i18n("Use colored icons")
-                            enabled: page.panelShowsIcon || page.panelShowsReading
+                            enabled: page.panelShowsIcon || page.panelShowsReading || page.tooltipShowsReadings
                             Binding on checked { value: page.cfg_panelColorIcon }
                             onToggled: page.cfg_panelColorIcon = checked
                             ToolTip.visible: hovered
-                            ToolTip.text: i18n("Colors the weather icon and the icons before the readings. The weather icon is the Weather icon pack's, or the Element icon pack's when the Weather icon pack is monochrome.")
+                            ToolTip.text: i18n("Colors the weather icon and the icons before the readings, and the readings' icons in the Extended hover tooltip. The panel's weather icon is the Weather icon pack's, or the Element icon pack's when the Weather icon pack is monochrome.")
                         }
                         CheckBox {
                             id: panelTextColorCheck
                             Kirigami.FormData.label: i18n("Font color:")
                             text: i18n("Use weather-specific color")
-                            enabled: page.panelShowsTemp || page.panelShowsReading
+                            enabled: page.panelShowsTemp || page.panelShowsReading || page.tooltipShowsReadings
                             Binding on checked { value: page.cfg_panelColorText }
                             onToggled: page.cfg_panelColorText = checked
                             ToolTip.visible: hovered
-                            ToolTip.text: i18n("Colors the temperature and reading values on the panel — cold to hot for temperature, blue for precipitation, green to red for the UV index, and so on. Off, they follow your theme.")
+                            ToolTip.text: i18n("Colors the temperature and reading values on the panel, and the readings in the Extended hover tooltip — cold to hot for temperature, blue for precipitation, green to red for the UV index, and so on. Off, they follow your theme.")
                         }
                         ConfigSpinBox {
                             id: panelIconSpin
@@ -1480,9 +1550,9 @@ Item {
                                 textRole: "text"
                                 // the value is what main.xml stores
                                 model: [
-                                    { text: i18n("None"),   value: 0 },
-                                    { text: i18n("Bullet"), value: 1 },
-                                    { text: i18n("Custom"), value: 2 }
+                                    { text: i18n("None"),    value: 0 },
+                                    { text: i18n("Bullet"),  value: 1 },
+                                    { text: i18n("Custom…"), value: 2 }
                                 ]
                                 Component.onCompleted: currentIndex = Math.max(0, Math.min(2, page.cfg_panelElementSeparator))
                                 onActivated: page.cfg_panelElementSeparator = model[currentIndex].value
