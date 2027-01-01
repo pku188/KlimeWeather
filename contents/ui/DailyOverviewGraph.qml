@@ -542,9 +542,8 @@ Item {
                             font.bold: dayCol.pInfo.isSnow
                             font.pixelSize: Math.round(overview.readoutFontPx * (dayCol.pInfo.isSnow ? 0.92 : 0.85))
                             color: !(overview.graphView && overview.graphView.colorPrecip) ? Kirigami.Theme.textColor
-                                 : dayCol.pInfo.isSnow
-                                   ? (weatherRoot && weatherRoot.lightTheme ? "#0277bd" : overview.graphView.snowLabelColor)
-                                   : overview.graphView.precipColor
+                                 : dayCol.pInfo.isSnow ? overview.graphView.snowLabelColor
+                                                       : overview.graphView.precipColor
                         }
                         Label {
                             anchors.horizontalCenter: parent.horizontalCenter

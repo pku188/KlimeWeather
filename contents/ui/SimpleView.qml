@@ -133,7 +133,10 @@ Item {
 
     readonly property int pad: Math.round(Kirigami.Units.gridUnit * 0.85)
     readonly property string precipColor: "#42a5f5"
-    readonly property string snowLabelColor: "#d8ecff"   // pale icy blue for snow cm labels
+    // The snow amounts' labels, here and in the day overview: pale icy blue, a deep blue on
+    // a light theme, or the text colour with the precipitation's colour off.
+    readonly property color snowLabelColor: !colorPrecip ? Kirigami.Theme.textColor
+                                          : weatherRoot && weatherRoot.lightTheme ? "#0277bd" : "#d8ecff"
     readonly property string sunGold: "#ffa840"          // warm amber of the sunset glyph + its time label
     readonly property string sunRiseColor: "#f8c01c"     // sunrise gold, nudged slightly toward yellow from the glyph's #f8af18 — sunrise time label + bloom share it
 
@@ -1717,8 +1720,10 @@ Item {
 
     // Precip colour is CONSISTENT — a fixed rain-blue independent of the chance
     // (the chance is conveyed by the fill HEIGHT, not its colour). Snowiness is
-    // the only thing that shifts it: rain-blue → white in proportion to amount.
-    readonly property var snowRGB:   [245, 250, 255]  // bright snow white
+    // the only thing that shifts it: rain-blue → white in proportion to amount, or a
+    // blue-grey on a light theme, where white all but vanished.
+    readonly property var snowRGB: weatherRoot && weatherRoot.lightTheme ? [138, 160, 186]
+                                                                         : [245, 250, 255]
     readonly property var precipRGB: [66, 165, 245]   // rain blue (#42a5f5)
     // Opacity of the band's TOP edge (config precipBandOpacity, a percentage); it
     // still fades toward the floor from there. 0 leaves the curve as a bare line.
