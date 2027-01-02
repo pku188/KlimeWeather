@@ -95,10 +95,22 @@ Item {
             if (!isNaN(d.hi) && d.hi > hi) hi = d.hi;
         }
         if (lo > hi) return [0, 1];
+        if (secondDrawn) {
+            lo = graphView._withSecond(lo, hi, secondLo, secondSeen, 0, count, secondShare)[0];
+            hi = graphView._withSecond(lo, hi, secondHi, secondSeen, 0, count, secondShare)[1];
+        }
         var minSpan = (weatherRoot && weatherRoot.units === "fahrenheit") ? 4 : 4 / 1.8;
         if (hi - lo < minSpan) { var mid = (lo + hi) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
         return [lo, hi];
     }
+    // The second forecast's highs and lows (SimpleView secondDays), two faint lines behind
+    // these; on a day it has none for, `secondSeen` is 0 and they fade out on the way there.
+    readonly property var secondDays: graphView ? graphView.secondDays : []
+    readonly property var secondSeen: secondDays.map(function (d) { return isNaN(d.hi) || isNaN(d.lo) ? 0 : 1; })
+    readonly property var secondHi: graphView ? graphView._bridged(secondDays.map(function (d) { return d.hi; })) : []
+    readonly property var secondLo: graphView ? graphView._bridged(secondDays.map(function (d) { return d.lo; })) : []
+    readonly property real secondShare: graphView ? graphView.secondShare : 0
+    readonly property bool secondDrawn: secondShare > 0 && count > 0 && secondSeen.length === count && secondSeen.indexOf(1) >= 0
     readonly property real tmin: tRange[0]
     readonly property real tmax: tRange[1]
 
@@ -219,10 +231,13 @@ Item {
         return top <= bot ? [top, bot] : [plotH, plotH];
     }
 
+    // how much of the precipitation's height is drawn: none while it is switched off
+    readonly property real precipShare: graphView ? graphView.precipShare : 1
+    readonly property bool precipGone: precipShare === 0
     // Readout text for a day's precipitation/snow/chance, respecting precipLabelMode
     // and the user's precipitation unit.
     function dayPrecipLabel(d) {
-        if (!d || !weatherRoot || !graphView) return { text: "", isSnow: false, pct: "" };
+        if (!d || !weatherRoot || !graphView || precipGone) return { text: "", isSnow: false, pct: "" };
         var sn = snowCm(d), mm = precipMm(d);
         var amt = "", isSnow = false;
         if (graphView.showPrecipAmt) {
@@ -265,6 +280,10 @@ Item {
                 Connections {
                     target: overview
                     function onDaysChanged()        { dailyChart.requestPaint(); }
+                    function onPrecipShareChanged() { dailyChart.requestPaint(); }
+                    function onSecondDaysChanged()  { dailyChart.requestPaint(); }
+                    function onSecondShareChanged() { dailyChart.requestPaint(); }
+                    function onTRangeChanged()      { dailyChart.requestPaint(); }
                     function onHoveredDayChanged()  { if (!overview.revealing) dailyChart.requestPaint(); }
                     function onRevealingChanged()   { if (!overview.revealing && (overview.hoveredDay >= 0 || dailyChart._hadHover)) dailyChart.requestPaint(); }
                     function onEdgeInsetChanged()   { dailyChart.requestPaint(); }
@@ -298,7 +317,7 @@ Item {
                         xs.push(overview.xAt(i));
                         hiY.push(overview.tempY(hi));
                         loY.push(overview.tempY(lo));
-                        py.push(overview.precipY(d));
+                        py.push(height - (height - overview.precipY(d)) * overview.precipShare);
                         snowFracs.push(overview.daySnowFrac(d));
                     }
 
@@ -428,6 +447,24 @@ Item {
                         ctx.stroke();
                     }
 
+                    // the second forecast's highs and lows, behind these
+                    if (overview.secondDrawn) {
+                        var numbers = [];
+                        for (var li = 0; li < n; ++li) {
+                            var col = dayRep.itemAt(li);
+                            if (!col) continue;
+                            var hl2 = col.hiLabel, ll2 = col.loLabel, gap = Kirigami.Units.smallSpacing;
+                            numbers.push([hl2.x, Math.max(0, hiY[li] - hl2.height - gap), hl2.width, hl2.height],
+                                         [ll2.x, Math.min(height - ll2.height - 2, loY[li] + gap), ll2.width, ll2.height]);
+                            var wet = col.precipLabel;
+                            if (wet.visible) numbers.push([wet.x, wet.settledY, wet.width, wet.height]);
+                        }
+                        [overview.secondHi, overview.secondLo].forEach(function (vals) {
+                            var ys = vals.map(overview.tempY);
+                            s.strokeSecond(ctx, exs, [ys[0]].concat(ys, [ys[n - 1]]), xs, overview.secondSeen, numbers);
+                        });
+                    }
+
                     // 5. Low & High temperature curve strokes on top.
                     ctx.beginPath();
                     ctx.moveTo(exs[0], eLoY[0]);
@@ -462,9 +499,13 @@ Item {
 
             // ── High / Low temperature labels & daily precip totals (one per day, max 10) ──
             Repeater {
+                id: dayRep
                 model: overview.days
                 delegate: Item {
                     id: dayCol
+                    readonly property alias hiLabel: hiLbl
+                    readonly property alias loLabel: loLbl
+                    readonly property alias precipLabel: precipLblCol
                     required property int index
                     required property var modelData
                     readonly property real cx: overview.xAt(index)
@@ -475,9 +516,13 @@ Item {
                     readonly property var  pInfo: overview.dayPrecipLabel(modelData)
                     width: plot.width
                     height: plot.height
+                    Accessible.role: Accessible.Button
+                    Accessible.name: weatherRoot ? weatherRoot.spokenDay(index) : ""
+                    Accessible.onPressAction: overview.dayPicked(index)
 
                     // High temperature above upper curve
                     Label {
+                        Accessible.ignored: true
                         id: hiLbl
                         visible: !isNaN(dayCol.modelData.hi)
                         x: Math.max(0, Math.min(plot.width - width, dayCol.cx - width / 2))
@@ -490,6 +535,7 @@ Item {
 
                     // Low temperature below lower curve
                     Label {
+                        Accessible.ignored: true
                         id: loLbl
                         visible: !isNaN(dayCol.modelData.lo)
                         x: Math.max(0, Math.min(plot.width - width, dayCol.cx - width / 2))
@@ -527,6 +573,8 @@ Item {
                         //    if there's headroom; else hide.
                         readonly property real liftedY: Math.min(settledHiY - height - 2, pSpan[0] - height - 4)
                         readonly property bool canLift: !belowLow && !inBand && liftedY >= 0
+                        readonly property real settledY: belowLow ? belowY : inBand ? bandBase - height - 4 : liftedY
+                        opacity: overview.precipShare
                         visible: hasText && (belowLow || inBand || canLift) && width <= overview.colW + 4
                         spacing: 0
                         x: Math.max(0, Math.min(plot.width - width, dayCol.cx - width / 2))
@@ -536,6 +584,7 @@ Item {
                                       : Math.max(0, Math.min(hiLbl.y - height - 2, overview.revealY(pSpan[0]) - height - 4))) : 0
 
                         Label {
+                            Accessible.ignored: true
                             anchors.horizontalCenter: parent.horizontalCenter
                             visible: dayCol.pInfo.text.length > 0
                             text: dayCol.pInfo.text
@@ -546,6 +595,7 @@ Item {
                                                        : overview.graphView.precipColor
                         }
                         Label {
+                            Accessible.ignored: true
                             anchors.horizontalCenter: parent.horizontalCenter
                             visible: dayCol.pInfo.pct.length > 0 && (!dayCol.pInfo.text.length || overview.colW >= 58)
                             text: dayCol.pInfo.pct
@@ -600,6 +650,7 @@ Item {
             Repeater {
                 model: overview.days
                 delegate: Label {
+                    Accessible.ignored: true
                     required property int index
                     required property var modelData
                     readonly property bool isActive: index === overview.activeDay

@@ -30,6 +30,9 @@ RowLayout {
     // the icon+temperature row's width: the view keeps its location clear of it
     readonly property real heroTempWidth: heroTemp.width
     readonly property int conditionPull: toolbar ? toolbar.conditionPull : 0
+    // where the condition ends, in this row's coordinates: the Weather graph's caption
+    // goes under it
+    readonly property real conditionBottom: conditionColumn.y + condition.y + condition.height
     // Every hour the view can hand in as `sample` (by hover or focus), and how many
     // days it can select — what elementsSteadyWidth has to make room for.
     property var readingHours: []
@@ -173,6 +176,7 @@ RowLayout {
     // than widening this column and pushing the Weather Elements aside
     // (see ConditionLabel for how an overlong word is handled).
     ColumnLayout {
+        id: conditionColumn
         Layout.alignment: Qt.AlignTop
         spacing: 0
 
@@ -214,6 +218,7 @@ RowLayout {
             }
         }
         ConditionLabel {
+            id: condition
             Layout.topMargin: heroRow.conditionPull
             // The icon+temperature row plus the gap before the Weather Elements: the
             // gap belongs to this column (see below), so the condition can run into it
@@ -282,8 +287,12 @@ RowLayout {
                                               weatherRoot.weatherSpecificColors) : []
                 readonly property bool hasReading: icons ? parts.length > 0 : metric.length > 0
                 visible: hasReading
+                Accessible.role: Accessible.StaticText
+                Accessible.name: weatherRoot && hasReading
+                    ? weatherRoot.spokenElement(elementId, heroRow.selectedDay, heroRow.sample) : ""
                 spacing: Kirigami.Units.smallSpacing
                 Label {
+                    Accessible.ignored: true
                     visible: !metricRow.icons
                     textFormat: Text.StyledText
                     font.weight: weatherRoot ? weatherRoot.headerInfoFontWeight : Font.DemiBold

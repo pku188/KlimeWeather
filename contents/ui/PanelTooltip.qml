@@ -59,6 +59,9 @@ Item {
             add("precipSum");
         if (!isNaN(r.snowSumToday) && r.snowSumToday >= r.snowLabelFloor)
             add("snowSum");
+        // when it starts or stops, with any on its way within a day
+        if (!r._nothingToShow("precipTiming", 0, null))
+            add("precipTiming");
         if (!isNaN(r.uvIndex) && r.uvIndex >= 1)
             add("uv");
         add("pressure");

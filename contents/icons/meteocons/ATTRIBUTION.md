@@ -109,7 +109,8 @@ as the monochrome weather icons draw theirs. The precipitation sum's icon
 the other, the style's own raindrop three times — the main one at 92 % and two
 smaller ones beside it, at 56 % and 40 %. The `flat/` files are as drawn but for those
 drops: the template for a custom folder, and what shows when a custom folder lacks
-an icon.
+an icon. Feels like (`feels-like`) is the widget's own (`contents/icons/klime`): each
+style's thermometer, nudged left, with two concentric wave arcs beside it.
 Built by `tools/icon-pipeline/meteocons_packs.py --readings`: masks as above, and
 in the monochrome set the artwork painted white (humidity's "%", the umbrella's lit
 panel) cut out of the icon, so it shows the background as any symbolic icon does.

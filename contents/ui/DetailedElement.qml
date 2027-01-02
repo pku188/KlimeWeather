@@ -81,6 +81,16 @@ Item {
                 tipLoader.item.open();
         }
     }
+    Accessible.role: hasDetail ? Accessible.Button : Accessible.StaticText
+    Accessible.name: {
+        if (!weatherRoot) return "";
+        var hour = isNow && elementId === "date" ? null : sample;
+        var said = weatherRoot.spokenElement(elementId === "moon" ? "moonTimes" : elementId, dayIdx, hour);
+        if (elementId === "moon") said = [weatherRoot.spokenElement("moon", dayIdx, hour), said].filter(Boolean).join(", ");
+        return said || i18nc("@info:whatsthis spoken by a screen reader: an element the hour has no value for",
+                             "%1: no data", weatherRoot.metricLabel(elementId, dayIdx, hour));
+    }
+    Accessible.onPressAction: if (hasDetail) toggleTip()
     HoverHandler {
         id: elHover
         enabled: el.hasDetail
@@ -337,6 +347,7 @@ Item {
                     Layout.fillWidth: true
                     spacing: 4
                     Label {
+                        Accessible.ignored: true
                         Layout.maximumWidth: el.textWidth > 0
                             ? Math.max(0, el.textWidth - (readingCue.visible ? readingCue.implicitWidth + labelRow.spacing : 0))
                             : Number.POSITIVE_INFINITY
@@ -354,6 +365,7 @@ Item {
                     Item { Layout.fillWidth: true }
                 }
                 Label {
+                    Accessible.ignored: true
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     textFormat: Text.StyledText
@@ -413,6 +425,7 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredWidth: el.textWidth > 0 ? el.textWidth : -1
                 Label {
+                    Accessible.ignored: true
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     text: el.weatherRoot && weatherBlock.code >= 0
@@ -421,6 +434,7 @@ Item {
                     opacity: 0.7
                 }
                 Label {
+                    Accessible.ignored: true
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     text: weatherBlock.tempText
@@ -467,6 +481,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 5
                 Label {
+                    Accessible.ignored: true
                     text: sunBlock.known ? el.duration(sunBlock.set.getTime() - sunBlock.rise.getTime()) : "—"
                     font.pixelSize: el.fontPx
                     font.weight: el.fontWeight
@@ -484,6 +499,7 @@ Item {
                     spacing: 0
                     ElementIcon { name: "sunrise"; Layout.alignment: Qt.AlignHCenter }
                     Label {
+                        Accessible.ignored: true
                         Layout.alignment: Qt.AlignHCenter
                         text: el.day && el.weatherRoot ? el.weatherRoot._sunClock(el.day.sunrise) || "—" : "—"
                         font.pixelSize: el.fontPx
@@ -500,6 +516,7 @@ Item {
                     spacing: 0
                     ElementIcon { name: "sunset"; Layout.alignment: Qt.AlignHCenter }
                     Label {
+                        Accessible.ignored: true
                         Layout.alignment: Qt.AlignHCenter
                         text: el.day && el.weatherRoot ? el.weatherRoot._sunClock(el.day.sunset) || "—" : "—"
                         font.pixelSize: el.fontPx
@@ -958,6 +975,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 5
                 Label {
+                    Accessible.ignored: true
                     text: el.weatherRoot ? el.weatherRoot.moonPhaseNames[moonBlock.phase.index] : ""
                     font.pixelSize: el.fontPx
                     font.weight: el.fontWeight
@@ -975,6 +993,7 @@ Item {
                     spacing: 0
                     ElementIcon { name: "moonrise"; Layout.alignment: Qt.AlignHCenter }
                     Label {
+                        Accessible.ignored: true
                         Layout.alignment: Qt.AlignHCenter
                         text: moonBlock.clock(moonBlock.pass.riseMs)
                         font.pixelSize: el.fontPx
@@ -993,6 +1012,7 @@ Item {
                     spacing: 0
                     ElementIcon { name: "moonset"; Layout.alignment: Qt.AlignHCenter }
                     Label {
+                        Accessible.ignored: true
                         Layout.alignment: Qt.AlignHCenter
                         text: moonBlock.clock(moonBlock.pass.setMs)
                         font.pixelSize: el.fontPx

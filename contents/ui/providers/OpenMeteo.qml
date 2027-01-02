@@ -39,7 +39,8 @@
  *                 precip, precipAmt, snow, cloud, wind, gust, windDir, pressure,
  *                 surfacePressure (hPa at ground elevation, optional),
  *                 vis (visibility in metres, optional),
- *                 snowDepth (snow depth on ground in metres, optional) } ]
+ *                 snowDepth (snow depth on ground in metres, optional) } ],
+ *     yesterday: [ { time, temp } ]   // the day before daily[0], optional
  *   }
  * `code` is a WMO weather code in BOTH arrays — the icon packs, conditionText,
  * conditionStem and precipAwareCode are all keyed on it, so a provider whose
@@ -150,6 +151,8 @@ QtObject {
              // a chosen model, and best_match to fill in what it leaves out (see parse)
              + (m ? "&models=" + m + ",best_match" : "")
              + "&forecast_days=" + ctx.forecastDays
+             // yesterday's hours, to compare today's with (see parse)
+             + "&past_days=1"
              + "&timezone=auto"
              // the contract's fixed units; main.qml converts to the user's
              + "&wind_speed_unit=kmh"
@@ -170,7 +173,8 @@ QtObject {
             elevation: (data.elevation !== undefined && data.elevation !== null) ? data.elevation : NaN,
             current: null,
             daily: [],
-            hourly: []
+            hourly: [],
+            yesterday: []
         };
         // the chosen model as the response names it, read off the response itself
         // (not forecastModel), so a cached one parses as it was asked for
@@ -337,6 +341,18 @@ QtObject {
                 if (!isNaN(a.chance))    d.precipChanceMax = a.chance;
             });
         }
+
+        // The day before today (past_days) is there to be compared with, and only its
+        // temperatures: the days and the hours start with today, as they do for every
+        // provider. Today is the day of the response's own time, so that one read back
+        // from the cache the next day splits where it did when it came.
+        var today = c && c.time ? c.time.substring(0, 10) : dd && dd.time ? dd.time[1] : "";
+        out.hourly = out.hourly.filter(function (s) {
+            if (s.date >= today) return true;
+            out.yesterday.push({ time: s.time, temp: s.temp });
+            return false;
+        });
+        out.daily = out.daily.filter(function (d) { return d.date >= today; });
 
         return out;
     }

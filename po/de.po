@@ -88,6 +88,12 @@ msgstr "Frühere Stunden"
 msgid "Later hours"
 msgstr "Spätere Stunden"
 
+#: contents/ui/HeaderRightBlock.qml:266
+msgctxt ""
+"@label a screen reader's name for the buttons Forecast, Graph and Details"
+msgid "Layout"
+msgstr "Layout"
+
 #: contents/ui/HeaderRightBlock.qml:194 contents/ui/configGeneral.qml:73
 msgctxt "the Daily forecast layout's button"
 msgid "Forecast"
@@ -172,9 +178,55 @@ msgstr[1] "%1 Tage"
 msgid "Graph range: click or scroll to change"
 msgstr "Zeitraum des Diagramms: zum Ändern klicken oder scrollen"
 
+#: contents/ui/SimpleView.qml:694
+msgctxt "@label the Weather graph's second forecast, which couldn't be loaded"
+msgid "%1: unavailable"
+msgstr "%1: nicht verfügbar"
+
+#: contents/ui/SimpleView.qml:697
+msgctxt ""
+"@label the Weather graph's second forecast, then what it says for the hour "
+"shown"
+msgid "%1: %2"
+msgstr "%1: %2"
+
+#: contents/ui/SimpleView.qml:698
+msgctxt ""
+"@label the Weather graph's second forecast, where it is the very data of the "
+"first (the same weather model)"
+msgid "%1: same data"
+msgstr "%1: gleiche Daten"
+
+#: contents/ui/SimpleView.qml:699
+msgctxt ""
+"@label the Weather graph's second forecast, for an hour it has no value for"
+msgid "%1: no data"
+msgstr "%1: keine Daten"
+
+#: contents/ui/SimpleView.qml:2440
+msgctxt ""
+"@info:whatsthis spoken by a screen reader: what the graph shows, its first "
+"and last hour, and the lowest and highest value"
+msgid "%1 from %2 to %3: between %4 and %5"
+msgstr "%1, %2 bis %3: zwischen %4 und %5"
+
+#: contents/ui/SimpleView.qml:2445
+msgctxt ""
+"@info:whatsthis spoken by a screen reader: the second forecast's name, and "
+"its lowest and highest value over the same hours"
+msgid "%1: between %2 and %3"
+msgstr "%1: zwischen %2 und %3"
+
 #: contents/ui/RangePills.qml:57
 msgid "Graph range"
 msgstr "Zeitraum des Diagramms"
+
+#: contents/ui/RangePills.qml:47
+msgctxt "@info:whatsthis spoken by a screen reader: the graph's range"
+msgid "%1 hour"
+msgid_plural "%1 hours"
+msgstr[0] "%1 Stunde"
+msgstr[1] "%1 Stunden"
 
 #: contents/ui/SimpleView.qml:1956
 msgid "Previous day"
@@ -183,6 +235,13 @@ msgstr "Vorheriger Tag"
 #: contents/ui/SimpleView.qml:1957
 msgid "Next day"
 msgstr "Nächster Tag"
+
+#: contents/ui/DetailedElement.qml:91
+msgctxt ""
+"@info:whatsthis spoken by a screen reader: an element the hour has no value "
+"for"
+msgid "%1: no data"
+msgstr "%1: keine Daten"
 
 #: contents/ui/WeatherToolbar.qml:148 contents/ui/configGeneral.qml:83
 #: contents/ui/main.qml:467
@@ -253,6 +312,10 @@ msgstr "UV-Index"
 msgid "High / low temperature"
 msgstr "Höchst- / Tiefsttemperatur"
 
+#: contents/ui/configAppearance.qml:165 contents/ui/configAppearance.qml:232
+msgid "Compared with yesterday"
+msgstr "Vergleich mit gestern"
+
 #: contents/ui/configAppearance.qml:143 contents/ui/configAppearance.qml:188
 msgid "Precipitation (hourly)"
 msgstr "Niederschlag (stündlich)"
@@ -260,6 +323,10 @@ msgstr "Niederschlag (stündlich)"
 #: contents/ui/configAppearance.qml:144 contents/ui/configAppearance.qml:192
 msgid "Precipitation (daily)"
 msgstr "Niederschlag (täglich)"
+
+#: contents/ui/configAppearance.qml:168 contents/ui/configAppearance.qml:231
+msgid "Next rain or snow"
+msgstr "Nächster Niederschlag"
 
 #: contents/ui/configAppearance.qml:145 contents/ui/configAppearance.qml:163
 #: contents/ui/main.qml:1913
@@ -1329,6 +1396,10 @@ msgid "Shorter or longer graph range"
 msgstr "Kürzerer oder längerer Zeitraum des Diagramms"
 
 #: contents/ui/configGeneral.qml:82
+msgid "Change what the graph shows"
+msgstr "Ändern, was das Diagramm zeigt"
+
+#: contents/ui/configGeneral.qml:82
 msgctxt "a keyboard key"
 msgid "Enter"
 msgstr "Eingabe"
@@ -1365,13 +1436,16 @@ msgstr "Standardvorhersage:"
 msgid "Alternative forecast:"
 msgstr "Alternative Vorhersage:"
 
-#: contents/ui/configGeneral.qml:196
+#: contents/ui/configGeneral.qml:195
 msgid ""
-"The forecast the source button in the widget switches to, and back. None "
-"keeps the button from switching."
+"The forecast the source button in the widget switches to, and back. The "
+"Weather graph can also draw it as a second line: where the two part, the "
+"forecast is uncertain. None keeps the button from switching."
 msgstr ""
 "Die Vorhersage, zu der die Quellen-Schaltfläche im Widget wechselt, und "
-"zurück. Mit „Keine“ wechselt die Schaltfläche nicht."
+"zurück. Das Wetterdiagramm kann sie auch als zweite Linie zeigen: Wo die "
+"beiden auseinandergehen, ist die Vorhersage unsicher. Mit „Keine“ wechselt "
+"die Schaltfläche nicht."
 
 #: contents/ui/configGeneral.qml:199
 msgid "Weather alerts:"
@@ -1790,6 +1864,26 @@ msgstr ""
 msgid "Each data source keeps its own licence — see the links above."
 msgstr "Jede Datenquelle behält ihre eigene Lizenz – siehe die Links oben."
 
+#: contents/ui/main.qml:102
+msgctxt ""
+"@info:whatsthis spoken by a screen reader: a day's total, or an hour's "
+"chance and amount"
+msgid "precipitation %1"
+msgstr "Niederschlag %1"
+
+#: contents/ui/main.qml:111 contents/ui/main.qml:125
+msgctxt ""
+"@info:whatsthis spoken by a screen reader: a day or an hour, then its weather"
+msgid "%1: %2"
+msgstr "%1: %2"
+
+#: contents/ui/main.qml:116
+msgctxt ""
+"@info:whatsthis spoken by a screen reader: a day's highest and lowest "
+"temperature"
+msgid "high %1, low %2"
+msgstr "Höchstwert %1, Tiefstwert %2"
+
 #: contents/ui/main.qml:86
 msgctxt "@info:tooltip a button's name, then its keyboard key(s) in brackets"
 msgid "%1 (%2)"
@@ -2097,6 +2191,11 @@ msgstr "%1 · gleicher Text wie oben"
 #: contents/ui/AlertIndicator.qml:125
 msgid "Same text as above"
 msgstr "Gleicher Text wie oben"
+
+#: contents/ui/DayPills.qml:90
+msgctxt "@label a screen reader's name for the day buttons"
+msgid "Day"
+msgstr "Tag"
 
 #: contents/ui/main.qml:1096 contents/ui/main.qml:1104
 msgid "%1 inHg"
@@ -2530,7 +2629,7 @@ msgctxt "a duration: seconds"
 msgid "%1s"
 msgstr "%1 Sek."
 
-#: contents/ui/main.qml:1589
+#: contents/ui/main.qml:2227 contents/ui/main.qml:3201
 msgid "vs. yesterday"
 msgstr "ggü. gestern"
 
@@ -2595,6 +2694,26 @@ msgstr "Niederschl. (%1): %2"
 msgid "Wind: %1"
 msgstr "Wind: %1"
 
+#: contents/ui/main.qml:129
+msgctxt "@info:whatsthis spoken by a screen reader, with the time"
+msgid "Sunrise %1"
+msgstr "Sonnenaufgang %1"
+
+#: contents/ui/main.qml:130
+msgctxt "@info:whatsthis spoken by a screen reader, with the time"
+msgid "Sunset %1"
+msgstr "Sonnenuntergang %1"
+
+#: contents/ui/main.qml:131
+msgctxt "@info:whatsthis spoken by a screen reader, with the time"
+msgid "Moonrise %1"
+msgstr "Mondaufgang %1"
+
+#: contents/ui/main.qml:132
+msgctxt "@info:whatsthis spoken by a screen reader, with the time"
+msgid "Moonset %1"
+msgstr "Monduntergang %1"
+
 #: contents/ui/main.qml:1768
 msgid "Cloud cover: %1"
 msgstr "Bewölkung: %1"
@@ -2634,6 +2753,11 @@ msgstr "Pollen: %1"
 #: contents/ui/main.qml:1803
 msgid "Moon: %1"
 msgstr "Mond: %1"
+
+#: contents/ui/main.qml:2482 contents/ui/main.qml:2487
+msgctxt "@info a Weather Element's name, then its value: 'Rain: until 18:00'"
+msgid "%1: %2"
+msgstr "%1: %2"
 
 #: contents/ui/main.qml:2297
 msgid "Weather: %1"
@@ -2692,6 +2816,16 @@ msgstr "Niederschl. (%1)"
 msgid "Pressure"
 msgstr "Luftdruck"
 
+#: contents/ui/main.qml:259
+msgctxt "@label the Weather graph's two curves, then their unit"
+msgid "Wind and gusts, %1"
+msgstr "Wind und Böen, %1"
+
+#: contents/ui/main.qml:261
+msgctxt "@label what the Weather graph's curve shows, then its unit"
+msgid "%1, %2"
+msgstr "%1, %2"
+
 #: contents/ui/main.qml:1920
 msgid "Moon"
 msgstr "Mond"
@@ -2729,11 +2863,11 @@ msgstr "Teilweise bewölkt"
 msgid "Overcast"
 msgstr "Bewölkt"
 
-#: contents/ui/main.qml:3488
+#: contents/ui/main.qml:3143 contents/ui/main.qml:4613
 msgid "Freezing rain"
 msgstr "Eisregen"
 
-#: contents/ui/main.qml:3769
+#: contents/ui/main.qml:3142 contents/ui/main.qml:4614
 msgid "Sleet"
 msgstr "Schneeregen"
 
@@ -2741,11 +2875,41 @@ msgstr "Schneeregen"
 msgid "Sleet showers"
 msgstr "Schneeregenschauer"
 
-#: contents/ui/main.qml:3489
+#: contents/ui/main.qml:2625 contents/ui/main.qml:3147
+#: contents/ui/main.qml:4616
 msgid "Rain"
 msgstr "Regen"
 
-#: contents/ui/main.qml:3490
+#: contents/ui/main.qml:3082
+msgctxt ""
+"@info what the weather does, then when: 'Dry until Sunday', 'Thunderstorm "
+"15:00–18:00'"
+msgid "%1 %2"
+msgstr "%1 %2"
+
+#: contents/ui/main.qml:3088
+msgctxt ""
+"@info a difference in temperature, then the day it is from: '+3° vs. "
+"yesterday'"
+msgid "%1 %2"
+msgstr "%1 %2"
+
+#: contents/ui/main.qml:3125
+msgctxt "@label no rain or snow"
+msgid "Dry"
+msgstr "Trocken"
+
+#: contents/ui/main.qml:3133
+msgctxt "@info when rain or snow starts: 'from 15:00'"
+msgid "from %1"
+msgstr "ab %1"
+
+#: contents/ui/main.qml:3135
+msgctxt "@info when it rains or snows: '15:00–18:00'"
+msgid "%1–%2"
+msgstr "%1–%2"
+
+#: contents/ui/main.qml:3141 contents/ui/main.qml:4617
 msgid "Snow"
 msgstr "Schnee"
 
@@ -2757,9 +2921,54 @@ msgstr "Schauer"
 msgid "Snow showers"
 msgstr "Schneeschauer"
 
-#: contents/ui/main.qml:3493
+#: contents/ui/main.qml:3144 contents/ui/main.qml:4620
 msgid "Thunderstorm"
 msgstr "Gewitter"
+
+#: contents/ui/main.qml:3145
+msgid "Rain and snow"
+msgstr "Regen und Schnee"
+
+#: contents/ui/main.qml:3151
+msgctxt "@info when rain, snow or dry weather ends: 'until 18:00', 'until Sun'"
+msgid "until %1"
+msgstr "bis %1"
+
+#: contents/ui/main.qml:3156
+msgctxt "@info how long it stays dry or wet, at least"
+msgid "for %1+ day"
+msgid_plural "for %1+ days"
+msgstr[0] "für %1+ Tag"
+msgstr[1] "für %1+ Tage"
+
+#: contents/ui/main.qml:3157
+msgctxt "@info how long it stays dry or wet, at least: 'for 8+ h'"
+msgid "for %1+ h"
+msgstr "für %1+ Std."
+
+#: contents/ui/main.qml:3191
+msgctxt "@info degrees more than the day before"
+msgid "%1° warmer"
+msgstr "%1° wärmer"
+
+#: contents/ui/main.qml:3192
+msgctxt "@info degrees less than the day before"
+msgid "%1° colder"
+msgstr "%1° kälter"
+
+#: contents/ui/main.qml:3193
+msgctxt "@info the temperature, compared with the day before"
+msgid "Same"
+msgstr "Gleich"
+
+#: contents/ui/main.qml:3202
+msgid "vs. today"
+msgstr "ggü. heute"
+
+#: contents/ui/main.qml:3203
+msgctxt "@label compared with another day: 'vs. Thu'"
+msgid "vs. %1"
+msgstr "ggü. %1"
 
 #: contents/ui/main.qml:3794
 msgid "Low"
@@ -2899,3 +3108,25 @@ msgctxt ""
 "for"
 msgid "%1 (%2)"
 msgstr "%1 (%2)"
+
+#: contents/ui/GraphReadingButton.qml:93
+msgctxt ""
+"@option:check draw a second forecast in the Weather graph; %1 is whose, e.g. "
+"MET Norway"
+msgid "Second forecast (%1)"
+msgstr "Zweite Vorhersage (%1)"
+
+#: contents/ui/GraphReadingButton.qml:94
+msgctxt ""
+"@option:check greyed out: no alternative forecast is chosen in the settings"
+msgid "Second forecast (none chosen)"
+msgstr "Zweite Vorhersage (keine gewählt)"
+
+#: contents/ui/GraphReadingButton.qml:106
+msgid "Precipitation"
+msgstr "Niederschlag"
+
+#: contents/ui/GraphReadingButton.qml:135
+msgctxt "@info:tooltip the reading the Weather graph's curve shows"
+msgid "Graph shows: %1"
+msgstr "Diagramm zeigt: %1"

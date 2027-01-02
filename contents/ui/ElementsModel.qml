@@ -20,12 +20,12 @@ Item {
     property var iconOf: function (id) { return id; }
     property string json: ""
     signal edited(string json)
-    // the list was taken from json again: the add list drops its selection
+    // the lists were taken from json again: the add list drops its selection
     signal synced()
 
     readonly property alias model: listModel   // { elementId, shown }, in order
-    // the elements not in the list, by name: [{ id, text }]
-    property var available: []
+    // the elements not in the list, by name: { elementId, name }
+    readonly property alias available: availableModel
     // the ids shown, in order
     property var shownIds: []
 
@@ -37,6 +37,7 @@ Item {
     property bool rowsAnimate: false
 
     ListModel { id: listModel }
+    ListModel { id: availableModel }
 
     function _list() {
         var out = [];
@@ -59,8 +60,17 @@ Item {
         var avail = allIds.filter(function (id) { return !on[id]; })
                           .map(function (id) { return { id: id, text: elements.nameOf(id) }; });
         avail.sort(function (a, b) { return a.text.localeCompare(b.text); });
-        available = avail;
+        _showAvailable(avail, on);
         synced();
+    }
+    // Only the entries that came or went, so the add list stays where it is scrolled to.
+    function _showAvailable(avail, taken) {
+        for (var i = 0; i < avail.length; ++i) {
+            while (i < availableModel.count && taken[availableModel.get(i).elementId]) availableModel.remove(i);
+            if (i >= availableModel.count || availableModel.get(i).elementId !== avail[i].id)
+                availableModel.insert(i, { elementId: avail[i].id, name: avail[i].text });
+        }
+        if (availableModel.count > avail.length) availableModel.remove(avail.length, availableModel.count - avail.length);
     }
     onJsonChanged: sync()
     Component.onCompleted: sync()

@@ -43,17 +43,19 @@ Item {
         spacing: Kirigami.Units.smallSpacing
         ScrollView {
             id: scroll
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 13
+            Layout.fillWidth: true
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 15
             Layout.preferredHeight: rowProbe.implicitHeight * 7 + topPadding + bottomPadding
             Component.onCompleted: if (background) background.visible = true
             ListView {
                 id: list
                 clip: true
                 currentIndex: -1
-                model: addList.elements ? addList.elements.available : []
+                model: addList.elements ? addList.elements.available : null
                 delegate: ItemDelegate {
                     id: entry
-                    required property var modelData
+                    required property string elementId
+                    required property string name
                     required property int index
                     width: ListView.view.width
                     // the style pads the last entry of a list more at the bottom; here
@@ -61,13 +63,13 @@ Item {
                     bottomPadding: Kirigami.Units.smallSpacing
                     highlighted: ListView.isCurrentItem
                     onClicked: list.currentIndex = index
-                    onDoubleClicked: addList.elements.add(modelData.id)
+                    onDoubleClicked: addList.elements.add(elementId)
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.largeSpacing
-                        ElementIcon { elementId: addList.elements.iconOf(entry.modelData.id) }
+                        ElementIcon { elementId: addList.elements.iconOf(entry.elementId) }
                         Label {
                             Layout.fillWidth: true
-                            text: entry.modelData.text
+                            text: entry.name
                             elide: Text.ElideRight
                         }
                     }
@@ -88,8 +90,8 @@ Item {
             text: addList.buttonText
             icon.name: "list-add"
             enabled: !!addList.elements && list.currentIndex >= 0
-                     && list.currentIndex < addList.elements.available.length
-            onClicked: addList.elements.add(addList.elements.available[list.currentIndex].id)
+                     && list.currentIndex < list.count
+            onClicked: addList.elements.add(addList.elements.available.get(list.currentIndex).elementId)
         }
     }
 }

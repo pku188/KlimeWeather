@@ -25,8 +25,9 @@
  * single day (it shows fewer days where five don't fit) — and show them on a row of
  * their own under the header instead.
  *
- * In the Weather graph the day pills' row starts with the range buttons (rangeShown):
- * all four where they fit beside the day pills, else one showing the range.
+ * In the Weather graph the day pills' row starts with its own buttons (rangeShown): what
+ * the curve shows, and the range buttons — all four where they fit beside the day pills,
+ * else one showing the range (GraphPills).
  * Copyright 2026  pku188 — SPDX-License-Identifier: GPL-2.0-or-later
  */
 import QtQuick
@@ -115,12 +116,15 @@ ColumnLayout {
     property bool pillsKeepSecondLine: false
     // how much taller the pills' row is with their dates
     readonly property int pillsSecondLineHeight: pills.secondLineHeight
+    // where the line of the range buttons and the day pills starts, in the view's
+    // coordinates
+    readonly property real pillsStart: viewX + (range.visible ? range.x : pills.x)
     property int pillCount: 0
     property int selectedDay: -1
     signal dayClicked(int index, bool byArrow)   // see DayPills
     signal dayStepped(int delta)
 
-    // The Weather graph's range buttons (RangePills), in the day pills' row before
+    // The Weather graph's range buttons (GraphPills), in the day pills' row before
     // them, a separator between (up to five days); the other layouts have none.
     property bool rangeShown: false
     // the room for that row: from the Weather Elements to the plates' end
@@ -259,6 +263,7 @@ ColumnLayout {
             wrapWidth: block.plateEnd - (block.layoutLeftBound - block.viewX)
             // on a shared track, reading apart from the day pills under them
             segmented: true
+            choice: i18nc("@label a screen reader's name for the buttons Forecast, Graph and Details", "Layout")
             // in the order of popupLayouts: the layouts' short names, which the buttons
             // always show (the long ones in a narrow popup wrapped, or swapped back and
             // forth with these)
@@ -306,7 +311,7 @@ ColumnLayout {
         // The range buttons end a gap before the day pills' plates, level with their
         // first row, with a faint separator in the middle of the gap. Where the day
         // pills open with an arrow (past five days, or sliding), the gap goes without one.
-        RangePills {
+        GraphPills {
             id: range
             visible: pillsLine.shown && block.rangeShown
             compact: !block.rangeFull

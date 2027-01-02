@@ -42,6 +42,9 @@ Kirigami.Icon {
     implicitWidth: size
     implicitHeight: size
 
+    Accessible.role: Accessible.AlertMessage
+    Accessible.name: alert ? String(alert.headline || alert.event || "") : ""
+
     HoverHandler { id: hov }
 
     // Hovering the icon OR the tooltip keeps it up (so a tooltip that lands over

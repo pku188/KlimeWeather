@@ -4,7 +4,8 @@
  * cloud with the sun for the weather icon, a thermometer for the temperature, a
  * crescent for the moon, the sun of an afternoon for the date, a cloud with the sun for
  * the Detailed view's weather and temperature, the fog for visibility, the wind with dust
- * for pollen; the widget's own for the air's quality (contents/icons/klime) — and the
+ * for pollen; the widget's own for the air's quality and feels like, waves beside the
+ * thermometer (contents/icons/klime) — and the
  * icon theme's for the location and the condition.
  * Copyright 2026  pku188 — SPDX-License-Identifier: GPL-2.0-or-later
  */
@@ -20,11 +21,11 @@ Item {
 
     readonly property var readings: ({
         icon: "partly-cloudy-day", temp: "thermometer", hiLo: "thermometer", precipRate: "umbrella", wind: "wind",
-        feelsLike: "thermometer", humidity: "humidity", precipSum: "raindrops",
+        feelsLike: "feels-like", humidity: "humidity", precipSum: "raindrops",
         uv: "uv-index", pressure: "barometer", sun: "sunrise", dewPoint: "thermometer-raindrop",
         snowSum: "snowflake", cloud: "cloudy", moon: "moon-waxing-crescent", moonTimes: "moonrise", date: "time-afternoon",
         weather: "partly-cloudy-day", airQuality: "air-quality", visibility: "fog", pollen: "wind-dust",
-        sunshine: "sunshine", solar: "solar",
+        sunshine: "sunshine", solar: "solar", precipTiming: "raindrop", vsYesterday: "thermometer",
         // the hourly cards' own (main.qml hourlyMetricIcon; the wind shows its arrow there)
         windGust: "wind", precip: "umbrella", precipAmt: "raindrop", snow: "snowflake"
     })
@@ -32,7 +33,7 @@ Item {
     // the monochrome icon in the text colour, as small icons are drawn, as a data URL
     // (as main.qml readingIcon)
     readonly property string readingUrl: {
-        // (Meteocons' icon, or the widget's own for the air quality, which it has none for)
+        // (Meteocons' icon, or the widget's own where it has none: the air quality…)
         var svg = reading ? MonoReadings.svg[reading] || OwnReadings.monochrome[reading] : "";
         return svg ? "data:image/svg+xml;utf8," + encodeURIComponent(
                          IconWeights.weighted(svg, IconWeights.weight.monochrome.small)

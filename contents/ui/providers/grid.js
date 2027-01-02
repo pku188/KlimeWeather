@@ -9,7 +9,8 @@
  * contract). The CARD layout renders those blocks as blocks, which is honest at
  * that range; the graph instead expands them onto a 1-hour grid here.
  *
- * Temperature (and feels) follow a monotone cubic curve (PCHIP) through the block
+ * What a block gives as it is at its start — temperature, feels like, dew point, wind,
+ * gusts, pressure — follows a monotone cubic curve (PCHIP) through the block
  * values: it passes exactly through every value the source gives and never goes
  * beyond the two it lies between, so it invents no highs or lows — but where the
  * source turns, it turns smoothly instead of in a corner. (Straight segments made a
@@ -19,8 +20,8 @@
  * for the whole block, and holding a total on every hour counted it once per hour —
  * a 12 mm block read as 12 mm on six consecutive hours, 72 mm in all. The UV index
  * takes each hour's own where the provider gives one per hour (uvHours). Everything
- * else — code, precip chance, cloud, wind — is HELD across the block: a chance or a
- * condition is not divisible, and inventing intermediate values would fabricate
+ * else — code, precip chance, cloud, wind direction — is HELD across the block: a chance
+ * or a condition is not divisible, and inventing intermediate values would fabricate
  * detail the forecast does not have. Each expanded point keeps the spanHours it
  * came from, so anything downstream can still tell real hours from stretched ones.
  *
@@ -124,6 +125,9 @@ function hermite(ya, yb, da, db, hours, f) {
          + (-2 * f3 + 3 * f2) * yb + (f3 - f2) * hours * db;
 }
 
+// the readings on a curve between blocks (see the top of this file)
+var CURVED = ["temp", "feels", "dew", "wind", "gust", "pressure", "surfacePressure"];
+
 /*
  * allHourly (mixed spans) → a contiguous 1-hour series covering `days` forecast
  * days from `nowMs` (the location's "now", i.e. locNow().getTime()).
@@ -137,8 +141,7 @@ function build(allHourly, dailyData, days, nowMs) {
     // Meteo, and MET Norway's first days — they aren't worked out at all.
     var blocks = false;
     for (var q = 0; q < allHourly.length && !blocks; ++q) blocks = allHourly[q].spanHours > 1;
-    var tempSlope = blocks ? pchipSlopes(allHourly, "temp") : [], feelsSlope = blocks ? pchipSlopes(allHourly, "feels") : [];
-    var dewSlope = blocks ? pchipSlopes(allHourly, "dew") : [];
+    var slopes = blocks ? CURVED.map(function (key) { return pchipSlopes(allHourly, key); }) : [];
     // The rain curve's shape (see the top of this file). The running total is known at
     // the start of every sample and after the last one; the chance at each sample's
     // middle.
@@ -178,12 +181,11 @@ function build(allHourly, dailyData, days, nowMs) {
             if (nxt && span > 1) {
                 // the curve between this block and the next, in the hours they are apart
                 var gap = (wallMs(nxt.time) - t0) / 3600000;
-                if (!isNaN(s.temp) && !isNaN(nxt.temp))
-                    pt.temp = hermite(s.temp, nxt.temp, tempSlope[i], tempSlope[i + 1], gap, k / gap);
-                if (!isNaN(s.feels) && !isNaN(nxt.feels))
-                    pt.feels = hermite(s.feels, nxt.feels, feelsSlope[i], feelsSlope[i + 1], gap, k / gap);
-                if (!isNaN(s.dew) && !isNaN(nxt.dew))
-                    pt.dew = hermite(s.dew, nxt.dew, dewSlope[i], dewSlope[i + 1], gap, k / gap);
+                for (var c = 0; c < CURVED.length; ++c) {
+                    var key = CURVED[c];
+                    if (!isNaN(s[key]) && !isNaN(nxt[key]))
+                        pt[key] = hermite(s[key], nxt[key], slopes[c][i], slopes[c][i + 1], gap, k / gap);
+                }
             }
             // the hour's own UV, where the provider gives one per hour (met.no's
             // clear-sky UV worked out from the sun), not the block's highest

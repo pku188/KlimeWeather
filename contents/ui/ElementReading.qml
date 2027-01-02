@@ -68,6 +68,7 @@ Row {
                 }
             }
             Text {
+                Accessible.ignored: true
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.StyledText
                 text: part.modelData.text

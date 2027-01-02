@@ -87,6 +87,15 @@ PillRow {
         if (days.windowed) out.push("");
         return out;
     }
+    choice: i18nc("@label a screen reader's name for the day buttons", "Day")
+    names: {
+        var root = days.weatherRoot, out = [];
+        if (!root) return out;
+        if (windowed) out.push(i18n("Previous day"));
+        for (var i = _first; i < _first + _shown; ++i) out.push(root.spokenDay(i));
+        if (windowed) out.push(i18n("Next day"));
+        return out;
+    }
     // windowed for the count, each day's date under its name, in the system's date
     // format (a window for want of room shows the names alone)
     subLabels: {

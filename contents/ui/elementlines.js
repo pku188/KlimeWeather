@@ -15,7 +15,7 @@ var MAX_LINES = 4;
 // for the card's own hour (its precipitation and snowfall are the hour's, not the day's).
 var header = ["feelsLike", "dewPoint", "humidity", "uv", "hiLo", "precipRate", "precipSum", "wind",
               "snowSum", "cloud", "pressure", "sun", "date", "moon", "moonTimes", "weather",
-              "airQuality", "visibility", "pollen", "sunshine", "solar"];
+              "airQuality", "visibility", "pollen", "sunshine", "solar", "precipTiming", "vsYesterday"];
 var hourly = ["wind", "windGust", "precip", "precipAmt", "snow", "feelsLike", "dewPoint", "humidity",
               "uv", "cloud", "pressure", "airQuality", "visibility", "pollen", "solar"];
 

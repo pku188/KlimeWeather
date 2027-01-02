@@ -79,6 +79,7 @@ Item {
         { keys: i18nc("a keyboard key", "Home") + " / 0", what: i18n("Back to the current hour") },
         { keys: "+ / −, " + i18nc("a shortcut: the Ctrl key held while turning the mouse wheel", "Ctrl + wheel"),
           what: i18n("Shorter or longer graph range") },
+        { keys: "G", what: i18n("Change what the graph shows") },
         { keys: i18nc("a keyboard key", "Enter"), what: i18n("Open the day's hours in the graph overview") },
         { keys: "R / F5", what: i18n("Refresh") }
     ]
@@ -191,7 +192,7 @@ Item {
                         }
                         Component.onCompleted: sync()
                         onActivated: page.cfg_alternativeSource = model[currentIndex].id
-                        ToolTip.text: i18n("The forecast the source button in the widget switches to, and back. None keeps the button from switching.")
+                        ToolTip.text: i18n("The forecast the source button in the widget switches to, and back. The Weather graph can also draw it as a second line: where the two part, the forecast is uncertain. None keeps the button from switching.")
                     }
                     RowLayout {
                         Kirigami.FormData.label: i18n("Weather alerts:")

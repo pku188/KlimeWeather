@@ -42,6 +42,11 @@ PillRow {
 
     labels: compact ? [fullLabels[zoom]] : fullLabels
     selectedIndex: compact ? 0 : zoom
+    choice: i18n("Graph range")
+    readonly property var _fullNames: [12, 24, 48].map(function (h) {
+        return i18ncp("@info:whatsthis spoken by a screen reader: the graph's range", "%1 hour", "%1 hours", h);
+    }).concat([fullLabels[3]])
+    names: compact ? [_fullNames[zoom]] : _fullNames
     fontPx: weatherRoot ? weatherRoot.dayPillFontSize : Kirigami.Theme.defaultFont.pixelSize + 2
 
     onPicked: (index) => {

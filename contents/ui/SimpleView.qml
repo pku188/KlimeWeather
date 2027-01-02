@@ -41,10 +41,19 @@ Item {
     // scrolls there. 1 = settled → curve follows the window.
     property real dayMorphT: 1
     property var morphFromT: []
+    property var morphFromG: []   // the gusts, with the wind (gustValues)
     property var morphFromP: []
     property var morphFromS: []
     property var morphFromA: []
     property var morphToT: []
+    property var morphToG: []
+    property var morphFromSecond: []   // the second forecast's line (secondCurve, secondSeen)
+    property var morphToSecond: []
+    property var morphFromSeen: []
+    property var morphToSeen: []
+    property bool readingMorph: false   // the morph is to another reading (onReadingChanged)
+    property var morphFromEdges: null   // …and the hours past its edges, as _edgesAt's
+    property var morphScale: [0, 1]     // …and the scale it is drawn on, as tRange's
     property var morphToP: []
     property var morphToS: []
     property var morphToA: []
@@ -204,6 +213,17 @@ Item {
     // hourly forecast hours at 12 hours).
     readonly property bool showPrecipPct: !weatherRoot || (weatherRoot.precipLabelMode & 1) !== 0
     readonly property bool showPrecipAmt: !weatherRoot || (weatherRoot.precipLabelMode & 2) !== 0
+    // The precipitation as a whole, its curve and its labels, here and in the overview
+    // (GraphReadingButton's checkbox). Switched off, the curve sinks to the floor and the
+    // labels fade where they stand: `precipShare` is how much of its height it draws, and
+    // only what is drawn goes by it (drawnPrecipY). The labels' places are worked out
+    // from the whole height, and their rows keep their room, so nothing else moves.
+    readonly property bool showPrecip: !weatherRoot || weatherRoot.graphPrecipitation
+    property real precipShare: showPrecip ? 1 : 0
+    Behavior on precipShare {
+        enabled: simple.visible
+        NumberAnimation { duration: 350; easing.type: Easing.InOutQuad }
+    }
 
     // ── Graph data & geometry ─────────────────────────────────────────────
     // Zoom (toolbar + / −): 0 = 12 hours, 1 = 24 hours, 2 = 48 hours,
@@ -385,7 +405,7 @@ Item {
         font.family: Kirigami.Theme.defaultFont.family
         font.bold: true
         font.pixelSize: weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13
-        text: weatherRoot ? weatherRoot.tempStr(-10) : "-10°"
+        text: weatherRoot ? weatherRoot.graphReadingWidest(simple.reading) : "-10°"
     }
     readonly property real edgeInset: {
         var half = Math.max(weatherRoot ? weatherRoot.simpleHourlyIconSize : 24,
@@ -482,43 +502,248 @@ Item {
         return o;
     }
 
-    // Curve values: the sliding-window reshape between loSamples/hiSamples (above).
+    // ── What the curve shows ──────────────────────────────────────────────
+    // The temperature, or another reading picked beside the range buttons
+    // (GraphReadingButton). Everything that draws, labels and places the curve works on
+    // these numbers, in the unit they are printed in; its names say "temp", the reading
+    // it was made for and shows by default.
+    readonly property string reading: weatherRoot ? weatherRoot.graphReadingShown : "temp"
+    // Each hour's value, NaN where the forecast has none; and for the curve, such gaps
+    // bridged from the hours either side (those hours get no label).
+    readonly property var hourValues: {
+        // read here, not only in the functions, so the binding follows them
+        var _deps = weatherRoot ? [weatherRoot.pressureUnitApi, weatherRoot.pressureSurface] : [];
+        return _hourValues(samples, reading);
+    }
+    readonly property var curveValues: _bridged(hourValues)
+    // The gusts, with the wind: each hour's, no lower than its wind, and the wind itself
+    // where the forecast has none. Empty with any other reading.
+    readonly property var gustValues: _gustsOver(samples, curveValues, reading)
+    // labels print whole numbers, or this many steps to one (UV and m/s: tenths)
+    readonly property int valueSteps: weatherRoot ? weatherRoot.graphReadingSteps(reading) : 1
+    function printed(v) { return Math.round(v * valueSteps); }
+
+    function _hourValues(hours, rd) {
+        var out = [];
+        for (var i = 0; hours && i < hours.length; ++i)
+            out.push(rd === "temp" ? hours[i].temp : weatherRoot.graphReadingValue(rd, hours[i]));
+        return out;
+    }
+    function _bridged(vals) {
+        var out = vals.slice(), n = vals.length, last = -1;
+        for (var i = 0; i < n; ++i) {
+            if (isNaN(vals[i])) continue;
+            for (var k = last + 1; k < i; ++k)
+                out[k] = last < 0 ? vals[i] : vals[last] + (vals[i] - vals[last]) * (k - last) / (i - last);
+            last = i;
+        }
+        for (var e = last + 1; e < n && last >= 0; ++e) out[e] = vals[last];
+        return out;
+    }
+    function _gustsOver(hours, winds, rd) {
+        var out = [];
+        if (rd !== "wind") return out;
+        for (var i = 0; i < winds.length; ++i) {
+            var g = hours[i] ? hours[i].gust : NaN;
+            out.push(g > winds[i] ? g : winds[i]);
+        }
+        return out;
+    }
+    // the values of the window starting at hour `w`, as windowAt's samples
+    function valuesAt(vals, w) {
+        var o = [], n = vals.length;
+        for (var i = 0; i < pointsVisible; ++i) {
+            var idx = w + i;
+            if (idx >= 0 && idx < n) o.push(vals[idx]);
+        }
+        return o;
+    }
+    readonly property var loVals: valuesAt(curveValues, hourFloor)
+    readonly property var hiVals: valuesAt(curveValues, hourCeil)
+
+    // Curve values: the sliding-window reshape between loVals/hiVals (above).
     readonly property var curTemps: {
         // a day-tab click morphs the held from→to columns in place
         if (dayMorphT < 1) return lerpArr(morphFromT, morphToT, dayMorphT);
-        var a = loSamples, b = hiSamples, f = curFrac, out = [];
+        var a = loVals, b = hiVals, f = curFrac, out = [];
         var n = Math.max(a.length, b.length);
         for (var i = 0; i < n; ++i) {
-            var av = i < a.length ? a[i].temp : (i < b.length ? b[i].temp : 0);
-            var bv = i < b.length ? b[i].temp : av;
+            var av = i < a.length ? a[i] : (i < b.length ? b[i] : 0);
+            var bv = i < b.length ? b[i] : av;
             out.push(av + (bv - av) * f);
         }
         return out;
     }
+    // …and the gusts', as the curve's; empty but with the wind
+    readonly property var loGusts: valuesAt(gustValues, hourFloor)
+    readonly property var hiGusts: valuesAt(gustValues, hourCeil)
+    readonly property var curGusts: {
+        if (!gustValues.length) return [];
+        return dayMorphT < 1 ? lerpArr(morphFromG, morphToG, dayMorphT) : lerpArr(loGusts, hiGusts, curFrac);
+    }
+    // the gusts as their labels print them: on the way to the wind from another reading the
+    // new ones at once, as the curve's labels do (lblTemps)
+    readonly property var lblGusts: readingMorph && dayMorphT < 1 ? morphToG : curGusts
+
+    // ── The second forecast ───────────────────────────────────────────────
+    // The one the source button would switch to (main.qml "The graph's second forecast"),
+    // a faint dotted line behind the curve, of the same reading; in the overview behind the
+    // highs and the lows. It fades in once it is here and out when it is switched off
+    // (`secondShare`), the scale making room for it meanwhile (_withSecond).
+    readonly property bool secondOn: weatherRoot ? weatherRoot.graphSecondSource && weatherRoot.second !== null : false
+    property real secondShare: secondOn ? 1 : 0
+    Behavior on secondShare {
+        enabled: simple.visible
+        NumberAnimation { duration: 350; easing.type: Easing.InOutQuad }
+    }
+    // nothing is worked out for it while it is off
+    readonly property bool secondNeeded: secondOn || secondShare > 0
+    readonly property var secondHours: secondNeeded && weatherRoot ? weatherRoot.secondHours() : []
+    readonly property var second: secondNeeded && weatherRoot ? weatherRoot.secondAlong(samples, secondHours, reading) : null
+    // Each hour's value and how much of the line shows there, 1 or 0: none where the second
+    // forecast says nothing, or is the same data (compare.js). The line fades out over the
+    // hour before, so its end moves evenly as the graph slides.
+    readonly property var secondCurve: _secondOver(second, curveValues)
+    readonly property var secondSeen: _seenIn(second)
+    function _secondOver(sec, curve) {
+        if (!sec) return [];
+        // Where the two are the same data it lies on the curve, so it fades out into it and
+        // comes back out of it; with nothing to show at all too: from there it parts into
+        // the next reading's.
+        var vals = sec.values.map(function (v, i) { return sec.same[i] ? curve[i] : v; });
+        return vals.every(isNaN) ? curve : _bridged(vals);
+    }
+    function _seenIn(sec) {
+        return sec ? sec.values.map(function (v) { return isNaN(v) ? 0 : 1; }) : [];
+    }
+    readonly property var loSecond: valuesAt(secondCurve, hourFloor)
+    readonly property var hiSecond: valuesAt(secondCurve, hourCeil)
+    readonly property var loSeen: valuesAt(secondSeen, hourFloor)
+    readonly property var hiSeen: valuesAt(secondSeen, hourCeil)
+    readonly property var curSecond: {
+        if (!secondCurve.length) return [];
+        if (dayMorphT < 1)
+            return morphFromSecond.length ? lerpArr(morphFromSecond, morphToSecond, dayMorphT)
+                                          : valuesAt(secondCurve, morphToBase);
+        return lerpArr(loSecond, hiSecond, curFrac);
+    }
+    readonly property var curSeen: {
+        if (!secondSeen.length) return [];
+        if (dayMorphT < 1)
+            return morphFromSeen.length ? lerpArr(morphFromSeen, morphToSeen, dayMorphT)
+                                        : valuesAt(secondSeen, morphToBase);
+        return lerpArr(loSeen, hiSeen, curFrac);
+    }
+    // [lowest, highest] of the curve, widened to take in the second line's values as far as
+    // it shows: `vals` and `seen` from index `from` on, `count` of them
+    function _withSecond(lo, hi, vals, seen, from, count, share) {
+        var l = lo, h = hi;
+        for (var i = from; share > 0 && i < from + count && i < vals.length; ++i) {
+            var much = seen[i] * share;
+            if (!(much > 0)) continue;
+            if (vals[i] < lo) l = Math.min(l, lo + (vals[i] - lo) * much);
+            if (vals[i] > hi) h = Math.max(h, hi + (vals[i] - hi) * much);
+        }
+        return [l, h];
+    }
+    // Draws it through xs/ys; `seen` is how much of it shows at each of `cols`, the x of
+    // the columns. Dotted: the edge of the gusts is a faint line too, and dashes beside a
+    // number read as its minus. It leaves out the `labels` ([x, y, width, height]), the
+    // curve's numbers, which it would often run through, being close above the curve.
+    function strokeSecond(ctx, xs, ys, cols, seen, labels) {
+        var col = Kirigami.Theme.textColor, n = Math.min(cols.length, seen.length);
+        var most = Math.max.apply(null, seen), least = Math.min.apply(null, seen);
+        if (!(most > 0) || secondShare <= 0) return;
+        var style = rgba(col, secondAlpha * secondShare);
+        if (least < 1 && n > 1) {
+            style = ctx.createLinearGradient(cols[0], 0, cols[n - 1], 0);
+            for (var i = 0; i < n; ++i)
+                style.addColorStop(i / (n - 1), rgba(col, secondAlpha * secondShare * seen[i]));
+        }
+        ctx.save();
+        // the plot without the labels, which run the other way round
+        ctx.beginPath();
+        ctx.rect(0, 0, plotW, plotH);
+        labels.forEach(function (r) {
+            var l = r[0] - 4, t = r[1] + 1, right = r[0] + r[2] + 3, b = r[1] + r[3] - 1;
+            ctx.moveTo(l, t);
+            ctx.lineTo(l, b);
+            ctx.lineTo(right, b);
+            ctx.lineTo(right, t);
+            ctx.closePath();
+        });
+        ctx.clip();
+        ctx.beginPath();
+        ctx.moveTo(xs[0], ys[0]);
+        smooth(ctx, xs, ys);
+        ctx.setLineDash([0.01, 2.3]);   // in line widths: round caps make the dots
+        ctx.lineCap = "round";
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = style;
+        ctx.stroke();
+        ctx.restore();
+        ctx.setLineDash([]);
+    }
+    readonly property real secondAlpha: 0.6
+    // What the line under the condition says of it: whose it is, and its value for the hour
+    // (or the overview's day) the header shows.
+    readonly property string secondText: {
+        if (!weatherRoot || !weatherRoot.graphSecondSource || !weatherRoot.otherSource) return "";
+        var name = weatherRoot.otherSource.name;
+        if (weatherRoot.secondFailed)
+            return i18nc("@label the Weather graph's second forecast, which couldn't be loaded", "%1: unavailable", name);
+        var at = secondAtShown;
+        return !at ? name   // (still on its way)
+             : at.text !== "" ? i18nc("@label the Weather graph's second forecast, then what it says for the hour shown", "%1: %2", name, at.text)
+             : at.same ? i18nc("@label the Weather graph's second forecast, where it is the very data of the first (the same weather model)", "%1: same data", name)
+                       : i18nc("@label the Weather graph's second forecast, for an hour it has no value for", "%1: no data", name);
+    }
+    // its value there, "" for none, and whether that is because it is the same data; null
+    // while it isn't here
+    readonly property var secondAtShown: {
+        if (!secondOn || !second) return null;
+        if (dailyOverview) {
+            var d = secondDays[dailyHoveredDay >= 0 ? dailyHoveredDay : selectedDay];
+            return !d ? null : { same: d.same, text: isNaN(d.hi) ? "" : weatherRoot.tempStr(d.hi) + " / " + weatherRoot.tempStr(d.lo) };
+        }
+        var i = samples.indexOf(hoveredSample || focusedSample), v = i < 0 ? NaN : second.values[i];
+        return i < 0 ? null : { same: second.same[i], text: isNaN(v) ? "" : weatherRoot.graphReadingStr(reading, printed(v) / valueSteps) };
+    }
+    // the overview's: each day's high and low (compare.js alongDays)
+    readonly property var secondDays: secondNeeded && dailyOverview && weatherRoot && weatherRoot.dailyData
+        ? weatherRoot.secondAlongDays(weatherRoot.dailyData.slice(0, dayCount), secondHours) : []
+
     // The hour just outside the window on either side — its temperature and its rain
     // wash — blended between the two window frames as the columns are, or through the
     // day morph: the curves run on toward them past the plot's edges instead of flat
     // (curvePoints). Where the forecast has no hour there (its very first and last
     // hours), the edge column's own value, so the curve runs out flat as before.
-    function _edgesAt(w) {
+    function _edgesAt(w, vals, gusts, sec) {
         var n = samples ? samples.length : 0;
         function at(idx, orIdx) {
-            if (idx >= 0 && idx < n) return samples[idx];
-            return (orIdx >= 0 && orIdx < n) ? samples[orIdx] : null;
+            if (idx >= 0 && idx < n) return idx;
+            return (orIdx >= 0 && orIdx < n) ? orIdx : -1;
         }
         var l = at(w - 1, w), r = at(w + pointsVisible, Math.min(n - 1, w + pointsVisible - 1));
-        function wash(s) { return s && weatherRoot ? weatherRoot.precipWashPct(s) : 0; }
-        return { tL: l ? l.temp : 0, tR: r ? r.temp : 0, pL: wash(l), pR: wash(r) };
+        function wash(i) { return i >= 0 && weatherRoot ? weatherRoot.precipWashPct(samples[i]) : 0; }
+        function val(of, i) { return i >= 0 && i < of.length ? of[i] : 0; }
+        return { tL: val(vals, l), tR: val(vals, r), pL: wash(l), pR: wash(r),
+                 gL: val(gusts, l), gR: val(gusts, r), sL: val(sec, l), sR: val(sec, r) };
     }
     readonly property var curEdges: {
         // read here, not only in _edgesAt, so the binding follows them
-        var _deps = [samples, pointsVisible, weatherRoot];
+        var _deps = [samples, pointsVisible, weatherRoot, curveValues, gustValues, secondCurve];
         var morphing = dayMorphT < 1;
-        var a = _edgesAt(morphing ? morphFromBase : hourFloor);
-        var b = _edgesAt(morphing ? morphToBase : hourCeil);
+        var a = morphing && readingMorph ? morphFromEdges
+                                         : _edgesAt(morphing ? morphFromBase : hourFloor, curveValues, gustValues, secondCurve);
+        var b = _edgesAt(morphing ? morphToBase : hourCeil, curveValues, gustValues, secondCurve);
         var f = morphing ? dayMorphT : curFrac;
+        // (a second line that came in during the morph is at its end already, see curSecond)
+        var s = morphing && !morphFromSecond.length ? b : a;
         return { tL: a.tL + (b.tL - a.tL) * f, tR: a.tR + (b.tR - a.tR) * f,
-                 pL: a.pL + (b.pL - a.pL) * f, pR: a.pR + (b.pR - a.pR) * f };
+                 pL: a.pL + (b.pL - a.pL) * f, pR: a.pR + (b.pR - a.pR) * f,
+                 gL: a.gL + (b.gL - a.gL) * f, gR: a.gR + (b.gR - a.gR) * f,
+                 sL: s.sL + (b.sL - s.sL) * f, sR: s.sR + (b.sR - s.sR) * f };
     }
     // The points a curve is drawn through: the columns `xs`/`ys` and, either side, the
     // hour outside the window at its own column's place past the edge (`yl`, `yr`).
@@ -609,6 +834,9 @@ Item {
     readonly property bool lblMorphActive: lblMorphAnim.running
     readonly property var lblTemps: {
         if (lblMorphActive) return lerpArr(morphFromT, morphToT, lblMorphT);
+        // a new reading's own numbers at once: on the way from another reading's curve
+        // they would count through values that are neither's
+        if (readingMorph && dayMorphT < 1) return morphToT;
         return curTemps;
     }
     // ── which hours get a temperature label ──────────────────────────────
@@ -637,8 +865,8 @@ Item {
         var i, s, v, e;
         for (i = 0; i < samples.length; ++i) {
             s = samples[i];
-            if (isNaN(s.temp)) continue;
-            v = Math.round(s.temp);
+            if (isNaN(hourValues[i])) continue;
+            v = printed(hourValues[i]);
             e = out[s.date];
             if (!e) out[s.date] = { hi: v, lo: v, hiCovered: false, loCovered: false };
             else { if (v > e.hi) e.hi = v; if (v < e.lo) e.lo = v; }
@@ -647,10 +875,10 @@ Item {
         for (i = 0; i < samples.length; ++i) {
             if (!isLabelled(i)) continue;
             s = samples[i];
-            if (isNaN(s.temp)) continue;
+            if (isNaN(hourValues[i])) continue;
             e = out[s.date];
             if (!e) continue;
-            v = Math.round(s.temp);
+            v = printed(hourValues[i]);
             if (v === e.hi) e.hiCovered = true;
             if (v === e.lo) e.loCovered = true;
         }
@@ -690,18 +918,21 @@ Item {
         var n = samples ? samples.length : 0, on = [], ext = [], i, j, k, s, e, v;
         for (i = 0; i < n; ++i) {
             s = samples[i];
-            on.push(isLabelled(i) && !isNaN(s.temp));
-            e = isNaN(s.temp) ? null : tempExtremes[s.date];
-            v = isNaN(s.temp) ? NaN : Math.round(s.temp);
-            ext.push(!!e && ((!e.hiCovered && v === e.hi) || (!e.loCovered && v === e.lo)));
+            v = printed(hourValues[i]);   // NaN where the forecast has none
+            on.push(isLabelled(i) && !isNaN(v));
+            e = isNaN(v) ? null : tempExtremes[s.date];
+            // (not the pressure's, unless every hour has a label anyway: it runs one way for
+            // a day at a time, so they fall beside the day's first or last label, and its
+            // four digits are too wide to stand there)
+            ext.push(!!e && (reading !== "pressure" || labelStride === 1) && ((!e.hiCovered && v === e.hi) || (!e.loCovered && v === e.lo)));
         }
         if (labelStride >= 4) {
             for (i = 0; i < n; i = j + 1) {
                 j = i;
                 if (!ext[i]) continue;
-                v = Math.round(samples[i].temp);
+                v = printed(hourValues[i]);
                 while (j + 1 < n && ext[j + 1] && samples[j + 1].date === samples[i].date
-                       && Math.round(samples[j + 1].temp) === v) ++j;
+                       && printed(hourValues[j + 1]) === v) ++j;
                 var mid = Math.floor((i + j) / 2);
                 for (k = i; k <= j; ++k) ext[k] = (k === mid);
             }
@@ -714,6 +945,19 @@ Item {
         for (i = 0; i < n; ++i) on[i] = on[i] || ext[i];
         return on;
     }
+    // The hours whose gust is printed, over the gusts' edge: each day's strongest, where
+    // it prints more than its wind. By hour; none with another reading.
+    readonly property var gustPeaks: {
+        var out = ({}), best = ({}), g = gustValues;
+        for (var i = 0; i < g.length && i < samples.length; ++i) {
+            var d = samples[i].date;
+            if (best[d] === undefined || g[i] > g[best[d]]) best[d] = i;
+        }
+        for (var k in best)
+            if (Math.round(g[best[k]]) > Math.round(curveValues[best[k]])) out[best[k]] = true;
+        return out;
+    }
+    readonly property bool gustPeaksAny: Object.keys(gustPeaks).length > 0
     function showTempLabel(g) {
         return g >= 0 && g < tempLabelMap.length && tempLabelMap[g];
     }
@@ -753,7 +997,7 @@ Item {
     // labels lifted over their temperature labels side by side, which the plan had a
     // row apart on the rain curve, overlapped in a narrow popup.
     function _readoutWanted(s) {
-        if (!s || !weatherRoot) return false;
+        if (!s || !weatherRoot || !showPrecip) return false;
         if (snowShows(snowCm(s), precipMm(s))) return true;
         if (weatherRoot.hasPrecipAmt(precipMm(s))) return true;
         return weatherRoot.hasPrecipChance(s) && s.precip >= pctLabelMin;
@@ -803,7 +1047,7 @@ Item {
     // 0.7 of it, so the rows alone kept labels a row apart from each other even with
     // plenty of air between them (a label on the rain curve just under another one
     // left out). `inks` caches the text's measured outline by string for one plan.
-    function _readoutShape(s, inks) {
+    function _readoutShape(s, value, inks) {
         var t = _readoutTexts(s);
         var slotFm = snowShows(snowCm(s), precipMm(s)) ? readoutBoldFont : readoutAmtFont;
         var slotW = !t.slot ? 0 : slotFm.advanceWidth(t.slot);
@@ -822,7 +1066,7 @@ Item {
         var slotInk = t.slot ? ink(slotFm, t.slot, 0) : null;
         var pctInk = t.pct ? ink(readoutPctFont, t.pct, slotH + 1) : null;
         return { w: Math.max(slotW, t.pct ? readoutPctFont.advanceWidth(t.pct) : 0),
-                 temp: s.temp, pY: precipY(weatherRoot.precipWashPct(s)),
+                 temp: value, pY: precipY(weatherRoot.precipWashPct(s)),
                  h: slotH + 1 + (chanceRow ? readoutRowH : 0),
                  y0: slotInk ? slotInk[0] : pctInk ? pctInk[0] : 0,
                  y1: pctInk ? pctInk[1] : slotInk ? slotInk[1] : 0 };
@@ -866,14 +1110,18 @@ Item {
         // where tempYIn puts 0° and how far one degree moves it (it is a straight
         // line), so placing a label in a window reads no properties.
         var pv = pointsVisible, last = maxHourPos, at0 = [], perDeg = [], w;
+        var vals = curveValues, gusts = gustValues;
+        var sec = secondCurve, seen = secondSeen, secShare = secondOn ? 1 : 0;
         for (w = 0; w <= last; ++w) {
             var lo = 1e9, hi = -1e9;
             for (i = w; i < Math.min(n, w + pv); ++i) {
-                var v = smp[i].temp;
+                var v = vals[i];
                 if (v < lo) lo = v;
                 if (v > hi) hi = v;
+                if (gusts.length && gusts[i] > hi) hi = gusts[i];
             }
-            var r = _tempSpan(lo, hi), y0 = tempYIn(0, r[0], r[1]);
+            var wide = _withSecond(lo, hi, sec, seen, w, pv, secShare);
+            var r = _tempSpan(wide[0], wide[1]), y0 = tempYIn(0, r[0], r[1]);
             at0.push(y0); perDeg.push(tempYIn(1, r[0], r[1]) - y0);
         }
         var place = _readoutTop, tempClear = readoutTempClear, lift = readoutLift, gapV = readoutGapV;
@@ -889,7 +1137,7 @@ Item {
         // the later one out there.
         var colW = innerW / pv, gap = readoutGap, placed = [], rank = [], shape = [], inks = {};
         for (k = 0; k < cand.length; ++k) {
-            var g = cand[k], sh = _readoutShape(smp[g], inks), x = g * colW, clear = true;
+            var g = cand[k], sh = _readoutShape(smp[g], vals[g], inks), x = g * colW, clear = true;
             for (var q = 0; q < placed.length && clear; ++q) {
                 var o = placed[q];
                 if (Math.abs(x - o.x) - (sh.w + o.sh.w) / 2 >= gap) continue;
@@ -952,6 +1200,22 @@ Item {
         }
         return out;
     }
+    // The strongest gusts' labels (gustPeaks), with the wind: one flag a column where one
+    // would land on something. After the readouts, so they give way to those.
+    property var gustClashes: []
+    function _placeGusts(boxes, texts) {
+        var all = boxes.concat(texts.map(function (t) { return [t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0]; }));
+        var out = [], i;
+        for (i = 0; i < gustRep.count; ++i) {
+            var g = gustRep.itemAt(i), c = false;
+            if (g && g.planned) {
+                c = readoutClash(g.x, g.settledTop, g.width, g.height, all);
+                if (!c) all.push([g.x, g.settledTop, g.width, g.height]);
+            }
+            out.push(c);
+        }
+        if (String(out) !== String(gustClashes)) gustClashes = out;
+    }
     // Which columns' readouts are left out, one flag each (roGroup.clash): those
     // readoutClash finds on a temperature label or marker, and those too close to a
     // wetter readout still shown in the window on screen. Worked out for all of them
@@ -960,6 +1224,7 @@ Item {
     // re-fire 6–8× per frame and allocate a new array each time), plus sunMarkerRep's
     // belowF flip animation.
     property var readoutClashes: []
+    signal labelsPlaced()   // at the end of each pass, whatever it changed
     readonly property font clashDefaultFont: Kirigami.Theme.defaultFont
     function _scheduleClashCheck() {
         if (visible && !dailyOverview) Qt.callLater(_updateReadoutClashes);
@@ -982,6 +1247,9 @@ Item {
         function onShowPrecipAmtChanged()        { simple._scheduleClashCheck(); }
         function onShowPrecipPctChanged()        { simple._scheduleClashCheck(); }
         function onDayMarkerShowsDateChanged()   { simple._scheduleClashCheck(); }
+        function onReadingChanged()              { simple._scheduleClashCheck(); }
+        // (the day markers stand on the precipitation too: once it has settled)
+        function onPrecipShareChanged()          { if (simple.precipShare === (simple.showPrecip ? 1 : 0)) simple._scheduleClashCheck(); }
         function onSunMarkerFontPxChanged()      { simple._scheduleClashCheck(); }
         function onVisibleChanged()              { simple._scheduleClashCheck(); }
         function onDailyOverviewChanged()        { simple._scheduleClashCheck(); }
@@ -1009,14 +1277,7 @@ Item {
                     // Test only the visible text rows (skipping a transparent empty top
                     // slot or inactive bottom row, and using the active label width so
                     // an invisible latched string never causes a false clash).
-                    // The group's height from the rows it stacks, as roGroup stacks them
-                    // (the Column's 1 px spacing stays even when the slot is 0 px tall),
-                    // not from g.height: the first pass can run before the Column is laid
-                    // out, while that is still 0, and nothing runs a pass when it then
-                    // changes. Read as 0, a one-row readout riding over its temperature
-                    // label was tested on top of that label and left out for good — a
-                    // snow or rain amount seen with the chance on, gone with it off.
-                    var gh = slotH + 1 + ((showPrecipPct && g.chanceOn) ? readoutRowH : 0);
+                    var gh = g.stackHeight();
                     var top = Math.max(0, readoutTopFor(curTempY(i), curPrecipY(i), gh));
                     var visTop = hasTop ? top : top + slotH + 1;
                     var visBot = hasBot ? top + gh : top + slotH;
@@ -1060,9 +1321,12 @@ Item {
                 }
             }
         }
+        if (reading !== "temp")
+            _placeGusts(boxes || _clashBoxes(), texts.filter(function (t) { return !out[t.i]; }));
         for (i = 0; i < out.length; ++i)
             if (out[i] !== (readoutClashes[i] === true)) changed = true;
         if (changed) readoutClashes = out;   // a pass that changes nothing wakes nothing
+        labelsPlaced();
     }
     function readoutShownAt(g) {
         if (!readoutPlan) return true;
@@ -1158,10 +1422,10 @@ Item {
         // With fewer forecast days this can run on the new samples before
         // readoutRowsByHour has caught up, for an hour that is no longer there.
         var rows = readoutRowsForHour(h), s = samples[h];
-        if (!rows || !s) return 0;
+        if (!rows || !s || curveValues[h] === undefined) return 0;
         var slotH = showPrecipAmt ? readoutRowH : 0;
         var hgt = slotH + 1 + ((rows & 4) ? readoutRowH : 0);
-        var top = Math.max(0, readoutTopFor(tempY(s.temp),
+        var top = Math.max(0, readoutTopFor(tempY(curveValues[h]),
                                             precipY(weatherRoot ? weatherRoot.precipWashPct(s) : 0),
                                             hgt));
         // an empty slot row is transparent space, so when only the chance prints,
@@ -1269,8 +1533,8 @@ Item {
     // baseReserve): larger fonts make the view taller rather than the curve flatter.
     // When the day pills need a row of their own under the header (pillsUnderHeader),
     // or reach far enough below the hero to make the header taller (pillsBelowHeroRaw), or
-    // larger toolbar icons push the hero down (heroDrop), the plot gives that height
-    // back, so the popup keeps its size and its last row — the hours — isn't pushed
+    // larger toolbar icons push the hero down (heroDrop), or the curve's caption needs room
+    // under the condition (curveCaption.over), the plot gives that height back, so the popup keeps its size and its last row — the hours — isn't pushed
     // out of view. All of it, to the pixel (the column's spacing above the pills' row
     // too): the view's height must not change when the pills move, or Plasma resizes
     // the popup mid-drag (see main.qml's _dragW).
@@ -1295,6 +1559,7 @@ Item {
                                                              + underHeaderRow.Layout.topMargin
                                                              + content.spacing : 0)
                                        - pillsBelowHeroUndated - Math.max(0, toolbar.heroDrop)
+                                       - curveCaption.over
     // the graph's rows under the plot (the icons, the times) and its margins: graphArea
     // is the plot and these
     readonly property real graphRowsH: iconRowH + timeRowH + Kirigami.Units.smallSpacing * 2
@@ -1443,16 +1708,28 @@ Item {
     // tmin/tmax read the cached pair instead of walking the array twice.
     readonly property var tRange: {
         var a = curTemps; if (!a.length) return [0, 1];
+        // on the way to another reading its own scale, from the start: the old one's shape
+        // was put on it (onReadingChanged), and would jump on one that fits that shape alone
+        if (readingMorph && dayMorphT < 1) return morphScale;
         var lo = 1e9, hi = -1e9;
         for (var i = 0; i < a.length; ++i) { var v = a[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-        return _tempSpan(lo, hi);
+        for (var k = 0; k < curGusts.length; ++k) if (curGusts[k] > hi) hi = curGusts[k];
+        var wide = _withSecond(lo, hi, curSecond, curSeen, 0, a.length, secondShare);
+        return _tempSpan(wide[0], wide[1]);
     }
     // A window's temperature scale from its lowest and highest temperature, with a
     // minimum span (4 °F ≈ 2.2 °C) so a near-flat window draws near-flat instead of
     // stretching a sub-degree wobble over the full graph height. (Also every window's
-    // in readoutPlan.)
-    function _tempSpan(lo, hi) {
-        var minSpan = (weatherRoot && weatherRoot.units === "fahrenheit") ? 4 : 4 / 1.8;
+    // in readoutPlan.) The wind and the UV index stand on 0, up to at least a fresh
+    // breeze and a moderate index: a calm or a dull day draws low, not as a peak.
+    function _tempSpan(lo, hi, rd) {
+        if (rd === undefined) rd = reading;
+        if (weatherRoot && rd !== "temp") {
+            var base = weatherRoot.graphReadingBase(rd);
+            if (base > 0) return [0, Math.max(base, hi)];
+        }
+        var minSpan = rd === "pressure" ? weatherRoot.graphPressure(8)
+                    : (weatherRoot && weatherRoot.units === "fahrenheit") ? 4 : 4 / 1.8;
         if (hi - lo < minSpan) { var mid = (lo + hi) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
         return [lo, hi];
     }
@@ -1488,11 +1765,13 @@ Item {
     }
     function curTempY(i)   { return tempY(curTemps[i]); }
     function curPrecipY(i) { return precipY(curPrecip[i]); }
+    // …as it is drawn, sunk to the floor while the precipitation is switched off
+    function drawnPrecipY(p) { return precipY((isNaN(p) ? 0 : p) * precipShare); }
     // y of the UPPER silhouette (temp or precip, whichever is higher) at an
     // arbitrary plot x (linear between points) — lets the new-day marker ride
     // just above whatever peaks there, dodging both a high temp curve and a tall
     // precip wash as they morph/slide during a scroll.
-    function silY(i) { return Math.min(curTempY(i), curPrecipY(i)); }
+    function silY(i) { return Math.min(curTempY(i), drawnPrecipY(curPrecip[i])); }
     // linear-interpolate a per-column curve y at an arbitrary plot x. kind:
     // 0 = temp curve, 1 = precip curve, else = upper silhouette (min of the two).
     // Lets the sliding filmstrip overlays (new-day marker, precip/snow readouts)
@@ -1526,7 +1805,7 @@ Item {
                 || g < 0 || g >= samples.length)
             return curveYAtX(lx);
         var s = samples[g];
-        return Math.min(tempY(s.temp), precipY(weatherRoot ? weatherRoot.precipWashPct(s) : 0));
+        return Math.min(tempY(curveValues[g]), drawnPrecipY(weatherRoot ? weatherRoot.precipWashPct(s) : 0));
     }
     // A precip-% readout shows on any column whose chance is at least this. It's a
     // STABLE threshold, not a moving-peak test: a column keeps its label while rain
@@ -1551,18 +1830,26 @@ Item {
 
     // Fixed [min,max] across all configured days so a given temperature maps to
     // the same colour on every tab (honest colours, not per-day relative).
-    readonly property var tempDomain: {
-        var a = samples, lo = 1e9, hi = -1e9;
+    // The day overview's colours go by it too, whatever the hours show.
+    readonly property var tempDomain: _domainOf((samples || []).map(function (s) { return s.temp; }))
+    readonly property var curveDomain: reading === "feels" ? _domainOf(curveValues) : tempDomain
+    function _domainOf(a) {
+        var lo = 1e9, hi = -1e9;
         for (var i = 0; i < a.length; ++i) {
-            var t = a[i].temp;
+            var t = a[i];
             if (t < lo) lo = t;
             if (t > hi) hi = t;
         }
         return lo <= hi ? [lo, hi] : [0, 1];
     }
-    function tempNorm(t) {
-        var d = tempDomain, span = Math.max(1, d[1] - d[0]);
-        return (t - d[0]) / span;
+    function tempNorm(t) { return _normIn(tempDomain, t); }
+    function _normIn(d, t) { return (t - d[0]) / Math.max(1, d[1] - d[0]); }
+    // The curve's colour at a value: the temperatures by where they stand between the
+    // forecast's coldest and warmest hour, the other readings on a scale of their own,
+    // the same in every forecast (main.qml graphReadingWarmth): a storm is always red.
+    function curveColor(v, alpha) {
+        return rampColor(reading === "temp" || reading === "feels" || !weatherRoot
+                         ? _normIn(curveDomain, v) : weatherRoot.graphReadingWarmth(reading, v), alpha);
     }
     // normalized temp (0..1) → "rgba(...)" via the ramp
     function rampColor(t, alpha) {
@@ -2006,6 +2293,53 @@ Item {
         simple.lblMorphT = 0; lblMorphAnim.stop();
         lblMorphDur = dur + lblSettleTail; lblMorphAnim.start();
     }
+    // Another reading for the curve: the one on screen reshapes into it where it is, from
+    // the old reading's shape put on the new one's scale. Worked out here from the hours
+    // rather than read from the curve's properties, which may or may not have caught up
+    // with the new reading when this runs.
+    property string _lastReading: ""
+    onReadingChanged: {
+        var old = _lastReading;
+        _lastReading = reading;
+        if (!old || dailyOverview || !visible || !onScreen || reveal < 1 || !samples.length) return;
+        posAnim.stop(); cancelDayMorph();
+        var w = Math.round(clampHour(hourPos));
+        hourPos = w;
+        function part(rd) {
+            var all = _bridged(_hourValues(samples, rd));
+            var v = valuesAt(all, w), g = valuesAt(_gustsOver(samples, all, rd), w);
+            var sec = secondNeeded ? weatherRoot.secondAlong(samples, secondHours, rd) : null;
+            var line = _secondOver(sec, all), s = valuesAt(line, w), seen = valuesAt(_seenIn(sec), w);
+            var wide = _withSecond(Math.min.apply(null, v), Math.max.apply(null, v.concat(g)), s, seen, 0, v.length, secondShare);
+            return { all: all, v: v, g: g, line: line, s: s, seen: seen, span: _tempSpan(wide[0], wide[1], rd) };
+        }
+        var from = part(old), to = part(reading);
+        // A new forecast without the old reading, which is why it changed, has no shape to
+        // start from: the new one shows at once.
+        if (from.v.some(isNaN)) return;
+        _snapMorph(w);
+        var k = (to.span[1] - to.span[0]) / (from.span[1] - from.span[0]);
+        function onNewScale(v) { return to.span[0] + (v - from.span[0]) * k; }
+        morphFromT = from.v.map(onNewScale);
+        var ends = _edgesAt(w, from.all, [], from.line);
+        ends.tL = ends.gL = onNewScale(ends.tL);
+        ends.tR = ends.gR = onNewScale(ends.tR);
+        ends.sL = onNewScale(ends.sL);
+        ends.sR = onNewScale(ends.sR);
+        morphFromEdges = ends;
+        morphFromSecond = from.s.map(onNewScale);
+        morphToSecond = to.s;
+        morphFromSeen = from.seen;
+        morphToSeen = to.seen;
+        morphToT = to.v;
+        morphFromG = morphFromT.slice();   // the gusts rise out of the curve
+        morphToG = to.g;
+        morphScale = to.span;
+        readingMorph = true;
+        morphAnim.from = 0; morphAnim.to = 1;
+        morphAnim.duration = 550;
+        morphAnim.start();
+    }
     // Snapshot the current curve columns as the morph SOURCE and the window at targetW
     // as the morph TARGET, then arm dayMorphT at 0. Shared by the day-pill morph
     // (goToDay) and the fling morph (flickTo). targetW must be a whole sample index so
@@ -2019,7 +2353,14 @@ Item {
         morphFromS = curSnow.slice();
         morphFromA = curPrecipAmt.slice();
         morphFromC = curChanceOn.slice();
-        morphToT = win.map(function(s) { return s.temp; });
+        morphToT = valuesAt(curveValues, targetW);
+        morphFromG = curGusts.slice();
+        morphToG = valuesAt(gustValues, targetW);
+        morphFromSecond = curSecond.slice();
+        morphToSecond = valuesAt(secondCurve, targetW);
+        morphFromSeen = curSeen.slice();
+        morphToSeen = valuesAt(secondSeen, targetW);
+        readingMorph = false;
         morphToP = win.map(function(s) { return weatherRoot ? weatherRoot.precipWashPct(s) : 0; });
         morphToC = win.map(function(s) { return weatherRoot && weatherRoot.hasPrecipChance(s) ? 1 : 0; });
         morphToS = win.map(function(s) { return simple.snowCm(s); });
@@ -2083,6 +2424,31 @@ Item {
         chosenDay = -1;
         notchMorph(targetW);
     }
+    // What a screen reader reads out after a key (main.qml speakTimer): the day, and for
+    // the hours what the curve does over those on screen, "Temperature from Saturday 2
+    // January 0:00 to Sunday 3 January 0:00: between 2° and 5°".
+    function spoken(kind) {
+        if (!weatherRoot) return "";
+        var day = weatherRoot.spokenDay(selectedDay);
+        return dailyOverview ? day : kind === "day" ? day + ". " + spokenWindow() : spokenWindow();
+    }
+    function spokenWindow() {
+        var a = samples[Math.round(hourPos)], b = samples[Math.min(samples.length, Math.round(hourPos) + pointsVisible) - 1];
+        if (!a || !b || !loVals.length) return "";
+        function at(s) { return weatherRoot.spokenDate(s.date) + " " + weatherRoot.formatHour(s.time); }
+        var said = i18nc("@info:whatsthis spoken by a screen reader: what the graph shows, its first and last hour, and the lowest and highest value",
+                         "%1 from %2 to %3: between %4 and %5", weatherRoot.graphReadingName(reading), at(a), at(b),
+                         spokenValue(Math.min.apply(null, loVals)), spokenValue(Math.max.apply(null, loVals)));
+        var others = secondOn ? loSecond.filter(function (v, i) { return loSeen[i] > 0; }) : [];
+        return !others.length ? said
+             : said + ". " + i18nc("@info:whatsthis spoken by a screen reader: the second forecast's name, and its lowest and highest value over the same hours",
+                                   "%1: between %2 and %3", weatherRoot.otherSource.name,
+                                   spokenValue(Math.min.apply(null, others)), spokenValue(Math.max.apply(null, others)));
+    }
+    // a value of the curve with its unit: "17 km/h"
+    function spokenValue(v) {
+        return (weatherRoot.graphReadingStr(reading, printed(v) / valueSteps) + " " + weatherRoot.graphReadingUnit(reading)).trim();
+    }
     // Enter in the overview opens the selected day's hours, as a click on it does.
     function activateSelectedDay() {
         if (dailyOverview) openDayFromOverview(selectedDay);
@@ -2107,7 +2473,7 @@ Item {
         // the location line is centred on the top buttons; see WeatherToolbar.topDrop
         lineCap: rightBlock.capCenter
         // A step back and forward beside refresh, as in the other two layouts (the
-        // range has its own buttons, RangePills): a wheel notch's worth of hours, or
+        // range has its own buttons, GraphPills): a wheel notch's worth of hours, or
         // in the overview a day.
         stepButtons: true
         canStepBack: simple.dailyOverview ? simple.selectedDay > 0 : simple.hourPos > 0.01
@@ -2116,6 +2482,45 @@ Item {
         stepBackText: simple.dailyOverview ? i18n("Previous day") : i18n("Earlier hours")
         stepForwardText: simple.dailyOverview ? i18n("Next day") : i18n("Later hours")
         onStepped: (delta) => simple.stepGraph(delta)
+    }
+
+    // What the curve shows and its unit, when it isn't the temperature, which the degrees
+    // tell by themselves, and under it what the second forecast says (secondText): lines of
+    // their own under the condition, where they stay whatever the graph does. (In a corner
+    // of the plot they changed sides as labels slid under them.)
+    Column {
+        id: curveCaption
+        readonly property string text: weatherRoot && !simple.dailyOverview && simple.reading !== "temp"
+                                       ? weatherRoot.graphReadingCaption(simple.reading, simple.gustPeaksAny) : ""
+        readonly property bool shown: text !== "" || simple.secondText !== ""
+        visible: shown
+        x: toolbar.heroRowX
+        y: toolbar.heroRowY + heroRow.conditionBottom + gap
+        readonly property int gap: 2
+        // as far as the Weather Elements, where one is level with it, else the buttons
+        readonly property real room: (heroRow.elementsWidthAt(heroRow.conditionBottom, heroRow.conditionBottom + gap + tall) > 0
+                                      ? x + heroRow.elementsX : rightBlock.pillsStart) - Kirigami.Units.largeSpacing - x
+        opacity: 0.6
+        component CaptionLabel: Label {
+            Accessible.ignored: true   // (the graph's own name says it, see spokenWindow)
+            visible: text !== ""
+            width: Math.min(implicitWidth, curveCaption.room)
+            elide: Text.ElideRight
+            font.pixelSize: weatherRoot ? weatherRoot.simpleHourFontSize : 11
+            color: Kirigami.Theme.textColor
+        }
+        CaptionLabel { id: readingLine; text: curveCaption.text }
+        CaptionLabel { text: simple.secondText }
+        // Its height: with the second forecast on always that of both lines, as the
+        // temperature has only one and the graph would move with every change of reading.
+        readonly property real tall: simple.secondText !== "" ? readingLine.implicitHeight * 2 : readingLine.implicitHeight
+        // How far it reaches past the air between the header and what follows, which it
+        // does with two lines or under a condition on two. The header row keeps that much
+        // more room under it, and the plot gives it back (plotBaseH), so the view stays as
+        // tall.
+        readonly property real over: !shown ? 0
+            : Math.max(0, Math.ceil(y + tall + gap - (simple.headerY + headerRow.implicitHeight + content.spacing
+                                    + (simple.pillsUnderHeader ? underHeaderRow.Layout.topMargin : graphArea.Layout.topMargin))))
     }
 
     ColumnLayout {
@@ -2138,6 +2543,7 @@ Item {
             // the layout buttons reach a pill's padding past the refresh glyph's edge, and
             // a row ending at the padding doesn't hand the input on that strip to them.
             Layout.rightMargin: -simple.pad
+            Layout.bottomMargin: curveCaption.over
             // Pinned to the top of its cell. A popup taller than the content gets the
             // spare height spread between the rows (which gives the rows below their
             // breathing room), and a centred header would drift down with it, away
@@ -2242,7 +2648,7 @@ Item {
                                                && rangeLeft + rangeSlot + fullGap + underHeaderPills.namesWidth > plateEnd
             readonly property real rangeGap: (underHeaderPills.byCount || pillsSlide) ? Kirigami.Units.largeSpacing : fullGap
             readonly property real rangeRoom: rangeLeft + rangeSlot + rangeGap
-            RangePills {
+            GraphPills {
                 id: underHeaderRange
                 compact: !underHeaderRow.rangeFull
                 weatherRoot: simple.weatherRoot
@@ -2279,6 +2685,10 @@ Item {
             Layout.maximumHeight: simple.plotFullH + simple.headroomExtraMax + simple.graphRowsH
             Layout.fillHeight: true
             clip: true
+            // for a screen reader: what the curve does on screen; its hours are named on
+            // their icons, and the overview's days on theirs
+            Accessible.role: Accessible.Chart
+            Accessible.name: simple.dailyOverview || simple.graphMoving ? i18n("Weather graph") : simple.spokenWindow()
 
             // wheel scroll: touchpad pixels = 1:1 slide; mouse notch = discrete jump that morphs
             WheelHandler {
@@ -2441,6 +2851,23 @@ Item {
                     id: plot
                     width: gcol.width
                     height: simple.plotH
+                    // Where the labels over the curve settle, for the second forecast's line to
+                    // leave out: the curve's numbers, the gusts' and the precipitation's. Those
+                    // meant to be there, not those already seen: nothing repaints the line once
+                    // a label has faded in.
+                    function labelRects() {
+                        var out = [];
+                        for (var i = 0; i < simple.nPts; ++i) {
+                            var num = tempLabelRep.itemAt(i), gust = gustRep.itemAt(i), ro = roRep.itemAt(i);
+                            if (num && num.labelled)
+                                out.push([num.x, simple.curTempY(i) - num.height - Kirigami.Units.smallSpacing, num.width, num.height]);
+                            if (gust && gust.planned && simple.gustClashes[i] !== true)
+                                out.push([gust.x, gust.settledTop, gust.width, gust.height]);
+                            var box = ro && ro.planned && !ro.clash ? ro.visBox() : null;
+                            if (box) out.push(box);
+                        }
+                        return out;
+                    }
 
                     Canvas {
                         id: chart
@@ -2467,6 +2894,12 @@ Item {
                             function onCurTempsChanged()  { chart.requestPaint(); }
                             function onCurEdgesChanged()  { chart.requestPaint(); }
                             function onCurPrecipChanged() { chart.requestPaint(); }
+                            function onPrecipShareChanged() { chart.requestPaint(); }
+                            function onCurSecondChanged() { chart.requestPaint(); }
+                            function onCurSeenChanged()   { chart.requestPaint(); }
+                            function onSecondShareChanged() { chart.requestPaint(); }
+                            // (the gaps for the labels in that line, see labelRects)
+                            function onLabelsPlaced()     { if (simple.secondShare > 0) chart.requestPaint(); }
                             function onCurSnowChanged()   { chart.requestPaint(); }
                             function onColorModeChanged()  { chart.requestPaint(); }
                             function onSunGlowColoredChanged() { chart.requestPaint(); }
@@ -2492,7 +2925,7 @@ Item {
                             for (var i = 0; i < n; ++i) {
                                 xs.push(simple.xAt(i));
                                 ty.push(simple.tempY(ct[i]));
-                                py.push(simple.precipY(cp[i]));
+                                py.push(simple.drawnPrecipY(cp[i]));
                             }
                             // the curves run on through the hour past each edge — the
                             // temperature only as far as the scale's ends, which fit the
@@ -2502,13 +2935,13 @@ Item {
                             var tTop = simple.tempY(simple.tmax), tBottom = simple.tempY(simple.tmin);
                             function edgeY(t) { return Math.max(tTop, Math.min(tBottom, simple.tempY(t))); }
                             var tc = simple.curvePoints(xs, ty, edgeY(ed.tL), edgeY(ed.tR));
-                            var pc = simple.curvePoints(xs, py, simple.precipY(ed.pL), simple.precipY(ed.pR));
+                            var pc = simple.curvePoints(xs, py, simple.drawnPrecipY(ed.pL), simple.drawnPrecipY(ed.pR));
                             var ce = tc.xs.length - 1;
                             var tCol = Kirigami.Theme.textColor;
                             // temperature fill + line: when colouring is on, a
                             // horizontal temp-colour gradient (cold blue → hot
                             // red), one stop per column, consistent across days
-                            // via simple.tempDomain and lerping through the morph.
+                            // via simple.curveDomain and lerping through the morph.
                             // When off, fall back to the flat neutral grey fade.
                             // horizontal gradient span (shared by temp + precip)
                             var gx0 = xs[0], gx1 = xs[n - 1];
@@ -2532,9 +2965,9 @@ Item {
                                 var STOPS = Math.min(n, 7);
                                 for (var k = 0; k < STOPS; ++k) {
                                     var off = STOPS === 1 ? 0 : k / (STOPS - 1);
-                                    var tn = simple.tempNorm(ct[Math.round(off * (n - 1))]);
-                                    if (bandGrad) bandGrad.addColorStop(off, simple.rampColor(tn, simple.bandAlpha));
-                                    if (lineGrad) lineGrad.addColorStop(off, simple.rampColor(tn, 1));
+                                    var tv = ct[Math.round(off * (n - 1))];
+                                    if (bandGrad) bandGrad.addColorStop(off, simple.curveColor(tv, simple.bandAlpha));
+                                    if (lineGrad) lineGrad.addColorStop(off, simple.curveColor(tv, 1));
                                 }
                                 if (bandGrad) tBandStyle = bandGrad;
                                 if (lineGrad) tLineStyle = lineGrad;
@@ -2668,13 +3101,49 @@ Item {
                             // precipitation line, in a dry window too: there it is the thin
                             // floor line it is along every dry stretch of a wet window, so
                             // the graph doesn't lose it (and get it back) as it scrolls
-                            // between the two
-                            ctx.beginPath();
-                            ctx.moveTo(pc.xs[0], pc.ys[0]);
-                            simple.smoothMonotone(ctx, pc.xs, pc.ys);
-                            ctx.lineWidth = 2;
-                            ctx.strokeStyle = pLineStyle;
-                            ctx.stroke();
+                            // between the two. Gone with the precipitation switched off.
+                            if (simple.precipShare > 0) {
+                                ctx.globalAlpha = simple.precipShare;
+                                ctx.beginPath();
+                                ctx.moveTo(pc.xs[0], pc.ys[0]);
+                                simple.smoothMonotone(ctx, pc.xs, pc.ys);
+                                ctx.lineWidth = 2;
+                                ctx.strokeStyle = pLineStyle;
+                                ctx.stroke();
+                                ctx.globalAlpha = 1;
+                            }
+
+                            // the gusts over the wind (curGusts): a faint band up to
+                            // them, closed along the wind's curve, and its edge
+                            var cg = simple.curGusts;
+                            if (cg.length === n) {
+                                var gy = [];
+                                for (var gi = 0; gi < n; ++gi) gy.push(simple.tempY(cg[gi]));
+                                var gc = simple.curvePoints(xs, gy, edgeY(ed.gL), edgeY(ed.gR));
+                                ctx.beginPath();
+                                ctx.moveTo(gc.xs[0], gc.ys[0]);
+                                simple.smooth(ctx, gc.xs, gc.ys);
+                                ctx.lineTo(tc.xs[ce], tc.ys[ce]);
+                                simple.smooth(ctx, tc.xs.slice().reverse(), tc.ys.slice().reverse());
+                                ctx.closePath();
+                                ctx.fillStyle = simple.rgba(tCol, 0.07);
+                                ctx.fill();
+                                ctx.beginPath();
+                                ctx.moveTo(gc.xs[0], gc.ys[0]);
+                                simple.smooth(ctx, gc.xs, gc.ys);
+                                ctx.lineWidth = 1.2;
+                                ctx.strokeStyle = simple.rgba(tCol, 0.45);
+                                ctx.stroke();
+                            }
+
+                            // the second forecast's line, behind the curve
+                            var c2 = simple.curSecond, seen2 = simple.curSeen;
+                            if (c2.length === n && seen2.length === n) {
+                                var sy = [];
+                                for (var si = 0; si < n; ++si) sy.push(simple.tempY(c2[si]));
+                                var sc = simple.curvePoints(xs, sy, edgeY(ed.sL), edgeY(ed.sR));
+                                simple.strokeSecond(ctx, sc.xs, sc.ys, xs, seen2, plot.labelRects());
+                            }
 
                             // sun bloom: the warm radial glow + line streak at each
                             // sunrise/sunset, under the crisp line so the line tops its glow.
@@ -2697,7 +3166,7 @@ Item {
                                     var dotCol = Math.max(0, Math.min(n - 1, Math.round((dotX - simple.edgeInset) / simple.colW - 0.5)));
                                     var dotT = ct[dotCol];
                                     ctx.fillStyle = simple.colorTempLine
-                                        ? simple.rampColor(simple.tempNorm(dotT), 1)
+                                        ? simple.curveColor(dotT, 1)
                                         : simple.rgba(tCol, 0.95);
                                     ctx.beginPath();
                                     ctx.arc(dotX, dotY, simple.zoom === 2 ? 3.0 : 3.6, 0, 2 * Math.PI);
@@ -2723,6 +3192,7 @@ Item {
                         id: tempLabelRep
                         model: simple.nPts
                         delegate: Label {
+                            Accessible.ignored: true
                             required property int index
                             readonly property bool labelled: simple.showTempLabel(simple.labelBase + index)
                             opacity: labelled ? 1 : 0
@@ -2735,14 +3205,38 @@ Item {
                             // rounded value: it is recomputed every frame either way,
                             // but only signals a change when the digit actually turns —
                             // which is when the text needs building again.
-                            readonly property real degree: active ? Math.round(simple.lblTemps[index]) : 0
+                            readonly property real degree: active ? simple.printed(simple.lblTemps[index]) : 0
                             // inside the plot even where a reading is wider than the
                             // "-10°" edgeInset was measured from
                             readonly property real settledY: visible ? simple.curTempY(index) : 0
                             x: active ? Math.max(0, Math.min(simple.plotW - width, simple.xAt(index) - width / 2)) : 0
                             y: visible ? (simple.revealY(settledY) - height - Kirigami.Units.smallSpacing) : 0
-                            text: (active && weatherRoot) ? weatherRoot.tempStr(degree) : ""
+                            text: (active && weatherRoot) ? weatherRoot.graphReadingStr(simple.reading, degree / simple.valueSteps) : ""
                             font.bold: true
+                            font.pixelSize: weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13
+                            color: Kirigami.Theme.textColor
+                        }
+                    }
+                    // the strongest gust of each day, over the gusts' edge (gustPeaks):
+                    // per column, as the labels above
+                    Repeater {
+                        id: gustRep
+                        model: simple.reading === "wind" ? simple.nPts : 0
+                        delegate: Label {
+                            Accessible.ignored: true
+                            required property int index
+                            readonly property int nearG: simple.labelBase + index
+                            readonly property bool planned: simple.gustPeaks[nearG] === true
+                            readonly property real gust: index < simple.curGusts.length ? simple.curGusts[index] : 0
+                            readonly property real settledTop: visible || planned
+                                ? Math.max(0, simple.tempY(gust) - height - 2) : 0
+                            opacity: planned && simple.gustClashes[index] !== true ? 0.8 : 0
+                            visible: opacity > 0
+                            Behavior on opacity { NumberAnimation { duration: simple.lblFadeDur; easing.type: Easing.InOutQuad } }
+                            x: Math.max(0, Math.min(simple.plotW - width, simple.xAt(index) - width / 2))
+                            y: simple.revealY(settledTop + height) - height
+                            // as the gusts are printed everywhere ("11 km/h (G24)")
+                            text: "G" + Math.round(index < simple.lblGusts.length ? simple.lblGusts[index] : gust)
                             font.pixelSize: weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13
                             color: Kirigami.Theme.textColor
                         }
@@ -2952,6 +3446,27 @@ Item {
                                 var botW = (simple.showPrecipPct && pctOn) ? pctLbl.implicitWidth : 0;
                                 return Math.max(topW, botW);
                             }
+                            // The group's height from the rows it stacks (the Column's 1 px
+                            // spacing stays even when the slot is 0 px tall), not from `height`:
+                            // _updateReadoutClashes() can run before the Column is laid out,
+                            // while that is still 0, and nothing runs it again when it then
+                            // changes. Read as 0, a one-row readout riding over its temperature
+                            // label was tested on top of that label and left out for good — a
+                            // snow or rain amount seen with the chance on, gone with it off.
+                            function stackHeight() {
+                                return (simple.showPrecipAmt ? simple.readoutRowH : 0) + 1
+                                     + (simple.showPrecipPct && chanceOn ? simple.readoutRowH : 0);
+                            }
+                            // [x, y, width, height] of the lines it shows, settled; null for
+                            // none. Worked out here, as settledTop is 0 until it is seen.
+                            function visBox() {
+                                var top = simple.showPrecipAmt && (snowOn || amtOn), bottom = simple.showPrecipPct && pctOn;
+                                if (!top && !bottom) return null;
+                                var w = visWidth(), rowH = simple.readoutRowH;
+                                var y0 = Math.max(0, simple.readoutTopFor(simple.curTempY(index), simple.curPrecipY(index), stackHeight()));
+                                return [x + (width - w) / 2, y0 + (top || !simple.showPrecipAmt ? 0 : rowH + spacing),
+                                        w, (top ? rowH : 0) + (bottom ? rowH : 0)];
+                            }
                             readonly property real settledTop: visible
                                 ? Math.max(0, simple.readoutTopFor(simple.curTempY(index),
                                                                    simple.curPrecipY(index), height)) : 0
@@ -2969,6 +3484,7 @@ Item {
                                 width: Math.max(snowLbl.implicitWidth, amtLbl.implicitWidth)
                                 height: simple.showPrecipAmt ? simple.readoutRowH : 0
                                 Label {
+                                    Accessible.ignored: true
                                     id: snowLbl
                                     anchors.centerIn: parent
                                     opacity: roGroup.snowOpacity
@@ -2983,6 +3499,7 @@ Item {
                                 }
                                 // amount is a finer, lighter detail so the % stays prominent
                                 Label {
+                                    Accessible.ignored: true
                                     id: amtLbl
                                     anchors.centerIn: parent
                                     opacity: roGroup.amtOpacity   // 0.9 = its lighter "detail" base
@@ -3003,6 +3520,7 @@ Item {
                                 width: pctLbl.implicitWidth
                                 height: (roGroup.chanceOn && simple.showPrecipPct) ? simple.readoutRowH : 0
                                 Label {
+                                    Accessible.ignored: true
                                     id: pctLbl
                                     anchors.centerIn: parent
                                     opacity: roGroup.pctOpacity
@@ -3083,6 +3601,7 @@ Item {
                                     spacing: -simple.dayMarkerDatePull
                                     Label {
                                         anchors.horizontalCenter: parent.horizontalCenter
+                                        Accessible.ignored: true
                                         text: (weatherRoot && dayMarker.sample) ? weatherRoot.weekdayText(dayMarker.sample.date) : ""
                                         font.bold: true
                                         opacity: 0.8
@@ -3091,6 +3610,7 @@ Item {
                                     Label {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         visible: simple.dayMarkerShowsDate
+                                        Accessible.ignored: true
                                         text: (weatherRoot && dayMarker.sample) ? weatherRoot.monthDayText(dayMarker.sample.date) : ""
                                         font.pixelSize: simple.dayMarkerDateFontPx
                                         opacity: 0.55
@@ -3184,6 +3704,7 @@ Item {
                             Label {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: weatherRoot ? simple.sunTimeLabel(parent.modelData.ms) : ""
+                                Accessible.name: weatherRoot ? weatherRoot.spokenTime(parent.modelData.rise ? "sunrise" : "sunset", text) : ""
                                 // each time matches its own glyph: sunrise the icon's gold, sunset
                                 // sunGold — or, with the day markers' colours off, the theme's
                                 // text colour like the monochrome icon above it
@@ -3227,6 +3748,13 @@ Item {
                             // the pool only holds labelled hours now (see filmBase), so this
                             // is just "is there a sample here"
                             readonly property bool shown: modelData !== null
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: {
+                                if (!visible || !modelData || simple.graphMoving || !weatherRoot) return "";
+                                var said = weatherRoot.spokenHour(modelData, false), v = simple.hourValues[g];
+                                return simple.reading === "temp" || simple.reading === "wind" || isNaN(v) ? said
+                                    : said + ", " + weatherRoot.graphReadingName(simple.reading) + " " + simple.spokenValue(v);
+                            }
                             ConditionIcon {
                                 anchors.fill: parent
                                 weatherRoot: simple.weatherRoot
@@ -3257,6 +3785,7 @@ Item {
                     Repeater {
                         model: simple.filmCount
                         delegate: Label {
+                            Accessible.ignored: true
                             required property int index
                             readonly property int g: simple.filmG(index)
                             readonly property var modelData: (g >= 0 && g < simple.samples.length) ? simple.samples[g] : null

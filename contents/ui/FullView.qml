@@ -254,6 +254,7 @@ Item {
             opacity: colored ? 1 : 0.75
         }
         Label {
+            Accessible.ignored: true
             id: dayReadingLabel
             textFormat: Text.StyledText
             font.pixelSize: full.elementsFontPx
@@ -617,6 +618,15 @@ Item {
     // One mouse wheel notch along the hourly cards, dir +1 later and -1 earlier:
     // cardsPerScroll cards, gliding for the user's Scroll animation (Appearance → Daily
     // forecast). The wheel over the strip and the arrows beside refresh both take it.
+    // What a screen reader reads out after a key (main.qml speakTimer): the first hour on
+    // the strip after one that scrolls it, else the day.
+    function spoken(kind) {
+        if (!weatherRoot) return "";
+        var i = leadingEntry(stripPlace * cardPitch), list = timeline;
+        if (i < list.length && list[i].dayBreak) ++i;
+        return kind === "hour" && i < list.length ? weatherRoot.spokenHour(list[i], true)
+                                                  : weatherRoot.spokenDay(selectedDay);
+    }
     function scrollNotch(dir) {
         // chain off the in-flight target so rapid notches stack
         var base = scrollAnim.running ? scrollAnim.to : hourlyFlick.contentX;
@@ -982,13 +992,18 @@ Item {
                                           Kirigami.Theme.textColor.b, 0.06) : "transparent"
                             Behavior on color { ColorAnimation { duration: 200 } }
 
-                            HoverHandler { id: tabHover }
-                            TapHandler {
-                                onTapped: {
-                                    full.chosenDay = dayTab.index;
-                                    full.scrollToDay(dayTab.index);
-                                }
+                            function pick() {
+                                full.chosenDay = dayTab.index;
+                                full.scrollToDay(dayTab.index);
                             }
+                            HoverHandler { id: tabHover }
+                            TapHandler { onTapped: dayTab.pick() }
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.name: weatherRoot ? weatherRoot.spokenDay(index) : ""
+                            Accessible.checkable: true
+                            Accessible.checked: selected
+                            Accessible.onPressAction: pick()
+                            Accessible.onToggleAction: pick()
 
                             ColumnLayout {
                                 id: dayCol
@@ -996,6 +1011,7 @@ Item {
                                 width: parent.width
                                 spacing: Kirigami.Units.smallSpacing
                                 Label {
+                                    Accessible.ignored: true
                                     id: tabName
                                     Layout.alignment: Qt.AlignHCenter
                                     text: weatherRoot ? weatherRoot.dayName(dayTab.index, true) : ""
@@ -1004,6 +1020,7 @@ Item {
                                 }
                                 // the date under the name, in the system's date format (no year)
                                 Label {
+                                    Accessible.ignored: true
                                     id: tabDate
                                     Layout.alignment: Qt.AlignHCenter
                                     Layout.topMargin: -Math.round(Kirigami.Units.smallSpacing / 2)
@@ -1027,6 +1044,7 @@ Item {
                                     playing: full.onScreen && dayTab.inView
                                 }
                                 Label {
+                                    Accessible.ignored: true
                                     id: tabHiLo
                                     Layout.alignment: Qt.AlignHCenter
                                     Layout.topMargin: full.dayLineGap
@@ -1108,6 +1126,9 @@ Item {
                         opacity: tabsArrow.shown ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData < 0 ? i18n("Previous day") : i18n("Next day")
+                    Accessible.onPressAction: if (shown) pick()
                     HoverHandler { id: arrowHover }
                     function pick() {
                         // Read before picking it: the pick moves the tabs shown, and
@@ -1415,9 +1436,13 @@ Item {
                                 Behavior on border.color { ColorAnimation { duration: 120 } }
                                 // a drag of the strip moves past the threshold, so it never
                                 // counts as a click
-                                TapHandler {
-                                    onTapped: if (full.weatherRoot) full.weatherRoot.showDetailedAt(card.hourData)
-                                }
+                                function open() { if (full.weatherRoot) full.weatherRoot.showDetailedAt(hourData); }
+                                TapHandler { onTapped: card.open() }
+                                // the cards off the strip are left out: a week of hours
+                                Accessible.role: Accessible.Button
+                                Accessible.ignored: !inView
+                                Accessible.name: inView && weatherRoot ? weatherRoot.spokenHour(hourData, false) : ""
+                                Accessible.onPressAction: open()
 
                                 // "Corner split" precip wash: rain blooms blue from the
                                 // bottom-left, snow white from the top-right, each sized
@@ -1497,6 +1522,7 @@ Item {
                                     anchors.centerIn: parent
                                     spacing: full.hourCardSpacing   // its height: see hourCardH
                                     Label {
+                                        Accessible.ignored: true
                                         Layout.alignment: Qt.AlignHCenter
                                         font.pixelSize: weatherRoot ? weatherRoot.hourFontSize : 14
                                         font.bold: true
@@ -1520,6 +1546,7 @@ Item {
                                         playing: full.onScreen && card.inView && !full.scrolling
                                     }
                                     Label {
+                                        Accessible.ignored: true
                                         Layout.alignment: Qt.AlignHCenter
                                         font.bold: true
                                         font.pixelSize: weatherRoot ? weatherRoot.hourlyTempFontSize : 13
@@ -1564,6 +1591,7 @@ Item {
                                                 fontPx: full.elementsFontPx
                                             }
                                             Label {
+                                                Accessible.ignored: true
                                                 readonly property bool tinted: !!weatherRoot && weatherRoot.hourlyValuesColored
                                                 font.pixelSize: full.elementsFontPx
                                                 font.weight: weatherRoot ? weatherRoot.forecastElementsFontWeight : Font.Normal

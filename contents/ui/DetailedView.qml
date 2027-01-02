@@ -128,6 +128,8 @@ Item {
     }
     readonly property bool isNow: index === 0
     readonly property var sample: hours.length ? hours[index] : (weatherRoot ? weatherRoot.currentHourSample : null)
+    // what a screen reader reads out after a key (main.qml speakTimer)
+    function spoken(kind) { return weatherRoot ? weatherRoot.spokenHour(sample, true) : ""; }
     readonly property int selectedDay: sample && weatherRoot ? weatherRoot.dayIndexForDate(sample.date) : 0
 
     // The hour as new Date() reads the forecast's own times (the location's clock) —

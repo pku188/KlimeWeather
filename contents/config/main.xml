@@ -121,6 +121,14 @@
     <entry name="graphZoom" type="Int">
       <default>1</default>
     </entry>
+    <!-- What the graph's curve shows: temp, feels, wind, pressure or uv (main.qml
+         graphReadings). -->
+    <entry name="graphReading" type="String"><default>temp</default></entry>
+    <!-- Whether the graph shows the precipitation too: its curve and its labels. -->
+    <entry name="graphPrecipitation" type="Bool"><default>true</default></entry>
+    <!-- Whether it shows the other of the two forecasts as well (the alternative, or the
+         default while the alternative is in use), as a faint line behind its curve. -->
+    <entry name="graphSecondSource" type="Bool"><default>false</default></entry>
     <!-- The Weather Elements beside the temperature, in the Daily forecast's header and in
          the Weather graph's, and the readouts on the hourly cards (elementlines.js): up to
          four lines, each the element it shows and then its fallbacks in order, JSON

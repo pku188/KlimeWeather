@@ -19,6 +19,7 @@ import org.kde.notification
 import "wheel.js" as Wheel
 import "providers"
 import "providers/grid.js" as Grid
+import "providers/compare.js" as Compare
 import "providers/solar.js" as Solar
 import "providers/sources.js" as Sources
 import "../icons/meteocons/readings/monochrome.js" as MonoReadings
@@ -31,6 +32,7 @@ import "panelelements.js" as PanelElements
 import "detailedelements.js" as DetailedElements
 import "elementlines.js" as ElementLines
 import "moon.js" as Moon
+import "precipspells.js" as PrecipSpells
 
 PlasmoidItem {
     id: root
@@ -80,6 +82,184 @@ PlasmoidItem {
     function zoomGraphIn()  { if (graphZoom > 0) Plasmoid.configuration.graphZoom = graphZoom - 1; }
     function zoomGraphOut() { if (graphZoom < 3) Plasmoid.configuration.graphZoom = graphZoom + 1; }
     function setGraphZoom(z) { Plasmoid.configuration.graphZoom = Math.max(0, Math.min(3, z)); }
+    // ── For screen readers ────────────────────────────────────────────────
+    // Most of the popup is pictures and bare numbers ("3°" under a cloud). What a day, an
+    // hour or an element says is put in words here, as the name of the item that stands
+    // for it; the texts inside it are left out (Accessible.ignored), which would repeat
+    // it piece by piece, tags of their styled text and all. The popup also reads out
+    // what a key has changed (fullRepresentation's speakTimer).
+    function spokenPlain(styled) {
+        return String(styled).replace(/<[^>]*>/g, "").replace(/&#160;|&nbsp;/g, " ").replace(/&lt;/g, "<")
+                             .replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+                             .replace(/[\u2190-\u21ff]/g, "")   // arrows: a trend's, high and low
+                             .replace(/\s+/g, " ").trim();
+    }
+    function spokenDate(date) {
+        return date ? new Date(date + "T12:00").toLocaleDateString(Qt.locale(), "dddd d MMMM") : "";
+    }
+    function _spokenPrecip(list) {
+        var on = list.filter(function (t) { return !!t; });
+        return !on.length ? [] : [i18nc("@info:whatsthis spoken by a screen reader: a day's total, or an hour's chance and amount", "precipitation %1", on.join(", "))];
+    }
+    // "Saturday 2 January: Sleet, high 5°, low 2°, precipitation 4.5 mm"
+    function spokenDay(idx) {
+        var d = idx >= 0 && idx < dailyData.length ? dailyData[idx] : null;
+        if (!d) return "";
+        var out = [conditionText(d.code, 1)];
+        if (!isNaN(d.hi) && !isNaN(d.lo)) out.push(_spokenHiLo(d));
+        if (precipPrints(d.precipSum)) out = out.concat(_spokenPrecip([spokenPlain(_precipAmount(d.precipSum, false))]));
+        return i18nc("@info:whatsthis spoken by a screen reader: a day or an hour, then its weather", "%1: %2",
+                     spokenDate(d.date), out.join(", "));
+    }
+    function _spokenHiLo(d) {
+        return i18nc("@info:whatsthis spoken by a screen reader: a day's highest and lowest temperature",
+                     "high %1, low %2", tempStr(d.hi), tempStr(d.lo));
+    }
+    // "15:00: Sleet, 4°, precipitation 40%, 0.2 mm, Wind: 17 km/h", after its date where
+    // the hour stands on its own
+    function spokenHour(s, dated) {
+        if (!s || s.dayBreak) return "";
+        var w = _weatherOf(s), out = [conditionText(w.code, w.day), w.temp];
+        out = out.concat(_spokenPrecip([s.precip > 0 ? Math.round(s.precip) + "%" : "", precipAmtStr(s.precipAmt)]));
+        if (!isNaN(s.wind)) out.push(i18n("Wind: %1", windLabel(s.wind)));
+        return i18nc("@info:whatsthis spoken by a screen reader: a day or an hour, then its weather", "%1: %2",
+                     (dated ? spokenDate(s.date) + " " : "") + formatSlot(s), out.join(", "));
+    }
+    function spokenTime(what, clock) {
+        return what === "sunrise" ? i18nc("@info:whatsthis spoken by a screen reader, with the time", "Sunrise %1", clock)
+             : what === "sunset" ? i18nc("@info:whatsthis spoken by a screen reader, with the time", "Sunset %1", clock)
+             : what === "moonrise" ? i18nc("@info:whatsthis spoken by a screen reader, with the time", "Moonrise %1", clock)
+             : i18nc("@info:whatsthis spoken by a screen reader, with the time", "Moonset %1", clock);
+    }
+    // an element as the Weather Elements' text style has it, "Pressure: 979 hPa"
+    function spokenElement(id, dayIdx, hourSample) {
+        var p;
+        if (id === "sun" || id === "moonTimes") {
+            p = metricParts(id, dayIdx, hourSample, false);
+            return p.length < 2 ? "" : spokenTime(id === "sun" ? "sunrise" : "moonrise", spokenPlain(p[0].text)) + ", "
+                                     + spokenTime(id === "sun" ? "sunset" : "moonset", spokenPlain(p[1].text));
+        }
+        if (id === "hiLo") {
+            p = dailyData[dayIdx > 0 && dayIdx < dailyData.length ? dayIdx : 0];
+            return p && !isNaN(p.hi) && !isNaN(p.lo) ? _spokenHiLo(p) : "";
+        }
+        if (id === "wind") {
+            var ws = _at(hourSample, "wind", windSpeed), gs = _at(hourSample, "gust", windGust);
+            if (isNaN(ws)) return "";
+            var h = hourSample || currentHourSample;
+            p = [i18n("Wind: %1", windLabel(ws))];
+            if (Math.round(gs) > Math.round(ws)) p.push(i18n("Gusts") + " " + windLabel(Math.round(gs)));
+            if (h && typeof h.windDir === "number" && !isNaN(h.windDir) && windNum(ws) > 0)
+                p.push(i18nc("wind direction from compass point and bearing", "From %1 (%2°)",
+                             compassDir(h.windDir), Math.round(((h.windDir % 360) + 360) % 360)));
+            return p.join(", ");
+        }
+        return spokenPlain(metricText(id, dayIdx, hourSample));
+    }
+
+    // ── What the Weather graph's curve shows (SimpleView) ─────────────────
+    // The readings in the order of their list (GraphReadingButton), the one picked, and
+    // those the forecast has: a reading missing from more than a quarter of its hours
+    // is not offered, and the temperature shows in its place while it stays picked.
+    readonly property var graphReadings: ["temp", "feels", "wind", "pressure", "uv"]
+    readonly property string graphReading: graphReadings.indexOf(Plasmoid.configuration.graphReading) >= 0
+                                           ? Plasmoid.configuration.graphReading : "temp"
+    readonly property var graphReadingsKnown: {
+        var hours = allHourly || [];
+        return graphReadings.filter(function (id) {
+            if (id === "temp" || !hours.length) return true;
+            var missing = 0;
+            for (var i = 0; i < hours.length; ++i) if (isNaN(root.graphReadingValue(id, hours[i]))) ++missing;
+            return missing <= hours.length / 4;
+        });
+    }
+    readonly property string graphReadingShown: graphReadingsKnown.indexOf(graphReading) >= 0 ? graphReading : "temp"
+    // The multi-day overview is always of the temperatures: another reading picked there
+    // opens the hours, which show it.
+    readonly property string graphReadingOnScreen: graphZoom === 3 ? "temp" : graphReadingShown
+    function setGraphReading(id) {
+        Plasmoid.configuration.graphReading = id;
+        if (id !== "temp" && graphZoom === 3) setGraphZoom(1);
+    }
+    // whether the graph draws the precipitation with it, in the hours and the overview
+    readonly property bool graphPrecipitation: Plasmoid.configuration.graphPrecipitation !== false
+    function setGraphPrecipitation(on) { Plasmoid.configuration.graphPrecipitation = on; }
+    // and the other forecast behind it (see "The graph's second forecast")
+    readonly property bool graphSecondSource: Plasmoid.configuration.graphSecondSource === true
+    function setGraphSecondSource(on) { Plasmoid.configuration.graphSecondSource = on; }
+    // The wheel over the button (stopping at the ends; not in the overview, where a stray
+    // turn would leave it) and the G key (round to the first).
+    function stepGraphReading(delta, round) {
+        if (graphZoom === 3 && !round) return;
+        var ids = graphReadingsKnown, n = ids.length, to = ids.indexOf(graphReadingOnScreen) + delta;
+        if (round) to = (to + n) % n;
+        if (to >= 0 && to < n) setGraphReading(ids[to]);
+    }
+    function graphReadingName(id) {
+        return id === "feels" ? i18n("Feels like") : id === "wind" ? i18n("Wind")
+             : id === "pressure" ? i18n("Pressure") : id === "uv" ? i18n("UV Index") : i18n("Temperature");
+    }
+    // An hour's value as the number it is printed as, NaN where the forecast has none.
+    function graphReadingValue(id, hourSample) {
+        return id === "feels" ? _at(hourSample, "feels") : id === "wind" ? _at(hourSample, "wind")
+             : id === "uv" ? _at(hourSample, "uv") : id === "pressure" ? graphPressure(_displayPressure(hourSample))
+             : _at(hourSample, "temp");
+    }
+    function graphPressure(hPa) {
+        return pressureUnitApi === "inHg" ? hPa * 0.02952998 : pressureUnitApi === "mmHg" ? hPa * 0.75006158 : hPa;
+    }
+    // Its labels: how many steps to a whole number they print, one as text, and the
+    // widest there is, which the graph keeps room for at its ends.
+    function graphReadingSteps(id) {
+        return id === "uv" || (id === "wind" && windUnitApi === "ms") ? 10
+             : id === "pressure" && pressureUnitApi === "inHg" ? 100 : 1;
+    }
+    function graphReadingStr(id, v) {
+        if (id === "temp" || id === "feels") return tempStr(v);
+        var steps = graphReadingSteps(id);
+        return steps === 100 ? v.toFixed(2) : String(Math.round(v * steps) / steps);
+    }
+    function graphReadingWidest(id) {
+        return id === "temp" || id === "feels" ? tempStr(-10)
+             : id === "pressure" ? graphReadingStr(id, graphPressure(1013)) : graphReadingSteps(id) === 10 ? "10.5" : "100";
+    }
+    // The least the top of a scale that stands on 0 is: 30 km/h of wind, a UV index of
+    // 4. 0 for the readings whose scale follows their own lowest and highest.
+    function graphReadingBase(id) {
+        return id === "wind" ? _userWind(30) : id === "uv" ? 4 : 0;
+    }
+    // Where a value stands on the graph's cold-to-hot colours (SimpleView tempRamp), 0 to
+    // 1: a calm wind teal and a storm red, the UV index from green at none to red at 8,
+    // and the pressure from blue in a deep low to amber in a strong high — the surface
+    // pressure by the sea-level one it stands for, or a high place's were all deep lows.
+    function graphReadingWarmth(id, v) {
+        return id === "wind" ? 0.35 + 0.65 * Math.min(1, v / _userWind(75))
+             : id === "uv" ? 0.55 + 0.45 * Math.min(1, v / 8)
+             : Math.max(0, Math.min(1, (v / graphPressure(1) / _surfaceShare - 985) / 50)) * 0.78;
+    }
+    // How much of the sea-level pressure the one shown is, over the forecast: 1 for the
+    // sea-level pressure itself, 0.89 for the surface pressure at 1000 m.
+    readonly property real _surfaceShare: {
+        var sea = 0, surface = 0, hours = pressureSurface ? allHourly || [] : [];
+        for (var i = 0; i < hours.length; ++i) {
+            if (isNaN(hours[i].pressure) || isNaN(hours[i].surfacePressure)) continue;
+            sea += hours[i].pressure;
+            surface += hours[i].surfacePressure;
+        }
+        return sea > 0 && surface > 0 ? surface / sea : 1;
+    }
+    // its unit, where its values don't carry one (the temperatures' degrees)
+    function graphReadingUnit(id) {
+        return id === "wind" ? windUnitLabel : id === "pressure" ? pressureStr(1000).replace(/^[\d.,\s]+/, "") : "";
+    }
+    // What the line under the graph's condition says of it: its name and its unit.
+    function graphReadingCaption(id, gusts) {
+        var unit = graphReadingUnit(id);
+        if (id === "wind" && gusts)
+            return i18nc("@label the Weather graph's two curves, then their unit", "Wind and gusts, %1", unit);
+        return !unit ? graphReadingName(id)
+                     : i18nc("@label what the Weather graph's curve shows, then its unit", "%1, %2", graphReadingName(id), unit);
+    }
     // A button's tooltip with the popup's key for it (fullRepresentation's handleKey):
     // "Refresh (R / F5)". The keys are listed in General → Shortcuts too.
     function keyedTip(text, keys) {
@@ -1333,8 +1513,8 @@ PlasmoidItem {
         return last;
     }
     // Whether a header element's reading is as good as none, for its line's fallbacks: no
-    // precipitation or snowfall and no real chance of it, a clear sky, no sunshine or
-    // radiation, no pollen — where an hourly card's readout gives way too.
+    // precipitation or snowfall and no real chance of it (none within a day for the next
+    // one), a clear sky, no sunshine or radiation, no pollen — where an hourly card's readout gives way too.
     function _nothingToShow(id, dayIdx, hourSample) {
         var day = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length) ? dailyData[dayIdx] : null;
         switch (id) {
@@ -1346,6 +1526,10 @@ PlasmoidItem {
         case "sunshine":   return !((day ? day.sunshineSec : sunshineToday) >= 60);
         case "solar":      return !(Math.round(_at(hourSample, "solar", solarRad)) > 0);
         case "pollen":     return !(pollenAt(hourSample) || []).length;
+        case "precipTiming": {
+            var pt = precipTiming(hourSample);
+            return !pt || pt.kind === "";
+        }
         }
         return false;
     }
@@ -1453,7 +1637,7 @@ PlasmoidItem {
         case "snow":      return "snowflake";
         case "humidity":  return "humidity";
         case "uv":        return "uv-index";
-        case "feelsLike": return "thermometer";
+        case "feelsLike": return "feels-like";
         case "dewPoint":  return "thermometer-raindrop";
         case "airQuality": return "air-quality";
         case "visibility": return "fog";
@@ -2293,6 +2477,16 @@ PlasmoidItem {
             return pt ? _dim(i18n("Pollen: %1", _value(pt))) : "";
         }
         if (id === "moon") return _dim(i18n("Moon: %1", _value(moonPhaseName(hourSample))));
+        if (id === "precipTiming") {   // "Rain: 15:00–18:00", "Dry: until Sun"
+            var nt = precipTiming(hourSample);
+            return nt ? _dim(i18nc("@info a Weather Element's name, then its value: 'Rain: until 18:00'", "%1: %2",
+                                   nt.name, _value(_tint(nt.when, precipColor, colored && nt.kind !== "")))) : "";
+        }
+        if (id === "vsYesterday") {   // "Vs. yesterday: 3° warmer"
+            var vy = dayBefore(hourSample);
+            return vy ? _dim(i18nc("@info a Weather Element's name, then its value: 'Rain: until 18:00'", "%1: %2",
+                                   _capitalized(vy.name), _value(_tint(vy.words, vy.color, colored)))) : "";
+        }
         if (id === "weather") {   // "Weather: 3° Overcast"
             var wt = _weatherText(_weatherOf(hourSample));
             return wt ? _dim(i18n("Weather: %1", _value(wt))) : "";
@@ -2425,6 +2619,12 @@ PlasmoidItem {
         case "date":       return i18n("Date");
         case "moon":
         case "moonTimes":  return i18n("Moon");
+        // these two are named by what they say: "Rain", "Dry"; "Vs. yesterday", "Vs. Thu"
+        case "precipTiming": {
+            var nt = precipTiming(hourSample);
+            return nt ? nt.name : i18n("Rain");
+        }
+        case "vsYesterday":  return _capitalized(_dayBeforeName(hourSample || currentHourSample));
         }
         return "";
     }
@@ -2500,24 +2700,34 @@ PlasmoidItem {
         case "airQuality": return airText(_airAt(hourSample), colored);
         case "visibility": return visibilityText(hourly("vis", NaN), colored);
         case "pollen":     return pollenText(pollenAt(hourSample), colored);
+        case "precipTiming": {
+            var nt = precipTiming(hourSample);
+            return nt ? _tint(nt.when, precipColor, colored && nt.kind !== "") : "";
+        }
+        case "vsYesterday": {
+            var vy = dayBefore(hourSample);
+            return vy ? _tint(vy.words, vy.color, colored) : "";
+        }
         }
         return "";
     }
     // The icon for a Detailed view element at an hour: the Date's is that hour's time
-    // of day, the Moon phase's its phase.
+    // of day, the Moon phase's its phase, and the next rain's or snow's what falls.
     function metricIconAt(id, s) {
         if (id === "date") return dateIcon(s);
         if (id === "moon") return moonPhaseIcon(s);
+        if (id === "precipTiming") return _precipTimingIcon(precipTiming(s));
         return metricIcons[id] || "";
     }
     // The Meteocons icon for an element of the Detailed view (the same one before it
     // in the Weather Elements' icon style).
     readonly property var metricIcons: ({
-        feelsLike: "thermometer", humidity: "humidity", uv: "uv-index", dewPoint: "thermometer-raindrop",
+        feelsLike: "feels-like", humidity: "humidity", uv: "uv-index", dewPoint: "thermometer-raindrop",
         hiLo: "thermometer", precipRate: "umbrella", precipSum: "raindrops", wind: "wind",
         cloud: "cloudy", pressure: "barometer", snowSum: "snowflake", sun: "sunrise", moon: "moon-full",
         moonTimes: "moonrise",
-        visibility: "fog", pollen: "wind-dust", sunshine: "sunshine", solar: "solar"
+        visibility: "fog", pollen: "wind-dust", sunshine: "sunshine", solar: "solar",
+        vsYesterday: "thermometer"
     })
     // The time-of-day icon for an hour (0–23), Meteocons' own split of the day.
     function timeOfDayIcon(hour) {
@@ -2593,7 +2803,7 @@ PlasmoidItem {
     // other lost them — and its near-white cloud outlined where `tint` is dark (see
     // flat.js and _tintedIcon); else the file as drawn.
     function readingIconFlat(name, tint) {
-        // Meteocons' or, for the air quality, which it has none for, the widget's own
+        // Meteocons' or, where it has none (the air quality, feels like, …), the widget's own
         // (OwnReadings)
         var flat = FlatReadings.svg[name] || OwnReadings.flat[name];
         if (flat)
@@ -2643,6 +2853,10 @@ PlasmoidItem {
             // vanished
             if (drawn.indexOf("lineDust") >= 0)
                 drawn = drawn.replace(/lineDust/g, _isDark(tint) ? "#CA8A04" : "#FCD966");
+            // feels like's waves (klime/readings.js "feelsWave"): bright sky blue on a
+            // dark theme, deeper sky blue on a light theme
+            if (drawn.indexOf("feelsWave") >= 0)
+                drawn = drawn.replace(/feelsWave/g, _isDark(tint) ? "#0284C7" : "#38BDF8");
             url = "data:image/svg+xml;utf8," + encodeURIComponent(drawn);
             _monoUrls[key + hex] = url;
         }
@@ -2656,7 +2870,7 @@ PlasmoidItem {
             var dir = detailed ? detailedIconDir : readingIconDir;
             if (pack === "custom")
                 return dir ? dir + "/" + name + ".svg" : readingIconFlat(name, tint);
-            // (Meteocons' icons, or the widget's own for the air quality)
+            // (Meteocons' icons, or the widget's own where it has none: the air quality…)
             var line = LineReadings.svg[name] || OwnReadings.line[name];
             if (pack === "meteocons-line" && line)
                 return _tintedIcon("line-" + size + "|" + name + "|", line, tint, IconWeights.weight.line[size]);
@@ -2683,7 +2897,7 @@ PlasmoidItem {
         "raindrop":    [0.30, 1],    "raindrops": [0.47, 1],  "umbrella": [0.56, 0.95],
         "snowflake":   [0.42, 1],    "cloudy": [0.62, 1.05],  "barometer": [0.62, 0.82],
         "wind":        [0.66, 1],    "sunrise": [0.75, 1],    "sunset": [0.75, 1],
-        "thermometer-raindrop": [0.31, 1],
+        "thermometer-raindrop": [0.31, 1], "feels-like": [0.38, 1],
         "fog":         [0.51, 1],    "wind-dust": [0.66, 1],  "air-quality": [0.6, 1],
         "sunshine":    [0.74, 0.72], "solar":     [0.70, 0.82],
         "moon-new": [0.52, 1], "moon-waxing-crescent": [0.52, 1], "moon-first-quarter": [0.52, 1],
@@ -2752,11 +2966,11 @@ PlasmoidItem {
         var v = hourSample[field];
         return (v === undefined || v === null) ? NaN : v;
     }
-    // a value in its colour when `colored`, plain otherwise (styled text)
+    // a value in its colour when `colored` and it has one, plain otherwise (styled text)
     // Skip wrapping neutral viewTextColor so panelMetricParts never stamps the
     // popup's light-text colour onto a light panel bar.
     function _tint(text, color, colored) {
-        if (!colored || Qt.colorEqual(color, viewTextColor)) return text;
+        if (!colored || !color || Qt.colorEqual(color, viewTextColor)) return text;
         return "<font color=\"" + color + "\">" + text + "</font>";
     }
     // Weather Element `id` (the ids of metricText) as icon parts: [{ icon, text }] —
@@ -2771,7 +2985,7 @@ PlasmoidItem {
         switch (id) {
         case "feelsLike": {
             var ft = _at(hourSample, "feels", apparentTemp);
-            return isNaN(ft) ? [] : [_part("thermometer", colored ? _tint(tempStr(ft), feelsColor(ft), true) : tempStr(ft))];
+            return isNaN(ft) ? [] : [_part("feels-like", colored ? _tint(tempStr(ft), feelsColor(ft), true) : tempStr(ft))];
         }
         case "humidity": {
             var hum = _at(hourSample, "humidity", humidity);
@@ -2857,6 +3071,22 @@ PlasmoidItem {
             var mt = moonTimes(hourSample);
             return mt ? [_part("moonrise", mt.rise), _part("moonset", mt.set)] : [];
         }
+        // the icon stands for rain or snow, and anything else is named: "15:00–18:00",
+        // "Thunderstorm until 18:00", "Dry until Sun"
+        case "precipTiming": {
+            var nt = precipTiming(hourSample);
+            if (!nt) return [];
+            var when = _tint(nt.when, precipColor, colored && nt.kind !== "");
+            return [_part(_precipTimingIcon(nt), nt.kind === "rain" || nt.kind === "snow" ? when
+                : i18nc("@info what the weather does, then when: 'Dry until Sunday', 'Thunderstorm 15:00–18:00'",
+                        "%1 %2", nt.name, when))];
+        }
+        case "vsYesterday": {   // "+3° vs. yesterday"
+            var vy = dayBefore(hourSample);
+            return vy ? [_part("thermometer",
+                i18nc("@info a difference in temperature, then the day it is from: '+3° vs. yesterday'",
+                      "%1 %2", _tint(vy.signed, vy.color, colored), vy.name))] : [];
+        }
         // the condition's own icon (ElementReading), not a reading icon
         case "weather": {
             var w = _weatherOf(hourSample), wt = _weatherText(w);
@@ -2865,6 +3095,133 @@ PlasmoidItem {
         }
         return [];
     }
+    // ── The "Next rain or snow" element ──
+    // The forecast's spells of precipitation (precipspells.js). An hour counts as wet when
+    // its icon shows it (precipAwareCode), so the times always agree with the cards.
+    readonly property var _precipRuns: PrecipSpells.runs((allHourly || []).map(function (s) {
+        var start = Grid.wallMs(s.time);
+        return { start: start, end: start + (s.spanHours > 0 ? s.spanHours : 1) * 3600000,
+                 kind: PrecipSpells.kindOf(precipAwareCode(s.code, s.precip, s.precipAmt, s.snow, s.temp)) };
+    }))
+    readonly property real _forecastEndMs: {
+        var last = allHourly && allHourly.length ? allHourly[allHourly.length - 1] : null;
+        return last ? Grid.wallMs(last.time) + (last.spanHours > 0 ? last.spanHours : 1) * 3600000 : NaN;
+    }
+    // When it next rains or snows, or stops, as seen from an hour (the current one without
+    // one): { kind, name, when } — what falls ("" for nothing within a day), its name and
+    // the time in words:
+    //   Rain 15:00–18:00    to come within a day; "Sat 15:00–18:00" where the day could be
+    //                       mistaken, "from 15:00" when it goes on for a day or more
+    //   Snow until 21:00    under way; "until Sun" when it ends more than a day later
+    //   Dry until Sun       none for a day at least; "until Sat 23:00" for tomorrow's
+    //   Dry for 6+ days     none in the rest of the forecast
+    // null without a forecast.
+    function precipTiming(hourSample) {
+        var s = hourSample || currentHourSample;
+        var ref = s ? Grid.wallMs(s.time) : NaN;
+        if (isNaN(ref) || !(ref < _forecastEndMs)) return null;
+        var spell = PrecipSpells.at(_precipRuns, ref), day = 24 * 3600000;
+        if (!spell || spell.start - ref >= day)
+            return { kind: "", name: i18nc("@label no rain or snow", "Dry"),
+                     when: spell ? _untilText(_spellDay(spell.start, ref, false)) : _atLeastText(_forecastEndMs - ref) };
+        // a spell that reaches the forecast's end may go on past it
+        var open = spell.end >= _forecastEndMs, when;
+        if (spell.start <= ref)
+            when = open ? _atLeastText(spell.end - ref)
+                 : _untilText(spell.end - ref > day ? _spellDay(spell.end, ref, true) : _spellClock(spell.end, ref, true));
+        else if (open || spell.end - spell.start >= day)
+            when = i18nc("@info when rain or snow starts: 'from 15:00'", "from %1", _spellClock(spell.start, ref, false));
+        else
+            when = i18nc("@info when it rains or snows: '15:00–18:00'", "%1–%2",
+                         _spellClock(spell.start, ref, false), formatHour(Grid.wallIso(spell.end)));
+        return { kind: spell.kind, name: _precipKindName(spell.kind), when: when };
+    }
+    function _precipKindName(kind) {
+        switch (kind) {
+        case "snow":     return i18n("Snow");
+        case "sleet":    return i18n("Sleet");
+        case "freezing": return i18n("Freezing rain");
+        case "storm":    return i18n("Thunderstorm");
+        case "mixed":    return i18n("Rain and snow");
+        }
+        return i18n("Rain");
+    }
+    function _precipTimingIcon(t) { return t && t.kind === "snow" ? "snowflake" : "raindrop"; }
+    function _untilText(t) {
+        return i18nc("@info when rain, snow or dry weather ends: 'until 18:00', 'until Sun'", "until %1", t);
+    }
+    // for as long as the forecast reaches
+    function _atLeastText(ms) {
+        var days = Math.floor(ms / (24 * 3600000));
+        return days > 0 ? i18ncp("@info how long it stays dry or wet, at least", "for %1+ day", "for %1+ days", days)
+                        : i18nc("@info how long it stays dry or wet, at least: 'for 8+ h'", "for %1+ h",
+                                Math.floor(ms / 3600000));
+    }
+    // A spell's start or end on the clock, with its weekday where the hour alone could be
+    // taken for the same day's: on another day and more than half a day off. Midnight, as
+    // an end, is the day before's.
+    function _spellClock(ms, ref, isEnd) {
+        var iso = Grid.wallIso(ms), date = Grid.wallIso(isEnd ? ms - 1 : ms).substring(0, 10);
+        var t = formatHour(iso);
+        return ms - ref > 12 * 3600000 && date !== Grid.wallIso(ref).substring(0, 10)
+            ? weekdayText(date) + " " + t : t;
+    }
+    // One more than a day off: its weekday, with the time for tomorrow's ("until Sat" said
+    // on a Friday evening sounds like in an hour or two), and its date from the sixth day
+    // on, before the weekdays come round again.
+    function _spellDay(ms, ref, isEnd) {
+        var date = Grid.wallIso(isEnd ? ms - 1 : ms).substring(0, 10), day = 24 * 3600000;
+        if (date === Grid.wallIso(ref + day).substring(0, 10)) return _spellClock(ms, ref, isEnd);
+        return ms - ref < 6 * day ? weekdayText(date) : monthDayText(date);
+    }
+    // ── The "Compared with yesterday" element ──
+    // An hour's temperature against the same hour the day before: { name, words, signed,
+    // color } — "vs. yesterday" ("vs. today", "vs. Thu" for the days to come), "3° warmer"
+    // and "+3°". The hours rather than the days' highs: MET Norway's high today is only of
+    // the hours left. The difference is between the two as they are shown, whole degrees.
+    // null without the hour before: today's with MET Norway, which has no past hours.
+    function dayBefore(hourSample) {
+        var s = hourSample || currentHourSample;
+        if (!s || isNaN(s.temp)) return null;
+        var before = _tempAt(Grid.wallMs(s.time) - 24 * 3600000);
+        if (isNaN(before)) return null;
+        var d = Math.round(s.temp) - Math.round(before), n = Math.abs(d);
+        return {
+            name: _dayBeforeName(s),
+            words: d > 0 ? i18nc("@info degrees more than the day before", "%1° warmer", n)
+                 : d < 0 ? i18nc("@info degrees less than the day before", "%1° colder", n)
+                 : i18nc("@info the temperature, compared with the day before", "Same"),
+            signed: (d > 0 ? "+" : d < 0 ? "\u2212" : "") + n + "°",
+            color: d > 0 ? "#ff6e40" : d < 0 ? "#42a5f5" : ""   // the text's own
+        };
+    }
+    // the day before an hour's, by name
+    function _dayBeforeName(s) {
+        var i = s ? dailyData.findIndex(function (d) { return d.date === s.date; }) : 0;
+        if (i === 0) return i18n("vs. yesterday");
+        if (i === 1) return i18n("vs. today");
+        return i18nc("@label compared with another day: 'vs. Thu'", "vs. %1",
+                     weekdayText(Grid.wallIso(Grid.wallMs(s.time) - 24 * 3600000).substring(0, 10)));
+    }
+    // a name that starts a line, as the other elements' names do
+    function _capitalized(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+    // The forecast's temperature at a time (ms as Grid.wallMs), yesterday's hours among
+    // them; between two readings (MET Norway's 6-hour blocks) on the line from one to the
+    // other. NaN outside them.
+    function _tempAt(ms) {
+        var hours = _tempTimes, lo = 0, hi = hours.length - 1;
+        if (hi < 0 || ms < hours[0].ms || ms > hours[hi].ms) return NaN;
+        while (hi - lo > 1) {
+            var mid = (lo + hi) >> 1;
+            if (hours[mid].ms <= ms) lo = mid; else hi = mid;
+        }
+        if (hours[lo].ms === ms) return hours[lo].temp;
+        if (hours[hi].ms === ms) return hours[hi].temp;
+        return hours[lo].temp + (hours[hi].temp - hours[lo].temp) * (ms - hours[lo].ms) / (hours[hi].ms - hours[lo].ms);
+    }
+    readonly property var _tempTimes: (yesterdayHourly || []).concat(allHourly || []).map(function (s) {
+        return { ms: Grid.wallMs(s.time), temp: s.temp };
+    })
     // The "Weather and temperature" element (the Detailed view's "weather"): an hour's
     // condition and temperature. The hour we're in shows the header's own — the current
     // temperature, not the hour's forecast a degree off it — as the Detailed view does;
@@ -2944,12 +3301,18 @@ PlasmoidItem {
             return isNaN(sunshineToday) ? [] : [_part("sunshine", sunshineText(sunshineToday, d0s, c))];
         }
         case "solar": return metricParts("solar", 0, null, c);
+        case "precipTiming": return metricParts("precipTiming", 0, null, c);
+        case "vsYesterday": {   // the difference alone: the panel is short of room
+            var vy = dayBefore(null);
+            return vy ? [_part("thermometer", _tint(vy.signed, vy.color, c))] : [];
+        }
         }
         return [];
     }
     property int  isDay:        1
     property var  dailyData:    []   // [{ date, code, hi, lo }] — up to 7 days
     property var  allHourly:    []   // [{ time, date, temp, code, day, precip }] — all hours
+    property var  yesterdayHourly: []   // [{ time, temp }] — the day before its first, if the provider has it
 
     readonly property string temperatureText: tempStr(temperature)
 
@@ -2986,7 +3349,8 @@ PlasmoidItem {
     // value can't change precision depending on whether a gust is shown next to it —
     // the header used to print "11.2 km/h" on its own but "11 G20 km/h" the moment a
     // gust appeared, which reads as the number losing accuracy for no reason.
-    function windNum(v) { return Math.round(v * 10) / 10; }
+    // (Beaufort is whole numbers; the graph's hours between two 6-hour blocks are not)
+    function windNum(v) { return windUnitApi === "bft" ? Math.round(v) : Math.round(v * 10) / 10; }
     function windLabel(speed) {
         if (isNaN(speed)) return "";
         return windNum(speed) + " " + windUnitLabel;
@@ -3382,7 +3746,7 @@ PlasmoidItem {
     // Returns a converted COPY: the raw model must stay in °C / km/h to be converted
     // again later, never converted twice.
     function convertUnits(raw) {
-        var out = { utcOffsetSeconds: raw.utcOffsetSeconds, elevation: raw.elevation, current: null, daily: [], hourly: [] };
+        var out = { utcOffsetSeconds: raw.utcOffsetSeconds, elevation: raw.elevation, current: null, daily: [], hourly: [], yesterday: [] };
         var i, x;
         if (raw.current) {
             x = Object.assign({}, raw.current);
@@ -3408,6 +3772,8 @@ PlasmoidItem {
             x.gust  = _userWind(x.gust);
             out.hourly.push(x);
         }
+        for (i = 0; i < (raw.yesterday || []).length; ++i)
+            out.yesterday.push({ time: raw.yesterday[i].time, temp: _userTemp(raw.yesterday[i].temp) });
         return out;
     }
     // A unit setting changed: re-apply what we already have. Only fetch when there
@@ -3461,8 +3827,10 @@ PlasmoidItem {
             root.snowSumToday      = d0.snowSum;
             root.sunshineToday     = d0.sunshineSec !== undefined ? d0.sunshineSec : NaN;
         }
-        if (res.hourly && res.hourly.length)
+        if (res.hourly && res.hourly.length) {
+            root.yesterdayHourly = res.yesterday || [];   // none with MET Norway
             root.allHourly = res.hourly;
+        }
         root._appliedHour = root.localHour;   // on the location's clock, set above
         Qt.callLater(root.fetchAir);
     }
@@ -3512,8 +3880,10 @@ PlasmoidItem {
     // other one's under its name while it loads — the offline cache holds only the
     // last response. Kept for this session only.
     property var _heldForecasts: ({})
+    property int _heldChanges: 0   // counts up with them, for bindings (see `second`)
     function _holdForecast(plan, raw, fetchedMs) {
-        _heldForecasts[plan.source] = { key: plan.cacheKey, raw: raw, fetched: fetchedMs };
+        _heldForecasts[plan.source] = { key: plan.cacheKey, source: plan.source, raw: raw, fetched: fetchedMs };
+        ++_heldChanges;
     }
     // Another forecast is in use (the source button, or the settings): show what it had
     // last, if that was for this same request and isn't too old to be any use, then
@@ -3613,6 +3983,7 @@ PlasmoidItem {
                 root._touchCache(cacheKey, root.lastGoodFetch);
                 var held = root._heldForecasts[plan.source];
                 if (held && held.key === cacheKey) held.fetched = root.lastGoodFetch;
+                root._fetchSecond();
                 return;
             }
             if (xhr.status !== 200) {
@@ -3648,22 +4019,150 @@ PlasmoidItem {
             }
             root._saveCache(cacheKey, xhr.responseText, root.lastGoodFetch, lm);
             root._holdForecast(plan, root._rawWeather, root.lastGoodFetch);
+            root._fetchSecond();
             // good data — weatherCode is now ≥ 0, so the boot probe stops
         };
-        xhr.open("GET", url);
+        // Only revalidate when the model still holds THIS source's data — see _loadedKey.
+        _sendRequest(xhr, plan, root._loadedKey === cacheKey);
+        loadingWatchdog.restart();   // see the watchdog — this request may never call back
+    }
+    // Sends a plan's request (_requestPlan) as its provider asks for it. `holding`: what it
+    // answered last is still here, so a 304 will do.
+    function _sendRequest(xhr, plan, holding) {
+        xhr.open("GET", plan.url);
         // Provider-required headers (met.no's terms demand an identifying
         // User-Agent; Qt 6's XHR does allow overriding it). Must come AFTER
         // open() — setRequestHeader on an unopened request is a no-op.
-        var hdrs = p.requestHeaders || [];
+        var hdrs = plan.provider.requestHeaders || [];
         for (var i = 0; i < hdrs.length; ++i) {
             try { xhr.setRequestHeader(hdrs[i][0], hdrs[i][1]); } catch (e) {}
         }
-        // Only revalidate when the model still holds THIS source's data — see _loadedKey.
-        if (p.conditional && root._lastModified[cacheKey] && root._loadedKey === cacheKey) {
-            try { xhr.setRequestHeader("If-Modified-Since", root._lastModified[cacheKey]); } catch (e) {}
+        if (plan.provider.conditional && holding && root._lastModified[plan.cacheKey]) {
+            try { xhr.setRequestHeader("If-Modified-Since", root._lastModified[plan.cacheKey]); } catch (e) {}
         }
         xhr.send();
-        loadingWatchdog.restart();   // see the watchdog — this request may never call back
+    }
+
+    // ── The graph's second forecast ───────────────────────────────────────
+    // The forecast the source button would switch to, drawn by the Weather graph as a faint
+    // line behind its curve when that is switched on (GraphReadingButton): where the two
+    // part, the weather is uncertain. It is fetched after the one in use, and only while
+    // the graph is the layout in use; whatever comes of it, the forecast in use is not
+    // touched. It is held with the others (_heldForecasts), so a click on the source
+    // button swaps the two at once.
+    readonly property bool secondWanted: graphSecondSource && otherSource !== null && popupLayout === "graph"
+    onSecondWantedChanged: if (secondWanted) {
+        _secondFailedKey = "";   // (switched on again: another try, not what came of the last)
+        Qt.callLater(root._fetchSecond);
+    }
+    // what its request answers for: another source, or another place, makes it another one
+    readonly property string secondKey: {
+        var plan = otherSource ? _requestPlan(otherSource.id) : null;
+        return plan ? plan.cacheKey : "";
+    }
+    onSecondKeyChanged: if (secondWanted) Qt.callLater(root._fetchSecond)
+    // Dropped once this old: compared with a fresh one, it would part from it by its age.
+    readonly property int secondMaxAgeMs: 6 * 3600 * 1000
+    readonly property bool _secondOutdated: {
+        var _changes = _heldChanges, held = otherSource ? _heldForecasts[otherSource.id] : null;
+        return !!held && _nowMs - held.fetched > secondMaxAgeMs;
+    }
+    // the forecast itself, as _holdForecast keeps it; null while there is none, or the
+    // forecast in use is not here yet (a location just picked)
+    readonly property var second: {
+        var _changes = _heldChanges, held = otherSource ? _heldForecasts[otherSource.id] : null;
+        var plan = held ? _requestPlan(sourceId) : null;
+        return plan && plan.cacheKey === _loadedKey && held.key === secondKey && !_secondOutdated ? held : null;
+    }
+    property string _secondFailedKey: ""
+    readonly property bool secondFailed: second === null && secondKey !== "" && (inFailover || _secondFailedKey === secondKey)
+    property var _secondXhr: null
+    property string _secondFetchingKey: ""
+    function _fetchSecond() {
+        // Not before the forecast in use is here for this same place (its fetch ends by
+        // calling this): should that one fail, this source is asked in its stead, and once
+        // is enough. And not when the other source is the one that has just failed.
+        if (!secondWanted || inFailover) return;
+        var inUse = _requestPlan(sourceId), plan = _requestPlan(otherSource.id);
+        if (!inUse || inUse.cacheKey !== _loadedKey || !plan) return;
+        var key = plan.cacheKey, held = _heldForecasts[plan.source];
+        var holding = !!held && held.key === key;
+        // a refresh fetches it again, but not the clicks that switch between the two
+        if (holding && Date.now() - held.fetched < Math.min(5, root.refreshMinutes * 0.9) * 60000) return;
+        if (_secondXhr) {
+            if (_secondFetchingKey === key) return;
+            _dropSecondRequest();
+        }
+        var xhr = new XMLHttpRequest();
+        root._secondXhr = xhr;
+        root._secondFetchingKey = key;
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            root._secondXhr = null;
+            secondTimeout.stop();
+            var why = "HTTP " + xhr.status;
+            try {
+                if (xhr.status === 304 && holding) {
+                    held.fetched = Date.now();
+                    ++root._heldChanges;
+                    why = "";
+                } else if (xhr.status === 200) {
+                    root._holdForecast(plan, plan.provider.parse(xhr.responseText, plan.ctx), Date.now());
+                    var lm = plan.provider.conditional ? xhr.getResponseHeader("Last-Modified") || "" : "";
+                    if (lm) root._lastModified[key] = lm;
+                    why = "";
+                }
+            } catch (e) { why = "parse error: " + e; }
+            root._secondFailedKey = why ? key : "";
+            if (why) console.log("Weather: second forecast,", plan.source + ":", why);
+        };
+        _sendRequest(xhr, plan, holding);
+        secondTimeout.restart();
+    }
+    function _dropSecondRequest() {
+        secondTimeout.stop();
+        if (!_secondXhr) return;
+        _secondXhr.onreadystatechange = null;   // its abort isn't an answer
+        try { _secondXhr.abort(); } catch (e) {}
+        _secondXhr = null;
+    }
+    Timer {
+        id: secondTimeout
+        interval: 8500   // as requestTimeout's
+        onTriggered: { root._dropSecondRequest(); root._secondFailedKey = root._secondFetchingKey; }
+    }
+
+    // Its hours on the clock of the forecast in use (compare.js), in the user's units. The
+    // providers' clocks differ where a location has no time zone saved (resolvedOffsetSeconds).
+    function secondHours() {
+        if (!second || !_rawWeather) return [];
+        var shift = _secondShift();
+        var raw = Object.assign({}, second.raw, {
+            hourly: Compare.markSame(second.raw.hourly, _rawWeather.hourly, shift,
+                                     ["temp", "feels", "wind", "pressure", "uv"])
+        });
+        var model = convertUnits(raw);
+        return Compare.everyHour(model.hourly, model.daily, shift);
+    }
+    function _secondShift() {
+        var d = (_rawWeather.utcOffsetSeconds - second.raw.utcOffsetSeconds) * 1000;
+        return isNaN(d) ? 0 : d;
+    }
+    // What it says for the graph's hours (`hours` from secondHours), and for the
+    // overview's days: see compare.js.
+    function secondAlong(samples, hours, reading) {
+        return Compare.along(samples, hours, reading, function (s, hour) {
+            if (reading !== "pressure") return root.graphReadingValue(reading, s);
+            // The surface pressure from its sea-level one, as the forecast in use works it
+            // out: each puts the ground at a height of its own, which would set the two
+            // apart whatever the weather.
+            var share = root.pressureSurface ? hour.surfacePressure / hour.pressure : 1;
+            return root.graphPressure(s.pressure * (share > 0 ? share : 1));
+        });
+    }
+    function secondAlongDays(days, hours) {
+        return Compare.alongDays(days, allHourly, hours,
+                                 second && _rawWeather && _secondShift() === 0 ? convertUnits(second.raw).daily : null);
     }
 
     // ── Offline cache ─────────────────────────────────────────────────────
@@ -4818,10 +5317,31 @@ PlasmoidItem {
         //                        next hour (Details), a day in the Graph's overview
         //   Up / Down, PgUp / PgDn   the previous / next day
         //   + / -                the Graph's shorter / longer range
+        //   G                    the next reading on the Graph's curve
         //   Enter                the overview's selected day, in hours
         //   Home, 0              back to the current hour (every layout; the overview: today)
         focus: true
         Keys.onPressed: (e) => handleKey(e)
+        // For a screen reader: the popup's name as it takes the keyboard, and once a
+        // key's change has settled, what the view shows now (its `spoken`): the day, the
+        // hour, or what the graph shows. (Qt reads out from 6.8 on.)
+        Accessible.role: Accessible.Pane
+        Accessible.name: !root.hasLocation || root.weatherCode < 0 ? Plasmoid.title
+            : i18nc("@info:tooltip location and current temperature", "%1 · %2", root.locationShortName, root.temperatureText)
+              + " · " + root.conditionText(root.heroCode, root.heroDay)
+        Timer {
+            id: speakTimer
+            property string kind: ""
+            interval: 700   // the longest a key's move takes (the graph's to a day)
+            onTriggered: {
+                var v = fullRep.view, text = v && v.spoken ? v.spoken(kind) : "";
+                if (kind === "layout")
+                    text = [fullRep.shownLayout === "graph" ? i18nc("the Weather graph layout's button", "Graph")
+                            : fullRep.shownLayout === "details" ? i18nc("the Detailed view layout's button", "Details")
+                            : i18nc("the Daily forecast layout's button", "Forecast"), text].filter(Boolean).join(". ");
+                if (text && fullRep.Accessible.announce) fullRep.Accessible.announce(text);
+            }
+        }
         // The popup's keyboard to the shortcuts, in the panel popup only (a desktop
         // widget would take the keyboard from whatever else has it).
         function takeKeys() {
@@ -4833,10 +5353,14 @@ PlasmoidItem {
             var mod = e.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier);
             if (mod !== Qt.NoModifier) return;
             var k = e.key, v = fullRep.view;
-            function done() { e.accepted = true; }
-            if (k === Qt.Key_1) { root.setLayout("cards"); return done(); }
-            if (k === Qt.Key_2) { root.setLayout("graph"); return done(); }
-            if (k === Qt.Key_3) { root.setLayout("details"); return done(); }
+            // `says`: what to read out of the change (speakTimer)
+            function done(says) {
+                e.accepted = true;
+                if (says) { speakTimer.kind = says; speakTimer.restart(); }
+            }
+            if (k === Qt.Key_1) { root.setLayout("cards"); return done("layout"); }
+            if (k === Qt.Key_2) { root.setLayout("graph"); return done("layout"); }
+            if (k === Qt.Key_3) { root.setLayout("details"); return done("layout"); }
             if (k === Qt.Key_R || k === Qt.Key_F5) {
                 if (!root.loading) root.fetchWeather();
                 return done();
@@ -4845,21 +5369,22 @@ PlasmoidItem {
             var dayBack = k === Qt.Key_Up || k === Qt.Key_PageUp;
             var dayOn = k === Qt.Key_Down || k === Qt.Key_PageDown;
             if (shownLayout === "graph") {
-                if (k === Qt.Key_Plus || k === Qt.Key_Equal) { root.zoomGraphIn(); return done(); }
-                if (k === Qt.Key_Minus || k === Qt.Key_Underscore) { root.zoomGraphOut(); return done(); }
-                if (k === Qt.Key_Left)  { v.stepGraph(-1); return done(); }
-                if (k === Qt.Key_Right) { v.stepGraph(1); return done(); }
-                if (k === Qt.Key_Return || k === Qt.Key_Enter) { v.activateSelectedDay(); return done(); }
+                if (k === Qt.Key_Plus || k === Qt.Key_Equal) { root.zoomGraphIn(); return done("graph"); }
+                if (k === Qt.Key_Minus || k === Qt.Key_Underscore) { root.zoomGraphOut(); return done("graph"); }
+                if (k === Qt.Key_G)     { root.stepGraphReading(1, true); return done("graph"); }
+                if (k === Qt.Key_Left)  { v.stepGraph(-1); return done("hour"); }
+                if (k === Qt.Key_Right) { v.stepGraph(1); return done("hour"); }
+                if (k === Qt.Key_Return || k === Qt.Key_Enter) { v.activateSelectedDay(); return done("day"); }
             } else if (shownLayout === "cards") {
-                if (k === Qt.Key_Left)  { v.scrollNotch(-1); return done(); }
-                if (k === Qt.Key_Right) { v.scrollNotch(1); return done(); }
+                if (k === Qt.Key_Left)  { v.scrollNotch(-1); return done("hour"); }
+                if (k === Qt.Key_Right) { v.scrollNotch(1); return done("hour"); }
             } else if (shownLayout === "details") {
-                if (k === Qt.Key_Left)  { v.selectIndex(v.index - 1); return done(); }
-                if (k === Qt.Key_Right) { v.selectIndex(v.index + 1); return done(); }
+                if (k === Qt.Key_Left)  { v.selectIndex(v.index - 1); return done("hour"); }
+                if (k === Qt.Key_Right) { v.selectIndex(v.index + 1); return done("hour"); }
             }
-            if (k === Qt.Key_Home || k === Qt.Key_0) { v.goNow(); return done(); }
-            if (dayBack) { v.stepDay(-1); return done(); }
-            if (dayOn)   { v.stepDay(1); return done(); }
+            if (k === Qt.Key_Home || k === Qt.Key_0) { v.goNow(); return done("hour"); }
+            if (dayBack) { v.stepDay(-1); return done("day"); }
+            if (dayOn)   { v.stepDay(1); return done("day"); }
         }
         AnimatedIconCache {
             id: iconCacheItem

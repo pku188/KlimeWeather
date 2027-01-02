@@ -162,8 +162,10 @@ Item {
         { text: i18n("Humidity"),               id: "humidity"   },
         { text: i18n("UV Index"),               id: "uv"         },
         { text: i18n("High / low temperature"), id: "hiLo"       },
+        { text: i18n("Compared with yesterday"), id: "vsYesterday" },
         { text: i18n("Precipitation (hourly)"), id: "precipRate" },
         { text: i18n("Precipitation (daily)"),  id: "precipSum"  },
+        { text: i18n("Next rain or snow"),      id: "precipTiming" },
         { text: i18n("Wind"),                   id: "wind"       },
         { text: i18n("Snowfall today"),         id: "snowSum"    },
         { text: i18n("Cloud cover"),            id: "cloud"      },
@@ -226,6 +228,8 @@ Item {
         case "pollen":     return i18n("Pollen");
         case "sunshine":   return i18n("Sunshine duration");
         case "solar":      return i18n("Solar radiation");
+        case "precipTiming": return i18n("Next rain or snow");
+        case "vsYesterday":  return i18n("Compared with yesterday");
         }
         return id;
     }
@@ -1254,12 +1258,19 @@ Item {
                 spacing: Kirigami.Units.largeSpacing
 
                 // the form at the left, the list at the right, ending level with
-                // the rows under them
-                RowLayout {
+                // the rows under them; or the list under the form, as wide as the rows,
+                // in a window too narrow for both, which cut it and the rows off
+                GridLayout {
+                    id: detailedTop
+                    readonly property bool sideBySide: detailedForm.implicitWidth + columnSpacing * 2 + detailedAddList.implicitWidth
+                                                       + Layout.rightMargin <= detailedTab.availableWidth
                     Layout.fillWidth: true
                     Layout.rightMargin: Kirigami.Units.largeSpacing
-                    spacing: Kirigami.Units.gridUnit * 2
+                    columns: sideBySide ? 3 : 1
+                    columnSpacing: Kirigami.Units.gridUnit
+                    rowSpacing: Kirigami.Units.largeSpacing
                     Kirigami.FormLayout {
+                        id: detailedForm
                         Layout.alignment: Qt.AlignTop
                         Layout.fillWidth: false
                         // this view's own, or Common's; only the colored icons have packs
@@ -1365,10 +1376,16 @@ Item {
                             ToolTip.text: i18n("How long the elements take to come in when the view opens, as a percentage of the original pace: lower is faster, 0 turns the animation off.")
                         }
                     }
-                    Item { Layout.fillWidth: true }
+                    Item {
+                        visible: detailedTop.sideBySide
+                        Layout.fillWidth: true
+                    }
                     // the elements not in the view, to add from
                     ElementAddList {
+                        id: detailedAddList
                         Layout.alignment: Qt.AlignTop
+                        Layout.fillWidth: !detailedTop.sideBySide
+                        Layout.leftMargin: detailedTop.sideBySide ? 0 : Kirigami.Units.largeSpacing
                         elements: detailedEdit
                         buttonText: i18n("Add to view")
                         emptyText: i18n("Every element is in the view.")
@@ -1421,11 +1438,17 @@ Item {
                 spacing: Kirigami.Units.largeSpacing
 
                 // the form at the left, the list at the right, ending level with
-                // the rows under them
-                RowLayout {
+                // the rows under them; or the list under the form, as wide as the rows,
+                // in a window too narrow for both, which cut it and the rows off
+                GridLayout {
+                    id: panelTop
+                    readonly property bool sideBySide: panelForm.implicitWidth + columnSpacing * 2 + panelAddList.implicitWidth
+                                                       + Layout.rightMargin <= panelTab.availableWidth
                     Layout.fillWidth: true
                     Layout.rightMargin: Kirigami.Units.largeSpacing
-                    spacing: Kirigami.Units.gridUnit * 2
+                    columns: sideBySide ? 3 : 1
+                    columnSpacing: Kirigami.Units.gridUnit
+                    rowSpacing: Kirigami.Units.largeSpacing
                     Kirigami.FormLayout {
                         id: panelForm
                         Layout.alignment: Qt.AlignTop
@@ -1599,10 +1622,16 @@ Item {
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
+                    Item {
+                        visible: panelTop.sideBySide
+                        Layout.fillWidth: true
+                    }
                     // the elements not on the panel, to add from
                     ElementAddList {
+                        id: panelAddList
                         Layout.alignment: Qt.AlignTop
+                        Layout.fillWidth: !panelTop.sideBySide
+                        Layout.leftMargin: panelTop.sideBySide ? 0 : Kirigami.Units.largeSpacing
                         elements: panelEdit
                         buttonText: i18n("Add to panel")
                         emptyText: i18n("Every element is on the panel.")

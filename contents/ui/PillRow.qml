@@ -46,6 +46,12 @@ Item {
     // A tooltip for each pill, "" for none: the layout buttons' and the range
     // buttons', with the popup's keys for them.
     property var tooltips: []
+    // For a screen reader: what the row chooses, and a pill's words where its label says
+    // too little by itself (an arrow's, a day's "Sat").
+    property string choice: ""
+    property var names: []
+    Accessible.role: Accessible.Grouping
+    Accessible.name: choice
     // A faint shared track behind the pills while they are on one row: the layout
     // buttons, so switching layouts reads apart from the day pills under them. The
     // selected pill is then shown by its plate alone, in the same weight as the
@@ -216,6 +222,15 @@ Item {
             y: pills.placement.ys[index] || 0
             width: pills.pillWidths[index] || 0
             height: pills.rowHeight
+            // one of a choice, but for an arrow and for the one pill that changes what it
+            // shows (RangePills' compact)
+            readonly property bool oneOf: icon === "" && pills.labels.length > 1
+            Accessible.role: oneOf ? Accessible.RadioButton : Accessible.Button
+            Accessible.name: pills.names[index] || String(pills.labels[index])
+            Accessible.checkable: oneOf
+            Accessible.checked: oneOf && selected
+            Accessible.onPressAction: if (!off) pills.picked(index)
+            Accessible.onToggleAction: if (!off) pills.picked(index)
             // the plate: on the track, inset a little so the track shows round it
             Rectangle {
                 anchors.fill: parent
@@ -244,6 +259,7 @@ Item {
                 spacing: -pills.subPull
                 opacity: pill.off ? 0.3 : 1
                 Label {
+                    Accessible.ignored: true
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: String(pills.labels[pill.index])
                     // segmented: the same weight selected or not (see segmented)
@@ -251,6 +267,7 @@ Item {
                     font.pixelSize: pills.fontPx
                 }
                 Label {
+                    Accessible.ignored: true
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: text !== ""
                     text: pills.subLabels[pill.index] ? String(pills.subLabels[pill.index]) : ""

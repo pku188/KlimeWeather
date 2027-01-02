@@ -8,10 +8,11 @@
 
 // The readings: first in the order of the older panelSecondLine values (0–11), then
 // the date, the moon's phase, its rise and set, then the air: its quality, visibility
-// and pollen.
+// and pollen; when it next rains or snows, and the comparison with yesterday.
 var readings = ["hiLo", "precipRate", "wind", "feelsLike", "humidity", "precipSum",
                 "uv", "pressure", "sun", "dewPoint", "snowSum", "cloud", "date", "moon", "moonTimes",
-                "sunshine", "solar", "airQuality", "visibility", "pollen"];
+                "sunshine", "solar", "airQuality", "visibility", "pollen",
+                "precipTiming", "vsYesterday"];
 // Every element: the weather icon, the temperature, the location's name, the
 // condition's, and the readings.
 var all = ["icon", "temp", "location", "condition"].concat(readings);
