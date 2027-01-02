@@ -1,6 +1,7 @@
 /*
- * General settings, in three tabs: General — the forecasts, refresh, alerts and the
- * day's start — Units, and Shortcuts: a list of the popup's keys (main.qml handleKey)
+ * General settings, in four tabs: General — the forecasts, refresh, alerts and the
+ * day's start — Units, Profiles — all the settings under a name, to go back to
+ * (ConfigProfiles.qml) — and Shortcuts: a list of the popup's keys (main.qml handleKey)
  * and Ctrl + wheel over the graph, nothing to set.
  * (Location → configLocation.qml; graph detail and the per-layout header-info
  *  pickers → configAppearance.qml, inside the layout tabs.)
@@ -13,6 +14,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
 import "providers"
 import "providers/sources.js" as Sources
+import "settingsprofiles.js" as Profiles
 
 Item {
     id: page
@@ -87,9 +89,8 @@ Item {
     // ── Reset all settings ──
     // Every setting goes back to its default from main.xml (the configuration holds
     // each one's default as "<key>Default"), except what isn't a preference: where
-    // the widget is — its location and the saved ones.
-    readonly property var keptOnReset: ["latitude", "longitude", "locationName", "locationTimezone",
-                                        "locationConfigured", "savedLocations"]
+    // the widget is — its location and the saved ones — and its own marks.
+    readonly property var keptOnReset: Profiles.locationKeys.concat(Profiles.noSettings)
     function resetAllSettings() {
         var c = Plasmoid.configuration, keys = c.keys(), has = {}, i, k;
         for (i = 0; i < keys.length; ++i) has[keys[i]] = true;
@@ -99,10 +100,17 @@ Item {
             if (!has[k + "Default"] || keptOnReset.indexOf(k) >= 0) continue;
             c[k] = c[k + "Default"];
         }
+        settingsReplaced();
+        if (profilesLoader.item) profilesLoader.item.settingsReset();
+    }
+    // All the settings have new values, from a reset or a profile.
+    function settingsReplaced() {
+        var c = Plasmoid.configuration, keys = c.keys();
+        Profiles.markReplaced(c);
         c.writeConfig();
         // Plasma saves only the open page, from its cfg_ values: take the new values
         // here too, or OK / Apply would write this page's old ones back.
-        for (i = 0; i < keys.length; ++i)
+        for (var i = 0; i < keys.length; ++i)
             if (("cfg_" + keys[i]) in page) page["cfg_" + keys[i]] = c[keys[i]];
         syncControls();
     }
@@ -131,6 +139,7 @@ Item {
             Layout.fillWidth: true
             TabButton { text: i18n("General") }
             TabButton { text: i18n("Units") }
+            TabButton { text: i18n("Profiles") }
             TabButton { text: i18n("Shortcuts") }
         }
 
@@ -434,6 +443,21 @@ Item {
                 }
             }
 
+            // ── Profiles ──
+            // Built when first shown, and kept: it reads the profiles' file and compares
+            // each one with the settings, which opening this page needn't wait for.
+            Loader {
+                id: profilesLoader
+                readonly property bool shown: StackLayout.isCurrentItem
+                property bool built: false
+                active: shown || built
+                onLoaded: built = true
+                sourceComponent: ConfigProfiles {
+                    settingsPage: page
+                    onReplaced: page.settingsReplaced()
+                }
+            }
+
             // ── Shortcuts: the popup's keys (main.qml handleKey) and Ctrl + wheel over
             //    the graph, a list to read ──
             ScrollView {
@@ -499,7 +523,7 @@ Item {
     Kirigami.PromptDialog {
         id: resetPrompt
         title: i18n("Reset all settings?")
-        subtitle: i18n("Every setting of this widget goes back to its default. Your location and saved locations are kept.")
+        subtitle: i18n("Every setting of this widget goes back to its default. Your location, saved locations and profiles are kept.")
         standardButtons: Kirigami.Dialog.NoButton
         customFooterActions: [
             Kirigami.Action {

@@ -522,6 +522,21 @@ PlasmoidItem {
         _desktopSwitchMs = Date.now();
         Qt.callLater(_restoreDesktopSize);
     }
+    // All the settings replaced at once, by a profile or a reset: the box takes the size
+    // that came with them for the layout shown, as on a switch. None comes with a reset,
+    // or with a profile from a widget on a panel: the box then stays as it is, where a
+    // first switch to a layout would fit it to the view's minimum.
+    function _desktopSettingsReplaced() {
+        if (!desktopBox) return;
+        if (!_desktopSizes()[popupLayout]) {
+            _rememberDesktopSize(true);
+            return;
+        }
+        _anchorDesktopBox(true);
+        _desktopReanchor = false;
+        _desktopSwitchMs = Date.now();
+        _restoreDesktopSize();
+    }
     function _restoreDesktopSize() {
         var box = desktopBox;
         if (!box || !box.layout || typeof box.layout.positionItem !== "function"
@@ -5279,18 +5294,22 @@ PlasmoidItem {
 
     Connections {
         target: Plasmoid.configuration
-        function onLatitudeChanged()        { if (root._switchingLocation) return; root.fetchWeather(); root.weatherAlerts = []; alertsDebounce.restart(); }
-        function onLongitudeChanged()       { if (root._switchingLocation) return; root.fetchWeather(); root.weatherAlerts = []; alertsDebounce.restart(); }
+        // The settings page and a profile write a location one value after the other: one
+        // fetch, once all of them are in (the first went out with half of the new one).
+        function onLatitudeChanged()        { if (root._switchingLocation) return; Qt.callLater(root.fetchWeather); root.weatherAlerts = []; alertsDebounce.restart(); }
+        function onLongitudeChanged()       { if (root._switchingLocation) return; Qt.callLater(root.fetchWeather); root.weatherAlerts = []; alertsDebounce.restart(); }
         // the offset feeds straight into a met.no request — a new zone means the
         // forecast has to be rebuilt on the new clock
-        function onLocationTimezoneChanged() { if (root._switchingLocation) return; root.fetchWeather(); }
+        function onLocationTimezoneChanged() { if (root._switchingLocation) return; Qt.callLater(root.fetchWeather); }
         function onTemperatureUnitChanged() { Qt.callLater(root.reapplyUnits); }
         function onWindUnitChanged()        { Qt.callLater(root.reapplyUnits); }
         function onShowAlertsChanged()      { root.fetchAlerts(); }
         // On first-time setup, lat/lon and locationConfigured commit together on
         // Apply in an unspecified order — fetch on the flag too so weather always
         // loads even if the coordinates happened to write first (while gated off).
-        function onLocationConfiguredChanged() { if (root._switchingLocation) return; root.fetchWeather(); root.fetchAlerts(); }
+        function onLocationConfiguredChanged() { if (root._switchingLocation) return; Qt.callLater(root.fetchWeather); root.fetchAlerts(); }
+        // (Later: the settings are in place, and the view's minimum has followed them.)
+        function onSettingsReplacedChanged() { Qt.callLater(root._desktopSettingsReplaced); }
     }
     // A location switch updates latitude AND longitude as two separate writes;
     // debounce so alerts are fetched once with the FINAL point, not on the first
@@ -5885,6 +5904,12 @@ PlasmoidItem {
             Qt.callLater(applySize);                           // …and apply it now
         }
         Timer { id: fitTimer; interval: 60; onTriggered: fullRep.fitToTabs() }
+
+        // All the settings replaced at once, by a profile or a reset: an open popup takes
+        // the size that came with them, where a closed one does as it opens. (Later, once
+        // the settings are in place and the Forecast's height has followed its rows.)
+        readonly property string _settingsReplaced: Plasmoid.configuration.settingsReplaced || ""
+        on_SettingsReplacedChanged: if (root.expanded) Qt.callLater(applySize)
 
         // Apply the saved size on open and on layout switch. ⚠️ NOT on savedW/H
         // change — capture writes those on every drag, and re-applying then both

@@ -1682,13 +1682,211 @@ msgstr ""
 msgid "Reset all settings?"
 msgstr "Скинути всі налаштування?"
 
-#: contents/ui/configGeneral.qml:509
+#: contents/ui/configGeneral.qml:516
 msgid ""
-"Every setting of this widget goes back to its default. Your location and "
-"saved locations are kept."
+"Every setting of this widget goes back to its default. Your location, saved "
+"locations and profiles are kept."
 msgstr ""
 "Усі налаштування цього віджета повернуться до типових значень. Ваше "
-"розташування та збережені розташування залишаться."
+"розташування, збережені розташування та профілі залишаться."
+
+#: contents/ui/configGeneral.qml:141
+msgid "Profiles"
+msgstr "Профілі"
+
+#: contents/ui/ConfigProfiles.qml:91
+msgid "“%1” was applied."
+msgstr "Профіль «%1» застосовано."
+
+#: contents/ui/ConfigProfiles.qml:117
+msgid "“%1” was exported."
+msgstr "Профіль «%1» експортовано."
+
+#: contents/ui/ConfigProfiles.qml:118
+msgid "The file could not be written. Try another folder."
+msgstr "Не вдалося записати файл. Спробуйте іншу папку."
+
+#: contents/ui/ConfigProfiles.qml:127
+msgid "The file could not be read."
+msgstr "Не вдалося прочитати файл."
+
+#: contents/ui/ConfigProfiles.qml:128
+msgid ""
+"This profile is from a newer version of KlimeWeather. Update the widget to "
+"import it."
+msgstr ""
+"Цей профіль створено в новішій версії KlimeWeather. Оновіть віджет, щоб його "
+"імпортувати."
+
+#: contents/ui/ConfigProfiles.qml:129
+msgid "This file is not a KlimeWeather profile."
+msgstr "Цей файл не є профілем KlimeWeather."
+
+#: contents/ui/ConfigProfiles.qml:137
+msgid "“%1” was imported. Apply it to use its settings."
+msgstr ""
+"Профіль «%1» імпортовано. Застосуйте його, щоб використати його налаштування."
+
+#: contents/ui/ConfigProfiles.qml:144
+msgid "Export profile"
+msgstr "Експорт профілю"
+
+#: contents/ui/ConfigProfiles.qml:147 contents/ui/ConfigProfiles.qml:161
+msgid "KlimeWeather profiles"
+msgstr "Профілі KlimeWeather"
+
+#: contents/ui/ConfigProfiles.qml:160
+msgid "Import profile"
+msgstr "Імпорт профілю"
+
+#: contents/ui/ConfigProfiles.qml:161
+msgid "All files"
+msgstr "Усі файли"
+
+#: contents/ui/ConfigProfiles.qml:187
+msgid "Save the current settings"
+msgstr "Зберегти поточні налаштування"
+
+#: contents/ui/ConfigProfiles.qml:187
+msgid "Rename profile"
+msgstr "Перейменувати профіль"
+
+#: contents/ui/ConfigProfiles.qml:194 contents/ui/ConfigProfiles.qml:473
+msgid "Rename"
+msgstr "Перейменувати"
+
+#: contents/ui/ConfigProfiles.qml:194 contents/ui/ConfigProfiles.qml:319
+msgid "Replace"
+msgstr "Замінити"
+
+#: contents/ui/ConfigProfiles.qml:194
+msgid "Save"
+msgstr "Зберегти"
+
+#: contents/ui/ConfigProfiles.qml:226
+msgid "Replaces the saved profile with this name."
+msgstr "Замінить збережений профіль із цією назвою."
+
+#: contents/ui/ConfigProfiles.qml:227
+msgid "Another profile has this name."
+msgstr "Інший профіль уже має цю назву."
+
+#: contents/ui/ConfigProfiles.qml:291
+msgid "Apply “%1”?"
+msgstr "Застосувати «%1»?"
+
+#: contents/ui/ConfigProfiles.qml:292
+msgid "The profile's settings replace all the current ones right away."
+msgstr "Налаштування профілю відразу замінять усі поточні."
+
+#: contents/ui/ConfigProfiles.qml:293 contents/ui/ConfigProfiles.qml:457
+msgid "Apply"
+msgstr "Застосувати"
+
+#: contents/ui/ConfigProfiles.qml:294
+msgid "Restore its locations too"
+msgstr "Відновити також його місцезнаходження"
+
+#: contents/ui/ConfigProfiles.qml:295
+msgid ""
+"Sets the location the profile was saved with, and adds its saved locations "
+"to yours."
+msgstr ""
+"Установлює місцезнаходження, з яким збережено профіль, і додає його "
+"збережені місцезнаходження до ваших."
+
+#: contents/ui/ConfigProfiles.qml:307
+msgid "Export “%1”?"
+msgstr "Експортувати «%1»?"
+
+#: contents/ui/ConfigProfiles.qml:308
+msgid ""
+"The profile is written to a file, to keep as a copy, use on another computer "
+"or share."
+msgstr ""
+"Профіль буде записано у файл: як копію, для іншого комп’ютера або щоб "
+"поділитися ним."
+
+#: contents/ui/ConfigProfiles.qml:309
+msgid "Export…"
+msgstr "Експортувати…"
+
+#: contents/ui/ConfigProfiles.qml:310
+msgid "Include its locations"
+msgstr "Додати його місцезнаходження"
+
+#: contents/ui/ConfigProfiles.qml:311
+msgid ""
+"The location the profile was saved with and the saved locations. Leave them "
+"out of a file you share: they can tell where you live."
+msgstr ""
+"Місцезнаходження, з яким збережено профіль, і збережені місцезнаходження. Не "
+"додавайте їх до файлу, яким ділитеся: вони можуть видати, де ви живете."
+
+#: contents/ui/ConfigProfiles.qml:317
+msgid "Replace “%1”?"
+msgstr "Замінити «%1»?"
+
+#: contents/ui/ConfigProfiles.qml:318
+msgid "The current settings replace the ones the profile holds."
+msgstr "Поточні налаштування замінять збережені в профілі."
+
+#: contents/ui/ConfigProfiles.qml:325
+msgid "Remove “%1”?"
+msgstr "Видалити «%1»?"
+
+#: contents/ui/ConfigProfiles.qml:326
+msgid ""
+"The profile is deleted for good. The widget's settings don't change, and "
+"files you exported stay."
+msgstr ""
+"Профіль буде видалено назавжди. Налаштування віджета не зміняться, а "
+"експортовані файли залишаться."
+
+#: contents/ui/ConfigProfiles.qml:344
+msgid ""
+"A profile holds every setting of this widget. Profiles stay when you reset "
+"the settings or remove the widget, and every KlimeWeather widget of yours "
+"lists them. Export one to keep a copy or to use it on another computer."
+msgstr ""
+"Профіль містить усі налаштування цього віджета. Профілі залишаються після "
+"скидання налаштувань або видалення віджета, і їх видно в кожному вашому "
+"віджеті KlimeWeather. Експортуйте профіль, щоб мати копію або використати "
+"його на іншому комп’ютері."
+
+#: contents/ui/ConfigProfiles.qml:352
+msgid "Save Current Settings…"
+msgstr "Зберегти поточні налаштування…"
+
+#: contents/ui/ConfigProfiles.qml:357
+msgid "Import…"
+msgstr "Імпортувати…"
+
+#: contents/ui/ConfigProfiles.qml:381
+msgid "Undo"
+msgstr "Скасувати зміни"
+
+#: contents/ui/ConfigProfiles.qml:397
+msgid "No saved profiles yet."
+msgstr "Збережених профілів поки що немає."
+
+#: contents/ui/ConfigProfiles.qml:441
+msgctxt "%1 is a date and time"
+msgid "Saved %1"
+msgstr "Збережено: %1"
+
+#: contents/ui/ConfigProfiles.qml:449
+msgctxt "a settings profile: the settings are the same now"
+msgid "Active"
+msgstr "Активний"
+
+#: contents/ui/ConfigProfiles.qml:462
+msgid "Replace with the current settings"
+msgstr "Замінити поточними налаштуваннями"
+
+#: contents/ui/ConfigProfiles.qml:467
+msgid "Export to a file"
+msgstr "Експортувати у файл"
 
 #: contents/ui/configGeneral.qml:513
 msgid "Reset"

@@ -1712,13 +1712,213 @@ msgstr ""
 msgid "Reset all settings?"
 msgstr "Réinitialiser tous les réglages ?"
 
-#: contents/ui/configGeneral.qml:509
+#: contents/ui/configGeneral.qml:516
 msgid ""
-"Every setting of this widget goes back to its default. Your location and "
-"saved locations are kept."
+"Every setting of this widget goes back to its default. Your location, saved "
+"locations and profiles are kept."
 msgstr ""
-"Tous les réglages de ce widget sont réinitialisés à leurs valeurs par défaut. "
-"Votre lieu et les lieux enregistrés sont conservés."
+"Tous les réglages de ce widget sont réinitialisés à leurs valeurs par "
+"défaut. Votre lieu, les lieux enregistrés et les profils sont conservés."
+
+#: contents/ui/configGeneral.qml:141
+msgid "Profiles"
+msgstr "Profils"
+
+#: contents/ui/ConfigProfiles.qml:91
+msgid "“%1” was applied."
+msgstr "Le profil « %1 » a été appliqué."
+
+#: contents/ui/ConfigProfiles.qml:117
+msgid "“%1” was exported."
+msgstr "Le profil « %1 » a été exporté."
+
+#: contents/ui/ConfigProfiles.qml:118
+msgid "The file could not be written. Try another folder."
+msgstr "Impossible d’écrire le fichier. Essayez un autre dossier."
+
+#: contents/ui/ConfigProfiles.qml:127
+msgid "The file could not be read."
+msgstr "Impossible de lire le fichier."
+
+#: contents/ui/ConfigProfiles.qml:128
+msgid ""
+"This profile is from a newer version of KlimeWeather. Update the widget to "
+"import it."
+msgstr ""
+"Ce profil provient d’une version plus récente de KlimeWeather. Mettez le "
+"widget à jour pour l’importer."
+
+#: contents/ui/ConfigProfiles.qml:129
+msgid "This file is not a KlimeWeather profile."
+msgstr "Ce fichier n’est pas un profil KlimeWeather."
+
+#: contents/ui/ConfigProfiles.qml:137
+msgid "“%1” was imported. Apply it to use its settings."
+msgstr ""
+"Le profil « %1 » a été importé. Appliquez-le pour utiliser ses réglages."
+
+#: contents/ui/ConfigProfiles.qml:144
+msgid "Export profile"
+msgstr "Exporter le profil"
+
+#: contents/ui/ConfigProfiles.qml:147 contents/ui/ConfigProfiles.qml:161
+msgid "KlimeWeather profiles"
+msgstr "Profils KlimeWeather"
+
+#: contents/ui/ConfigProfiles.qml:160
+msgid "Import profile"
+msgstr "Importer un profil"
+
+#: contents/ui/ConfigProfiles.qml:161
+msgid "All files"
+msgstr "Tous les fichiers"
+
+#: contents/ui/ConfigProfiles.qml:187
+msgid "Save the current settings"
+msgstr "Enregistrer les réglages actuels"
+
+#: contents/ui/ConfigProfiles.qml:187
+msgid "Rename profile"
+msgstr "Renommer le profil"
+
+#: contents/ui/ConfigProfiles.qml:194 contents/ui/ConfigProfiles.qml:473
+msgid "Rename"
+msgstr "Renommer"
+
+#: contents/ui/ConfigProfiles.qml:194 contents/ui/ConfigProfiles.qml:319
+msgid "Replace"
+msgstr "Remplacer"
+
+#: contents/ui/ConfigProfiles.qml:194
+msgid "Save"
+msgstr "Enregistrer"
+
+#: contents/ui/ConfigProfiles.qml:226
+msgid "Replaces the saved profile with this name."
+msgstr "Remplace le profil enregistré portant ce nom."
+
+#: contents/ui/ConfigProfiles.qml:227
+msgid "Another profile has this name."
+msgstr "Un autre profil porte déjà ce nom."
+
+#: contents/ui/ConfigProfiles.qml:291
+msgid "Apply “%1”?"
+msgstr "Appliquer « %1 » ?"
+
+#: contents/ui/ConfigProfiles.qml:292
+msgid "The profile's settings replace all the current ones right away."
+msgstr ""
+"Les réglages du profil remplacent immédiatement tous les réglages actuels."
+
+#: contents/ui/ConfigProfiles.qml:293 contents/ui/ConfigProfiles.qml:457
+msgid "Apply"
+msgstr "Appliquer"
+
+#: contents/ui/ConfigProfiles.qml:294
+msgid "Restore its locations too"
+msgstr "Restaurer aussi ses lieux"
+
+#: contents/ui/ConfigProfiles.qml:295
+msgid ""
+"Sets the location the profile was saved with, and adds its saved locations "
+"to yours."
+msgstr ""
+"Définit le lieu avec lequel le profil a été enregistré et ajoute ses lieux "
+"enregistrés aux vôtres."
+
+#: contents/ui/ConfigProfiles.qml:307
+msgid "Export “%1”?"
+msgstr "Exporter « %1 » ?"
+
+#: contents/ui/ConfigProfiles.qml:308
+msgid ""
+"The profile is written to a file, to keep as a copy, use on another computer "
+"or share."
+msgstr ""
+"Le profil est écrit dans un fichier : pour en garder une copie, l’utiliser "
+"sur un autre ordinateur ou le partager."
+
+#: contents/ui/ConfigProfiles.qml:309
+msgid "Export…"
+msgstr "Exporter…"
+
+#: contents/ui/ConfigProfiles.qml:310
+msgid "Include its locations"
+msgstr "Inclure ses lieux"
+
+#: contents/ui/ConfigProfiles.qml:311
+msgid ""
+"The location the profile was saved with and the saved locations. Leave them "
+"out of a file you share: they can tell where you live."
+msgstr ""
+"Le lieu avec lequel le profil a été enregistré et les lieux enregistrés. Ne "
+"les incluez pas dans un fichier que vous partagez : ils peuvent révéler où "
+"vous habitez."
+
+#: contents/ui/ConfigProfiles.qml:317
+msgid "Replace “%1”?"
+msgstr "Remplacer « %1 » ?"
+
+#: contents/ui/ConfigProfiles.qml:318
+msgid "The current settings replace the ones the profile holds."
+msgstr "Les réglages actuels remplacent ceux que contient le profil."
+
+#: contents/ui/ConfigProfiles.qml:325
+msgid "Remove “%1”?"
+msgstr "Supprimer « %1 » ?"
+
+#: contents/ui/ConfigProfiles.qml:326
+msgid ""
+"The profile is deleted for good. The widget's settings don't change, and "
+"files you exported stay."
+msgstr ""
+"Le profil est supprimé définitivement. Les réglages du widget ne changent "
+"pas et les fichiers exportés sont conservés."
+
+#: contents/ui/ConfigProfiles.qml:344
+msgid ""
+"A profile holds every setting of this widget. Profiles stay when you reset "
+"the settings or remove the widget, and every KlimeWeather widget of yours "
+"lists them. Export one to keep a copy or to use it on another computer."
+msgstr ""
+"Un profil contient tous les réglages de ce widget. Les profils sont "
+"conservés lorsque vous réinitialisez les réglages ou supprimez le widget, et "
+"chacun de vos widgets KlimeWeather les affiche. Exportez un profil pour en "
+"garder une copie ou l’utiliser sur un autre ordinateur."
+
+#: contents/ui/ConfigProfiles.qml:352
+msgid "Save Current Settings…"
+msgstr "Enregistrer les réglages actuels…"
+
+#: contents/ui/ConfigProfiles.qml:357
+msgid "Import…"
+msgstr "Importer…"
+
+#: contents/ui/ConfigProfiles.qml:381
+msgid "Undo"
+msgstr "Annuler les changements"
+
+#: contents/ui/ConfigProfiles.qml:397
+msgid "No saved profiles yet."
+msgstr "Aucun profil enregistré pour le moment."
+
+#: contents/ui/ConfigProfiles.qml:441
+msgctxt "%1 is a date and time"
+msgid "Saved %1"
+msgstr "Enregistré : %1"
+
+#: contents/ui/ConfigProfiles.qml:449
+msgctxt "a settings profile: the settings are the same now"
+msgid "Active"
+msgstr "Actif"
+
+#: contents/ui/ConfigProfiles.qml:462
+msgid "Replace with the current settings"
+msgstr "Remplacer par les réglages actuels"
+
+#: contents/ui/ConfigProfiles.qml:467
+msgid "Export to a file"
+msgstr "Exporter vers un fichier"
 
 #: contents/ui/configGeneral.qml:513
 msgid "Reset"

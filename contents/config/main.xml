@@ -442,6 +442,12 @@
     <entry name="desktopLayoutSizes" type="String">
       <default></default>
     </entry>
+    <!-- When all the settings were last replaced at once, by a profile or a reset
+         (settingsprofiles.js, markReplaced): an open popup then takes the size saved
+         for it, which it otherwise does only as it opens. No setting of its own. -->
+    <entry name="settingsReplaced" type="String">
+      <default></default>
+    </entry>
     <!-- Latches true when the user manually resizes the Simple popup's WIDTH, so
          auto-fit-to-day-tabs stops overriding their size. Cleared when the day
          count changes (an explicit re-fit gesture). -->

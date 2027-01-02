@@ -125,6 +125,8 @@ Item {
         model: !compact.inTray && compact.separator.length > 0 ? Math.max(0, compact.shownIds.length - 1) : 0
         delegate: Text {
             visible: false
+            // the user's own character, or one from a settings profile: never markup
+            textFormat: Text.PlainText
             text: compact.separator
             color: Kirigami.Theme.textColor
             font.pixelSize: compact.secondaryPx

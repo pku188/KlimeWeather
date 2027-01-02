@@ -31,7 +31,7 @@ Item {
     readonly property string panelSizeTip: i18n("A percentage of the panel's thickness: its height, or a vertical panel's width.")
 
     // cfg_* are auto-bound to the config keys by Plasma. The Common tab's controls
-    // stay aliased at the page root; Tabs 1–4 load lazily behind Loaders so their
+    // stay aliased at the page root; Tabs 1–5 load lazily behind Loaders so their
     // cfg_* keys live here as plain typed properties synced via Binding +
     // onValueModified/onToggled (keeping Apply, OK and Defaults working even before
     // a tab is opened).
@@ -439,6 +439,7 @@ Item {
                                 Layout.preferredWidth: Kirigami.Units.gridUnit * 10
                                 elide: Text.ElideMiddle
                                 opacity: 0.7
+                                textFormat: Text.PlainText   // a path, never markup
                                 text: page.cfg_customIconDir
                                       ? page.cfg_customIconDir.replace(/^file:\/\//, "")
                                       : i18n("(none selected)")
@@ -494,6 +495,7 @@ Item {
                                 Layout.preferredWidth: Kirigami.Units.gridUnit * 10
                                 elide: Text.ElideMiddle
                                 opacity: 0.7
+                                textFormat: Text.PlainText   // a path, never markup
                                 text: page.cfg_readingIconDir
                                       ? page.cfg_readingIconDir.replace(/^file:\/\//, "")
                                       : i18n("(none selected)")
@@ -1310,6 +1312,7 @@ Item {
                                 Layout.preferredWidth: Kirigami.Units.gridUnit * 8
                                 elide: Text.ElideMiddle
                                 opacity: 0.7
+                                textFormat: Text.PlainText   // a path, never markup
                                 text: page.cfg_detailedIconDir
                                       ? page.cfg_detailedIconDir.replace(/^file:\/\//, "")
                                       : i18n("(none selected)")

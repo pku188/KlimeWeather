@@ -698,18 +698,6 @@ Item {
              : at.same ? i18nc("@label the Weather graph's second forecast, where it is the very data of the first (the same weather model)", "%1: same data", name)
                        : i18nc("@label the Weather graph's second forecast, for an hour it has no value for", "%1: no data", name);
     }
-    // …and how far that is from the forecast in use, " (+2°)", to follow it where there is
-    // room (curveCaption); "" for none
-    readonly property string secondDelta: secondAtShown && secondAtShown.delta ? " (" + secondAtShown.delta + ")" : ""
-    // The second forecast's `v` less `mine`, in the reading's printed steps so it always
-    // agrees with the numbers shown: "+2°", "−3", "−0.4". "" when both round to the same
-    // value or there is none to compare with.
-    function _secondDelta(v, mine) {
-        if (isNaN(mine)) return "";
-        var d = printed(v) - printed(mine);
-        if (d === 0) return "";
-        return (d > 0 ? "+" : "\u2212") + weatherRoot.graphReadingStr(reading, Math.abs(d) / valueSteps);
-    }
     // its value there, "" for none, and whether that is because it is the same data; null
     // while it isn't here
     readonly property var secondAtShown: {
@@ -719,14 +707,7 @@ Item {
             return !d ? null : { same: d.same, text: isNaN(d.hi) ? "" : weatherRoot.tempStr(d.hi) + " / " + weatherRoot.tempStr(d.lo) };
         }
         var i = samples.indexOf(hoveredSample || focusedSample), v = i < 0 ? NaN : second.values[i];
-        if (i < 0) return null;
-        if (isNaN(v)) return { same: second.same[i], text: "" };
-        var val = weatherRoot.graphReadingStr(reading, printed(v) / valueSteps);
-        // The hour's own value in the forecast in use; but for the hour it is now the current
-        // temperature, which the header prints right above this and which is often a degree
-        // from that of the full hour.
-        var now = reading === "temp" && weatherRoot.isCurrentSample(samples[i]) ? weatherRoot.temperature : NaN;
-        return { same: second.same[i], text: val, delta: _secondDelta(v, isNaN(now) ? hourValues[i] : now) };
+        return i < 0 ? null : { same: second.same[i], text: isNaN(v) ? "" : weatherRoot.graphReadingStr(reading, printed(v) / valueSteps) };
     }
     // the overview's: each day's high and low (compare.js alongDays)
     readonly property var secondDays: secondNeeded && dailyOverview && weatherRoot && weatherRoot.dailyData
@@ -2560,12 +2541,7 @@ Item {
             color: Kirigami.Theme.textColor
         }
         CaptionLabel { id: readingLine; text: curveCaption.text }
-        CaptionLabel {
-            id: secondLine
-            // the difference whole or not at all: cut off, it was "(…"
-            text: simple.secondText + (Math.ceil(secondWhole.advanceWidth) <= curveCaption.room ? simple.secondDelta : "")
-            TextMetrics { id: secondWhole; font: secondLine.font; text: simple.secondText + simple.secondDelta }
-        }
+        CaptionLabel { text: simple.secondText }
         // Its height: with the second forecast on always that of both lines, as the
         // temperature has only one and the graph would move with every change of reading.
         readonly property real tall: simple.secondText !== "" ? readingLine.implicitHeight * 2 : readingLine.implicitHeight
