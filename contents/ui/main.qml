@@ -5121,9 +5121,9 @@ PlasmoidItem {
                 c.alternativeActive = true;
             c.weatherProvider = c.weatherProviderDefault;
         }
-        // Air quality, visibility and pollen, new elements: at the end of an edited
-        // Detailed view list too, once (a list never edited has them already). Taken
-        // off again, they stay off.
+        // Air quality, visibility and pollen, new elements: those of them the view starts
+        // with (not in defaultHidden) at the end of an edited Detailed view list too, once.
+        // Taken off again, they stay off.
         if (!c.detailedAirElementsAdded) {
             if (c.detailedViewElements) {
                 var dl = DetailedElements.parse(c.detailedViewElements), has = {};

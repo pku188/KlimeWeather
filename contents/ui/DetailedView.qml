@@ -459,6 +459,20 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property real colW: width / 3
+                    function isSky(id) { return id === "sun" || id === "moon"; }
+                    // The line under the sun and the moon is often wider than their column:
+                    // it may reach a little past it, into the view's padding or under a
+                    // reading, but not where the other of the two is beside it. Where the
+                    // longest it gets is wider still, both split it in two, and end level.
+                    readonly property bool captionSplit: {
+                        var ids = modelData, sides = isSky(ids[1]) && (isSky(ids[0]) || isSky(ids[2]));
+                        var most = colW + (sides ? -2 * Kirigami.Units.smallSpacing : dv.pad);
+                        for (var i = 0; i < cells.count; ++i) {
+                            var cell = cells.itemAt(i);
+                            if (cell && cell.captionWidest > most) return true;
+                        }
+                        return false;
+                    }
                     Layout.fillWidth: true
                     implicitHeight: {
                         var h = 0;
@@ -475,14 +489,17 @@ Item {
                             id: cell
                             required property var modelData
                             required property int index
-                            readonly property bool special: modelData === "sun" || modelData === "moon"
+                            readonly property bool special: rowItem.isSky(modelData)
                             // the room its column leaves its text
-                            readonly property real room: rowItem.colW - dv.iconSize - dv.iconGap
-                                                         - Kirigami.Units.smallSpacing
+                            readonly property real textRoom: rowItem.colW - dv.iconSize - dv.iconGap
+                                                             - Kirigami.Units.smallSpacing
                             // the sun and the moon centre in their cell; the readings line up
                             // in their column
                             readonly property real spanW: special ? implicitWidth : rowsColumn.columnWidths[index]
-                            x: Math.round(index * rowItem.colW + Math.max(0, (rowItem.colW - spanW) / 2))
+                            // (with a line wider than that, as far as the view's edges)
+                            readonly property real midX: index * rowItem.colW + (rowItem.colW - spanW) / 2
+                            x: Math.round(special ? Math.max(-dv.pad, Math.min(rowItem.width + dv.pad - spanW, midX))
+                                                  : Math.max(index * rowItem.colW, midX))
                             // the sun and the moon end level, their last lines on one line;
                             // the other elements sit in the middle of the row
                             y: special ? rowItem.height - height : Math.round((rowItem.height - height) / 2)
@@ -500,7 +517,9 @@ Item {
                             iconGap: dv.iconGap
                             iconCanBuild: dv.iconsLive
                             iconPlaying: dv.onScreen
-                            textWidth: Math.min(dv.textWidths[modelData] || 0, Math.max(0, room))
+                            textWidth: Math.min(dv.textWidths[modelData] || 0, Math.max(0, textRoom))
+                            room: special ? Math.max(1, rowItem.colW - 2 * Kirigami.Units.largeSpacing) : 0
+                            captionSplit: rowItem.captionSplit
                             Connections {
                                 target: dv
                                 function onEntrance() {

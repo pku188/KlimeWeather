@@ -38,6 +38,13 @@ Item {
     property int fontWeight: Font.DemiBold
     // the width a reading's text is laid out in, which holds while the hour changes
     property real textWidth: 0
+    // For the sun and the moon, the width their column leaves them (0: as wide as they
+    // are): the arc gives way first, then the title's end. And whether the line under
+    // them is on two, the time on the second, where captionWidest wouldn't fit on one:
+    // that is the line at its longest, so it holds while the hour changes.
+    property real room: 0
+    property bool captionSplit: false
+    readonly property real captionWidest: loader.item && loader.item.captionWidest ? loader.item.captionWidest : 0
     // between a reading's icon and its text
     property int iconGap: Kirigami.Units.largeSpacing
     // the view's go-ahead to build the weather's animated icon, and to let it move
@@ -254,6 +261,46 @@ Item {
         enterPause.duration = Math.max(0, delay);
         enterAnim.duration = duration;
         enterAnim.start();
+    }
+
+    // ── What the sun and the moon share ──
+    // the time in the line under them, on a line of its own where that is split
+    function captionTime(ms) { return (captionSplit ? "\n" : "") + duration(ms); }
+    readonly property real _longestMs: (23 * 60 + 59) * 60000
+    // how far the artwork of a rise or a set reaches past its slot, on either side
+    readonly property int skySpill: Math.round(iconSize * 0.2)
+    component SkyCaption: Label {
+        // split, it is two lines high whatever it says ("—" too), so the sun and the moon
+        // stay level
+        property string line: ""
+        text: el.captionSplit && line.indexOf("\n") < 0 ? line + "\n" : line
+        Layout.alignment: Qt.AlignHCenter
+        // (one line is centred by the layout, on whole pixels)
+        horizontalAlignment: el.captionSplit ? Text.AlignHCenter : Text.AlignLeft
+        font.pixelSize: el.fontPx
+        opacity: 0.7
+    }
+    component SkyTitle: RowLayout {
+        id: title
+        property alias text: titleLabel.text
+        Layout.alignment: Qt.AlignHCenter
+        spacing: 5
+        Label {
+            id: titleLabel
+            Accessible.ignored: true
+            Layout.maximumWidth: el.room > 0
+                ? Math.max(0, el.room - (titleCue.visible ? titleCue.implicitWidth + title.spacing : 0))
+                : Number.POSITIVE_INFINITY
+            elide: Text.ElideRight
+            font.pixelSize: el.fontPx
+            font.weight: el.fontWeight
+        }
+        InfoCue {
+            id: titleCue
+            visible: el.hasDetail
+            hovered: el.tipLit
+            Layout.alignment: Qt.AlignVCenter
+        }
     }
 
     // A Meteocons reading icon `size` tall: the box is larger, its artwork's empty
@@ -476,26 +523,20 @@ Item {
             function detailHtml() {
                 return el.weatherRoot ? el.weatherRoot.sunDetail(el.dayIdx, el.day) : "";
             }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 5
-                Label {
-                    Accessible.ignored: true
-                    text: sunBlock.known ? el.duration(sunBlock.set.getTime() - sunBlock.rise.getTime()) : "—"
-                    font.pixelSize: el.fontPx
-                    font.weight: el.fontWeight
-                }
-                InfoCue {
-                    visible: el.hasDetail
-                    hovered: el.tipLit
-                    Layout.alignment: Qt.AlignVCenter
-                }
+            function toSet(time) { return i18n("To sunset: %1", time); }
+            function toRise(time) { return i18n("To sunrise: %1", time); }
+            FontMetrics { id: sunCaptionFont; font.family: Kirigami.Theme.defaultFont.family; font.pixelSize: el.fontPx }
+            readonly property real captionWidest: {
+                var _font = sunCaptionFont.font, time = el.duration(el._longestMs);   // (advanceWidth() isn't watched)
+                return Math.ceil(Math.max(sunCaptionFont.advanceWidth(toSet(time)), sunCaptionFont.advanceWidth(toRise(time))));
             }
+
+            SkyTitle { text: sunBlock.known ? el.duration(sunBlock.set.getTime() - sunBlock.rise.getTime()) : "—" }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
-                spacing: Kirigami.Units.smallSpacing
+                spacing: sunArc.visible ? Kirigami.Units.smallSpacing : 2 * el.skySpill + Kirigami.Units.largeSpacing
                 ColumnLayout {
+                    id: sunriseSide
                     spacing: 0
                     ElementIcon { name: "sunrise"; Layout.alignment: Qt.AlignHCenter }
                     Label {
@@ -507,12 +548,15 @@ Item {
                     }
                 }
                 SkyArc {
+                    id: sunArc
+                    sides: sunriseSide.implicitWidth + sunsetSide.implicitWidth
                     along: sunBlock.along * el.arcSweep
                     up: sunBlock.up
                     bodyColor: el.coloredIcons ? (el.weatherRoot ? el.weatherRoot.sunColor : "#ffb74d")
                                                : Kirigami.Theme.textColor
                 }
                 ColumnLayout {
+                    id: sunsetSide
                     spacing: 0
                     ElementIcon { name: "sunset"; Layout.alignment: Qt.AlignHCenter }
                     Label {
@@ -524,15 +568,12 @@ Item {
                     }
                 }
             }
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                visible: sunBlock.known
-                text: !sunBlock.known ? ""
-                    : sunBlock.up ? i18n("To sunset: %1", el.duration(sunBlock.set.getTime() - sunBlock.t))
-                    : i18n("To sunrise: %1", el.duration((sunBlock.t < sunBlock.rise.getTime()
-                                                          ? sunBlock.rise.getTime() : sunBlock.nextRise) - sunBlock.t))
-                font.pixelSize: el.fontPx
-                opacity: 0.7
+            // always there, as the moon's
+            SkyCaption {
+                line: !sunBlock.known ? ""
+                    : sunBlock.up ? sunBlock.toSet(el.captionTime(sunBlock.set.getTime() - sunBlock.t))
+                    : sunBlock.toRise(el.captionTime((sunBlock.t < sunBlock.rise.getTime()
+                                                      ? sunBlock.rise.getTime() : sunBlock.nextRise) - sunBlock.t))
             }
         }
     }
@@ -559,7 +600,14 @@ Item {
         readonly property int headroom: Math.max(0, bodyR - sunDot)
         // south of the equator the moon is lit from the other side
         readonly property bool mirrored: Plasmoid.configuration.latitude < 0
-        Layout.preferredWidth: Math.round(el.iconSize * 2.3)
+        // the rise and the set beside it: in a narrow column the arc takes what they leave,
+        // and goes where it would be narrower than an icon
+        property real sides: 0
+        readonly property int fullWidth: Math.round(el.iconSize * 2.3)
+        readonly property int fitWidth: el.room > 0
+            ? Math.min(fullWidth, Math.floor(el.room - sides - 2 * (Kirigami.Units.smallSpacing + el.skySpill))) : fullWidth
+        visible: fitWidth >= el.iconSize
+        Layout.preferredWidth: fitWidth
         Layout.preferredHeight: el.iconSize + headroom
         Layout.topMargin: -headroom
         Layout.alignment: Qt.AlignTop
@@ -970,26 +1018,20 @@ Item {
             function detailHtml() {
                 return el.weatherRoot ? el.weatherRoot.moonDetail(el.refUtcMs, el.utcOffset) : "";
             }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 5
-                Label {
-                    Accessible.ignored: true
-                    text: el.weatherRoot ? el.weatherRoot.moonPhaseNames[moonBlock.phase.index] : ""
-                    font.pixelSize: el.fontPx
-                    font.weight: el.fontWeight
-                }
-                InfoCue {
-                    visible: el.hasDetail
-                    hovered: el.tipLit
-                    Layout.alignment: Qt.AlignVCenter
-                }
+            function toSet(time) { return i18n("To moonset: %1", time); }
+            function toRise(time) { return i18n("To moonrise: %1", time); }
+            FontMetrics { id: moonCaptionFont; font.family: Kirigami.Theme.defaultFont.family; font.pixelSize: el.fontPx }
+            readonly property real captionWidest: {
+                var _font = moonCaptionFont.font, time = el.duration(el._longestMs);   // (advanceWidth() isn't watched)
+                return Math.ceil(Math.max(moonCaptionFont.advanceWidth(toSet(time)), moonCaptionFont.advanceWidth(toRise(time))));
             }
+
+            SkyTitle { text: el.weatherRoot ? el.weatherRoot.moonPhaseNames[moonBlock.phase.index] : "" }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
-                spacing: Kirigami.Units.smallSpacing
+                spacing: moonArc.visible ? Kirigami.Units.smallSpacing : 2 * el.skySpill + Kirigami.Units.largeSpacing
                 ColumnLayout {
+                    id: moonriseSide
                     spacing: 0
                     ElementIcon { name: "moonrise"; Layout.alignment: Qt.AlignHCenter }
                     Label {
@@ -1001,7 +1043,9 @@ Item {
                     }
                 }
                 SkyArc {
+                    id: moonArc
                     moon: true
+                    sides: moonriseSide.implicitWidth + moonsetSide.implicitWidth
                     along: moonBlock.along * el.arcSweep
                     up: moonBlock.pass.up
                     phase: moonBlock.phase.phase
@@ -1009,6 +1053,7 @@ Item {
                     bodyColor: el.coloredIcons && el.weatherRoot ? el.weatherRoot.moonColor : Kirigami.Theme.textColor
                 }
                 ColumnLayout {
+                    id: moonsetSide
                     spacing: 0
                     ElementIcon { name: "moonset"; Layout.alignment: Qt.AlignHCenter }
                     Label {
@@ -1021,13 +1066,10 @@ Item {
                 }
             }
             // always there, so the last lines of the sun and the moon stay level
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                text: moonBlock.pass.up
-                    ? (moonBlock.sets ? i18n("To moonset: %1", el.duration(moonBlock.pass.setMs - el.refUtcMs)) : "—")
-                    : (moonBlock.rises ? i18n("To moonrise: %1", el.duration(moonBlock.pass.riseMs - el.refUtcMs)) : "—")
-                font.pixelSize: el.fontPx
-                opacity: 0.7
+            SkyCaption {
+                line: moonBlock.pass.up
+                    ? (moonBlock.sets ? moonBlock.toSet(el.captionTime(moonBlock.pass.setMs - el.refUtcMs)) : "—")
+                    : (moonBlock.rises ? moonBlock.toRise(el.captionTime(moonBlock.pass.riseMs - el.refUtcMs)) : "—")
             }
         }
     }

@@ -7,17 +7,21 @@
  */
 .pragma library
 
-// Every element, in the order the view starts with: the sun, the date and the moon
-// on the first row, then the hour's weather and temperature ("weather"), then the
-// rest of the Weather Elements, among them the air: its quality, visibility and pollen
-// (the Detailed view's own). The moon is one element here, its phase over the arc from
-// its rise to its set, where the other lists have "moon" and "moonTimes" apart.
-var all = ["sun", "date", "moon", "weather", "feelsLike", "hiLo", "wind", "precipRate", "precipSum",
-        "pressure", "dewPoint", "humidity", "uv", "sunshine", "cloud", "airQuality", "visibility", "snowSum",
-        "solar", "pollen", "precipTiming", "vsYesterday"];
+// Every element, in the order the view starts with, a row a line: the sun, the date and
+// the moon; the hour's weather and temperature ("weather") and the day's; the
+// precipitation; then the rest of the Weather Elements. Last those it starts without
+// (defaultHidden). The moon is one element here, its phase over the arc from its rise to
+// its set, where the other lists have "moon" and "moonTimes" apart.
+var all = ["sun", "date", "moon",
+           "weather", "feelsLike", "hiLo",
+           "precipTiming", "precipRate", "precipSum",
+           "wind", "uv", "sunshine",
+           "pressure", "dewPoint", "humidity",
+           "airQuality", "cloud", "snowSum",
+           "visibility", "solar", "pollen", "vsYesterday"];
 // Elements omitted from the default Detailed view list so they appear in the
 // top "Add to view" list (Appearance → Detailed view) until added.
-var defaultHidden = ["solar", "pollen", "precipTiming", "vsYesterday"];
+var defaultHidden = ["visibility", "solar", "pollen", "vsYesterday"];
 
 // The stored list, without unknown or repeated ids; never edited (empty): all of them
 // except defaultHidden, in the order above. "moonTimes", an element of its own in v2.50,

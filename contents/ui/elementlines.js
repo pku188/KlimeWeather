@@ -38,7 +38,9 @@ function parse(json, older, known) {
 // The older settings' lines (main.xml): the header's four elements, and the hourly
 // cards' two, each with its two fallbacks. `s` reads one by its name.
 function olderHeader(s) {
-    return ["headerMetric1", "headerMetric2", "headerMetric3", "headerMetric4"].map(function (k) { return [s(k)]; });
+    var lines = ["headerMetric1", "headerMetric2", "headerMetric3", "headerMetric4"].map(function (k) { return [s(k)]; });
+    // never changed, they give way to the default lines
+    return JSON.stringify(lines) === JSON.stringify(olderHeaderDefault) ? headerDefault : lines;
 }
 function olderSimpleHeader(s) {
     return ["simpleHeaderMetric1", "simpleHeaderMetric2", "simpleHeaderMetric3", "simpleHeaderMetric4"]
@@ -52,7 +54,9 @@ function olderHourly(s) {
     // than they had room for
     return JSON.stringify(lines) === JSON.stringify(olderHourlyDefault) ? hourlyDefault : lines;
 }
-// The hourly cards' lines until they are edited, and the older settings' own defaults
-// (main.xml).
+// The Daily forecast's header and the hourly cards' lines until they are edited, each with
+// the older settings' own defaults (main.xml).
+var headerDefault = [["sun"], ["feelsLike"], ["precipTiming"]];
+var olderHeaderDefault = [["sun"], ["feelsLike"], ["none"], ["none"]];
 var hourlyDefault = [["wind"], ["snow", "precipAmt", "precip", "uv"]];
 var olderHourlyDefault = [["wind", "none", "none"], ["precipAmt", "precip", "uv"]];

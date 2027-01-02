@@ -698,6 +698,18 @@ Item {
              : at.same ? i18nc("@label the Weather graph's second forecast, where it is the very data of the first (the same weather model)", "%1: same data", name)
                        : i18nc("@label the Weather graph's second forecast, for an hour it has no value for", "%1: no data", name);
     }
+    // …and how far that is from the forecast in use, " (+2°)", to follow it where there is
+    // room (curveCaption); "" for none
+    readonly property string secondDelta: secondAtShown && secondAtShown.delta ? " (" + secondAtShown.delta + ")" : ""
+    // The second forecast's `v` less `mine`, in the reading's printed steps so it always
+    // agrees with the numbers shown: "+2°", "−3", "−0.4". "" when both round to the same
+    // value or there is none to compare with.
+    function _secondDelta(v, mine) {
+        if (isNaN(mine)) return "";
+        var d = printed(v) - printed(mine);
+        if (d === 0) return "";
+        return (d > 0 ? "+" : "\u2212") + weatherRoot.graphReadingStr(reading, Math.abs(d) / valueSteps);
+    }
     // its value there, "" for none, and whether that is because it is the same data; null
     // while it isn't here
     readonly property var secondAtShown: {
@@ -707,7 +719,14 @@ Item {
             return !d ? null : { same: d.same, text: isNaN(d.hi) ? "" : weatherRoot.tempStr(d.hi) + " / " + weatherRoot.tempStr(d.lo) };
         }
         var i = samples.indexOf(hoveredSample || focusedSample), v = i < 0 ? NaN : second.values[i];
-        return i < 0 ? null : { same: second.same[i], text: isNaN(v) ? "" : weatherRoot.graphReadingStr(reading, printed(v) / valueSteps) };
+        if (i < 0) return null;
+        if (isNaN(v)) return { same: second.same[i], text: "" };
+        var val = weatherRoot.graphReadingStr(reading, printed(v) / valueSteps);
+        // The hour's own value in the forecast in use; but for the hour it is now the current
+        // temperature, which the header prints right above this and which is often a degree
+        // from that of the full hour.
+        var now = reading === "temp" && weatherRoot.isCurrentSample(samples[i]) ? weatherRoot.temperature : NaN;
+        return { same: second.same[i], text: val, delta: _secondDelta(v, isNaN(now) ? hourValues[i] : now) };
     }
     // the overview's: each day's high and low (compare.js alongDays)
     readonly property var secondDays: secondNeeded && dailyOverview && weatherRoot && weatherRoot.dailyData
@@ -1327,6 +1346,37 @@ Item {
             if (out[i] !== (readoutClashes[i] === true)) changed = true;
         if (changed) readoutClashes = out;   // a pass that changes nothing wakes nothing
         labelsPlaced();
+    }
+    // ── The hovered hour's number ─────────────────────────────────────────
+    // On the curve, over the hour the pointer is at, where that hour has no number of its
+    // own (showTempLabel: at 24 and 48 hours most have none): the header's temperature is
+    // always the current one. A label of its own (hoverLabel), there and gone at once like
+    // the highlight under it, and not while the graph moves either. -1 for none.
+    readonly property int hoverNumberHour: graphMoving || dailyOverview || hoveredIndex < 0
+        || showTempLabel(hoveredIndex) || isNaN(hourValues[hoveredIndex]) ? -1 : hoveredIndex
+    // What it would land on stands aside meanwhile: one flag a column for the curve's other
+    // numbers, the gusts' and the precipitation's, and one for each sun marker, which is
+    // clear of the numbers under it but not of one beside it on a steep curve. (The day
+    // markers stand high enough.)
+    property var hoverClashes: ({ nums: [], gusts: [], readouts: [], suns: [] })
+    onHoverNumberHourChanged: Qt.callLater(_updateHoverClashes)
+    onLabelsPlaced: if (hoverNumberHour >= 0) Qt.callLater(_updateHoverClashes)
+    function _updateHoverClashes() {
+        var out = { nums: [], gusts: [], readouts: [], suns: [] }, i;
+        if (hoverNumberHour >= 0) {
+            var at = [[hoverLabel.x, hoverLabel.y, hoverLabel.width, hoverLabel.height]];
+            for (i = 0; i < nPts; ++i) {
+                var num = plot.numberBox(i), gust = plot.gustBox(i), ro = plot.readoutBox(i);
+                out.nums.push(num !== null && readoutClash(num[0], num[1], num[2], num[3], at));
+                out.gusts.push(gust !== null && readoutClash(gust[0], gust[1], gust[2], gust[3], at));
+                out.readouts.push(ro !== null && readoutClash(ro[0], ro[1], ro[2], ro[3], at));
+            }
+            for (i = 0; i < sunMarkerRep.count; ++i) {
+                var sun = sunMarkerRep.itemAt(i), edge = 3;   // (the glyph's empty margin)
+                out.suns.push(!!sun && sun.visible && readoutClash(sun.x + edge, sun.y, sun.width - 2 * edge, sun.height, at));
+            }
+        }
+        if (JSON.stringify(out) !== JSON.stringify(hoverClashes)) hoverClashes = out;
     }
     function readoutShownAt(g) {
         if (!readoutPlan) return true;
@@ -2510,7 +2560,12 @@ Item {
             color: Kirigami.Theme.textColor
         }
         CaptionLabel { id: readingLine; text: curveCaption.text }
-        CaptionLabel { text: simple.secondText }
+        CaptionLabel {
+            id: secondLine
+            // the difference whole or not at all: cut off, it was "(…"
+            text: simple.secondText + (Math.ceil(secondWhole.advanceWidth) <= curveCaption.room ? simple.secondDelta : "")
+            TextMetrics { id: secondWhole; font: secondLine.font; text: simple.secondText + simple.secondDelta }
+        }
         // Its height: with the second forecast on always that of both lines, as the
         // temperature has only one and the graph would move with every change of reading.
         readonly property real tall: simple.secondText !== "" ? readingLine.implicitHeight * 2 : readingLine.implicitHeight
@@ -2856,17 +2911,30 @@ Item {
                     // meant to be there, not those already seen: nothing repaints the line once
                     // a label has faded in.
                     function labelRects() {
-                        var out = [];
+                        var out = [], aside = simple.hoverClashes;
                         for (var i = 0; i < simple.nPts; ++i) {
-                            var num = tempLabelRep.itemAt(i), gust = gustRep.itemAt(i), ro = roRep.itemAt(i);
-                            if (num && num.labelled)
-                                out.push([num.x, simple.curTempY(i) - num.height - Kirigami.Units.smallSpacing, num.width, num.height]);
-                            if (gust && gust.planned && simple.gustClashes[i] !== true)
-                                out.push([gust.x, gust.settledTop, gust.width, gust.height]);
-                            var box = ro && ro.planned && !ro.clash ? ro.visBox() : null;
-                            if (box) out.push(box);
+                            var num = numberBox(i), gust = gustBox(i), ro = readoutBox(i);
+                            if (num && !aside.nums[i]) out.push(num);
+                            if (gust && !aside.gusts[i]) out.push(gust);
+                            if (ro && !aside.readouts[i]) out.push(ro);
                         }
+                        if (hoverLabel.visible) out.push([hoverLabel.x, hoverLabel.y, hoverLabel.width, hoverLabel.height]);
                         return out;
+                    }
+                    // one column's, each as [x, y, width, height]; null where it has none
+                    function numberBox(i) {
+                        var num = tempLabelRep.itemAt(i);
+                        return num && num.labelled
+                            ? [num.x, simple.curTempY(i) - num.height - Kirigami.Units.smallSpacing, num.width, num.height] : null;
+                    }
+                    function gustBox(i) {
+                        var gust = gustRep.itemAt(i);
+                        return gust && gust.planned && simple.gustClashes[i] !== true
+                            ? [gust.x, gust.settledTop, gust.width, gust.height] : null;
+                    }
+                    function readoutBox(i) {
+                        var ro = roRep.itemAt(i);
+                        return ro && ro.planned && !ro.clash ? ro.visBox() : null;
                     }
 
                     Canvas {
@@ -2900,6 +2968,7 @@ Item {
                             function onSecondShareChanged() { chart.requestPaint(); }
                             // (the gaps for the labels in that line, see labelRects)
                             function onLabelsPlaced()     { if (simple.secondShare > 0) chart.requestPaint(); }
+                            function onHoverClashesChanged() { if (simple.secondShare > 0) chart.requestPaint(); }
                             function onCurSnowChanged()   { chart.requestPaint(); }
                             function onColorModeChanged()  { chart.requestPaint(); }
                             function onSunGlowColoredChanged() { chart.requestPaint(); }
@@ -3196,7 +3265,7 @@ Item {
                             required property int index
                             readonly property bool labelled: simple.showTempLabel(simple.labelBase + index)
                             opacity: labelled ? 1 : 0
-                            visible: opacity > 0
+                            visible: opacity > 0 && simple.hoverClashes.nums[index] !== true
                             Behavior on opacity { NumberAnimation { duration: simple.lblFadeDur; easing.type: Easing.InOutQuad } }
                             // Stay dormant while both unlabelled and fully faded out so hidden
                             // columns unsubscribe from lblTemps and skip text shaping & x layout.
@@ -3217,6 +3286,19 @@ Item {
                             color: Kirigami.Theme.textColor
                         }
                     }
+                    // …and the hovered hour's, where it has none there (hoverNumberHour)
+                    Label {
+                        id: hoverLabel
+                        Accessible.ignored: true   // (for the pointer; a screen reader has the graph's own name)
+                        readonly property int g: simple.hoverNumberHour
+                        visible: g >= 0
+                        x: visible ? Math.max(0, Math.min(simple.plotW - width, simple.hourX(g) - width / 2)) : 0
+                        y: visible ? simple.colYAtX(simple.hourX(g), 0) - height - Kirigami.Units.smallSpacing : 0
+                        text: visible && weatherRoot ? weatherRoot.graphReadingStr(simple.reading, simple.printed(simple.hourValues[g]) / simple.valueSteps) : ""
+                        font.bold: true
+                        font.pixelSize: weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13
+                        color: Kirigami.Theme.textColor
+                    }
                     // the strongest gust of each day, over the gusts' edge (gustPeaks):
                     // per column, as the labels above
                     Repeater {
@@ -3231,7 +3313,7 @@ Item {
                             readonly property real settledTop: visible || planned
                                 ? Math.max(0, simple.tempY(gust) - height - 2) : 0
                             opacity: planned && simple.gustClashes[index] !== true ? 0.8 : 0
-                            visible: opacity > 0
+                            visible: opacity > 0 && simple.hoverClashes.gusts[index] !== true
                             Behavior on opacity { NumberAnimation { duration: simple.lblFadeDur; easing.type: Easing.InOutQuad } }
                             x: Math.max(0, Math.min(simple.plotW - width, simple.xAt(index) - width / 2))
                             y: simple.revealY(settledTop + height) - height
@@ -3257,6 +3339,7 @@ Item {
                         delegate: Column {
                             id: roGroup
                             required property int  index
+                            opacity: simple.hoverClashes.readouts[index] === true ? 0 : 1
                             // Stay dormant on unplanned, fully faded-out columns so they
                             // unsubscribe from per-frame curve arrays and skip string
                             // formatting, text shaping and layout while scrolling.
@@ -3661,6 +3744,9 @@ Item {
                         model: simple.sunMarkerModel
                         delegate: Column {
                             required property var modelData
+                            required property int index
+                            // (its two parts hidden, not itself: the clash pass reads `visible`)
+                            readonly property bool aside: simple.hoverClashes.suns[index] === true
                             readonly property real mx: simple.xAtTime(modelData.ms)
                             readonly property real sz: Math.round(simple.sunMarkerFontPx * 3.1)
                             z: 50
@@ -3696,6 +3782,7 @@ Item {
                             // monochrome in the text colour (ReadingImage)
                             ReadingImage {
                                 anchors.horizontalCenter: parent.horizontalCenter
+                                opacity: parent.aside ? 0 : 1
                                 width: parent.sz; height: parent.sz
                                 weatherRoot: simple.weatherRoot
                                 name: parent.modelData.rise ? "sunrise" : "sunset"
@@ -3703,6 +3790,7 @@ Item {
                             }
                             Label {
                                 anchors.horizontalCenter: parent.horizontalCenter
+                                opacity: parent.aside ? 0 : 1
                                 text: weatherRoot ? simple.sunTimeLabel(parent.modelData.ms) : ""
                                 Accessible.name: weatherRoot ? weatherRoot.spokenTime(parent.modelData.rise ? "sunrise" : "sunset", text) : ""
                                 // each time matches its own glyph: sunrise the icon's gold, sunset
